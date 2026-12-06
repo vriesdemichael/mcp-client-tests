@@ -8,10 +8,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
-const CT = "/opt/clienttests/clienttests";
+const CT = "/usr/local/bin/clienttests";
 const config = JSON.parse(fs.readFileSync("/opt/clienttests/clienttests.json", "utf8"));
 const PORT = 9333;
-const version = JSON.parse(fs.readFileSync("/opt/vscode/resources/app/package.json", "utf8")).version;
+// VS Code, as clienttests fetch unpacked it from Microsoft's archive.
+const VSCODE = process.env.CLIENTTESTS_CLIENT_DIR;
+const version = JSON.parse(fs.readFileSync(path.join(VSCODE, "resources/app/package.json"), "utf8")).version;
 const account = (...args) => execFileSync(CT, ["account", ...args]);
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
 const doneCount = () => {
@@ -51,10 +53,10 @@ fs.writeFileSync(path.join(user, "settings.json"), JSON.stringify({
 }));
 fs.writeFileSync(path.join(user, "mcp.json"), JSON.stringify({ servers: { [config.server]: { type: "stdio", command: CT, args: ["serve"] } } }));
 const vscodeLog = fs.openSync("/out/vscode.log", "w");
-const code = spawn("/opt/vscode/code", [
+const code = spawn(path.join(VSCODE, "code"), [
   "--no-sandbox", "--disable-gpu", "--password-store=basic", `--remote-debugging-port=${PORT}`,
   "--user-data-dir", path.join(home, "data"), "--extensions-dir", path.join(home, "data", "extensions"),
-  `--extensionDevelopmentPath=/harness/scripted-model`,
+  `--extensionDevelopmentPath=/harness/vscode/scripted-model`,
   "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", "--new-window", path.join(home, "workspace"),
 ], { env: { ...process.env, SCRIPTED_MODEL_URL: "http://127.0.0.1:18080" }, stdio: ["ignore", vscodeLog, vscodeLog], detached: true });
 

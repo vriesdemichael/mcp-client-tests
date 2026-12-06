@@ -1,0 +1,451 @@
+package main
+
+// A run's client comes from its vendor (ADR-002): the image holds no client.
+// fetch downloads the pinned version's files from the publisher pins.go
+// reads, checks each against the checksum the publisher gives, unpacks them
+// into the cache volume and marks the folder checked, so a later run of the
+// same version starts from the cache without downloading.
+//
+//	clienttests fetch [-cache D] [-pins F] [-version V] CLIENT  the client's folder in the cache, fetched when not there
+//	clienttests fetch -drive ... CLIENT                         the same, then the client's driver
+//	clienttests fetch -depends [-pins F] CLIENT                 what the pinned package needs of the system, for the image's build
+//
+// The image's entry point is `clienttests fetch -drive`, given the client:
+// the driver, /harness/<client>/entrypoint.sh, runs with
+// CLIENTTESTS_CLIENT_DIR, the client's folder, and CLIENTTESTS_CLIENT_VERSION,
+// the version fetched.
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"hash"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// The layout inside the image.
+const (
+	cacheDir   = "/cache"
+	harnessDir = "/harness"
+	imagePins  = harnessDir + "/tool-versions.env"
+	// checkedMarker is written into a client's folder once every file was
+	// checked and unpacked; a folder without it is a fetch that never
+	// finished.
+	checkedMarker = ".clienttests-checked.json"
+)
+
+// unpackers put a client's downloads, in the order its publisher lists them
+// (pins.go), into a folder.
+var unpackers = map[string]func(downloads []string, dir string) error{
+	// VS Code's archive holds one folder, VSCode-linux-x64.
+	"vscode":         func(downloads []string, dir string) error { return untarFile(downloads[0], dir) },
+	"claude-desktop": unpackDebs,
+	"codex":          unpackDebs,
+	"claude-code":    unpackNPMGlobal,
+}
+
+func runFetch(args []string) error {
+	usage := errors.New("usage: clienttests fetch [-drive|-depends] [-cache D] [-pins F] [-version V] CLIENT")
+	flags := flag.NewFlagSet("fetch", flag.ExitOnError)
+	cache := flags.String("cache", cacheDir, "the folder that keeps the clients between runs")
+	pinsPath := flags.String("pins", imagePins, "the file of KEY=value pins")
+	version := flags.String("version", "", "the version to fetch; the pins file's when empty")
+	drive := flags.Bool("drive", false, "then start the client's driver, "+harnessDir+"/<client>/entrypoint.sh")
+	depends := flags.Bool("depends", false, "print what the pinned package needs of the system, as a Debian Depends field, and fetch nothing")
+	timeout := flags.Duration("timeout", 30*time.Minute, "how long the fetch may take")
+	_ = flags.Parse(args)
+	if flags.NArg() != 1 {
+		return usage
+	}
+	client := flags.Arg(0)
+	pin, known := clientPinOf(client)
+	unpack, unpackable := unpackers[client]
+	if !known || !unpackable {
+		return fmt.Errorf("unknown client %q", client)
+	}
+	if *version == "" {
+		content, err := os.ReadFile(*pinsPath)
+		if err != nil {
+			return fmt.Errorf("reading the pins: %w", err)
+		}
+		if *version = parsePins(content)[pin.Variable]; *version == "" {
+			return fmt.Errorf("%s pins no %s", *pinsPath, pin.Variable)
+		}
+	}
+	if !validVersion.MatchString(*version) {
+		return fmt.Errorf("%q is not a version", *version)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+	defer cancel()
+	if *depends {
+		if pin.Depends == nil {
+			return fmt.Errorf("%s's publisher does not say what it depends on", client)
+		}
+		depends, err := pin.Depends(ctx, httpGet, *version)
+		if err != nil {
+			return err
+		}
+		fmt.Println(depends)
+		return nil
+	}
+	fetched := fetcher{
+		cache: *cache,
+		resolve: func(ctx context.Context, version string) ([]published, error) {
+			return pin.Files(ctx, httpGet, version)
+		},
+		download: httpDownload,
+		unpack:   unpack,
+		log:      os.Stderr,
+	}
+	dir, err := fetched.fetch(ctx, client, *version)
+	if err != nil {
+		return err
+	}
+	if !*drive {
+		fmt.Println(dir)
+		return nil
+	}
+	shell, err := exec.LookPath("sh")
+	if err != nil {
+		return err
+	}
+	env := append(os.Environ(), "CLIENTTESTS_CLIENT_DIR="+dir, "CLIENTTESTS_CLIENT_VERSION="+*version)
+	return syscall.Exec(shell, []string{"sh", filepath.Join(harnessDir, client, "entrypoint.sh")}, env)
+}
+
+// A fetcher fetches one client's versions into a cache.
+type fetcher struct {
+	// cache is the folder that keeps the clients, <client>/<version> each.
+	cache string
+	// resolve asks the publisher for the files of a version, with checksums.
+	resolve func(ctx context.Context, version string) ([]published, error)
+	// download writes what a URL serves.
+	download func(ctx context.Context, url string, to io.Writer) error
+	// unpack puts the checked downloads into a folder.
+	unpack func(downloads []string, dir string) error
+	// log is told what was fetched and how long it took.
+	log io.Writer
+}
+
+// checkedRecord is what the marker says of a fetch.
+type checkedRecord struct {
+	Client  string        `json:"client"`
+	Version string        `json:"version"`
+	Files   []checkedFile `json:"files"`
+	Fetched time.Time     `json:"fetched"`
+}
+
+type checkedFile struct {
+	URL      string `json:"url"`
+	Checksum string `json:"checksum"`
+}
+
+// fetch is the client's folder in the cache. When no earlier run left it
+// there checked, it downloads the version's files, checks each against its
+// publisher's checksum, unpacks them, and marks the folder checked; a file
+// that does not match fails the fetch and leaves nothing behind.
+func (f fetcher) fetch(ctx context.Context, client, version string) (string, error) {
+	dir := filepath.Join(f.cache, client, version)
+	if isChecked(dir) {
+		fmt.Fprintf(f.log, "fetch: %s %s from the cache, checked when it was fetched\n", client, version)
+		return dir, nil
+	}
+	started := time.Now()
+	files, err := f.resolve(ctx, version)
+	if err != nil {
+		return "", fmt.Errorf("%s %s: %w", client, version, err)
+	}
+	if len(files) == 0 {
+		return "", fmt.Errorf("%s %s: the publisher lists no file", client, version)
+	}
+	parent := filepath.Dir(dir)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return "", err
+	}
+	// The work folder sits beside the client's, so the finished folder moves
+	// into place in one rename.
+	work, err := os.MkdirTemp(parent, "."+version+".fetching-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(work) }()
+	var downloads []string
+	var size int64
+	record := checkedRecord{Client: client, Version: version}
+	for i, file := range files {
+		to := filepath.Join(work, fmt.Sprintf("%d.download", i))
+		n, err := f.downloadChecked(ctx, file, to)
+		if err != nil {
+			return "", fmt.Errorf("%s %s: %w", client, version, err)
+		}
+		downloads = append(downloads, to)
+		size += n
+		record.Files = append(record.Files, checkedFile(file))
+	}
+	unpacked := filepath.Join(work, "client")
+	if err := os.Mkdir(unpacked, 0o755); err != nil {
+		return "", err
+	}
+	if err := f.unpack(downloads, unpacked); err != nil {
+		return "", fmt.Errorf("unpacking %s %s: %w", client, version, err)
+	}
+	record.Fetched = time.Now().UTC()
+	marker, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(unpacked, checkedMarker), append(marker, '\n'), 0o644); err != nil {
+		return "", err
+	}
+	// A folder there with the marker was fetched by a run alongside this
+	// one; one without it is a fetch that never finished.
+	if isChecked(dir) {
+		return dir, nil
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return "", err
+	}
+	if err := os.Rename(unpacked, dir); err != nil {
+		if isChecked(dir) {
+			return dir, nil
+		}
+		return "", err
+	}
+	fmt.Fprintf(f.log, "fetch: %s %s: %d MB from its publisher, checked and unpacked in %s\n",
+		client, version, size>>20, time.Since(started).Round(time.Second))
+	return dir, nil
+}
+
+func isChecked(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, checkedMarker))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// downloadChecked downloads file to path, and fails unless what came hashes
+// to the checksum its publisher gives. It returns the size downloaded.
+func (f fetcher) downloadChecked(ctx context.Context, file published, path string) (int64, error) {
+	sum, want, err := checksumOf(file.Checksum)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", file.URL, err)
+	}
+	out, err := os.Create(path)
+	if err != nil {
+		return 0, err
+	}
+	counted := &countingWriter{}
+	err = f.download(ctx, file.URL, io.MultiWriter(out, sum, counted))
+	if err := errors.Join(err, out.Close()); err != nil {
+		return 0, fmt.Errorf("downloading %s: %w", file.URL, err)
+	}
+	if got := sum.Sum(nil); !bytes.Equal(got, want) {
+		return 0, fmt.Errorf("%s does not match the checksum its publisher gives: it hashes to %s, the publisher gives %s",
+			file.URL, formatChecksum(file.Checksum, got), file.Checksum)
+	}
+	return counted.n, nil
+}
+
+// checksumOf is the hash a publisher's checksum is of, and the sum it
+// gives: "sha256:<hex>", or npm's "sha512-<base64>".
+func checksumOf(checksum string) (hash.Hash, []byte, error) {
+	if digits, ok := strings.CutPrefix(checksum, "sha256:"); ok {
+		want, err := hex.DecodeString(digits)
+		if err != nil || len(want) != sha256.Size {
+			return nil, nil, fmt.Errorf("%q is not a SHA-256", checksum)
+		}
+		return sha256.New(), want, nil
+	}
+	if encoded, ok := strings.CutPrefix(checksum, "sha512-"); ok {
+		want, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil || len(want) != sha512.Size {
+			return nil, nil, fmt.Errorf("%q is not a SHA-512", checksum)
+		}
+		return sha512.New(), want, nil
+	}
+	return nil, nil, fmt.Errorf("the checksum %q is of a kind fetch does not check", checksum)
+}
+
+// formatChecksum writes sum as the publisher writes the checksum like.
+func formatChecksum(like string, sum []byte) string {
+	if strings.HasPrefix(like, "sha512-") {
+		return "sha512-" + base64.StdEncoding.EncodeToString(sum)
+	}
+	return "sha256:" + hex.EncodeToString(sum)
+}
+
+type countingWriter struct{ n int64 }
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	c.n += int64(len(p))
+	return len(p), nil
+}
+
+// downloadHTTP has no timeout of its own: a client is hundreds of megabytes,
+// and fetch's context bounds the whole fetch.
+var downloadHTTP = &http.Client{}
+
+// httpDownload writes what url serves to to, refusing anything but 200.
+func httpDownload(ctx context.Context, url string, to io.Writer) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("User-Agent", "clienttests")
+	response, err := downloadHTTP.Do(request)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s answered %s", url, response.Status)
+	}
+	_, err = io.Copy(to, response.Body)
+	return err
+}
+
+// Unpacking.
+
+// unpackDebs unpacks each .deb's files into dir as dpkg-deb -x does, which
+// runs none of the package's scripts: no apt source, no AppArmor profile,
+// nothing outside the folder. The one thing an install would leave that the
+// unpacking may not is Chromium's sandbox helper owned by root with its
+// setuid bit, which the package ships that way.
+func unpackDebs(downloads []string, dir string) error {
+	for _, deb := range downloads {
+		if out, err := exec.Command("dpkg-deb", "-x", deb, dir).CombinedOutput(); err != nil {
+			return fmt.Errorf("dpkg-deb -x %s: %w: %s", filepath.Base(deb), err, bytes.TrimSpace(out))
+		}
+	}
+	return filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Name() != "chrome-sandbox" || !entry.Type().IsRegular() {
+			return err
+		}
+		return os.Chmod(path, 0o755|fs.ModeSetuid)
+	})
+}
+
+// unpackNPMGlobal lays Claude Code out as `npm install -g` does under the
+// prefix dir: the package, the Linux package that npmFiles lists after it
+// in the package's node_modules, the package's bin/claude.exe replaced by
+// that package's binary, as the package's install script does, and
+// bin/claude linking to it.
+func unpackNPMGlobal(downloads []string, dir string) error {
+	if len(downloads) != 2 {
+		return fmt.Errorf("the CLI comes as its package and its Linux package, not %d files", len(downloads))
+	}
+	pkg := filepath.Join(dir, "lib", "node_modules", filepath.FromSlash(claudeCodePackage))
+	platform := filepath.Join(pkg, "node_modules", filepath.FromSlash(claudeCodeLinuxX64))
+	if err := untarFile(downloads[0], pkg); err != nil {
+		return err
+	}
+	if err := untarFile(downloads[1], platform); err != nil {
+		return err
+	}
+	exe := filepath.Join(pkg, "bin", "claude.exe")
+	if err := os.Remove(exe); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+		return err
+	}
+	if err := os.Link(filepath.Join(platform, "claude"), exe); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		return err
+	}
+	return os.Symlink("../lib/node_modules/"+claudeCodePackage+"/bin/claude.exe", filepath.Join(dir, "bin", "claude"))
+}
+
+// untarFile unpacks a gzipped tar into dir without the folder its names
+// start with, as `tar -xzf F --strip-components 1` does: VS Code's archive
+// holds VSCode-linux-x64, an npm package package. It unpacks folders, files
+// with their permissions, and links; a name that leads out of dir is refused.
+func untarFile(archive, dir string) error {
+	file, err := os.Open(archive)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	unzipped, err := gzip.NewReader(file)
+	if err != nil {
+		return fmt.Errorf("%s: %w", filepath.Base(archive), err)
+	}
+	defer func() { _ = unzipped.Close() }()
+	reader := tar.NewReader(unzipped)
+	for {
+		header, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(archive), err)
+		}
+		name, ok := stripFirst(header.Name)
+		if !ok {
+			continue
+		}
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("%s: %q leads out of the folder", filepath.Base(archive), header.Name)
+		}
+		target := filepath.Join(dir, name)
+		if header.Typeflag != tar.TypeDir {
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return err
+			}
+		}
+		switch header.Typeflag {
+		case tar.TypeDir:
+			err = os.MkdirAll(target, 0o755)
+		case tar.TypeReg:
+			err = writeFrom(reader, target, header.Size, header.FileInfo().Mode().Perm())
+		case tar.TypeSymlink:
+			err = os.Symlink(header.Linkname, target)
+		case tar.TypeLink:
+			linked, ok := stripFirst(header.Linkname)
+			if !ok || !filepath.IsLocal(linked) {
+				return fmt.Errorf("%s: %q links to %q, outside the folder", filepath.Base(archive), header.Name, header.Linkname)
+			}
+			err = os.Link(filepath.Join(dir, linked), target)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(archive), err)
+		}
+	}
+}
+
+// stripFirst is name, a tar entry's, without its first part, in the local
+// form; false when nothing is left.
+func stripFirst(name string) (string, bool) {
+	_, rest, ok := strings.Cut(strings.TrimPrefix(name, "./"), "/")
+	rest = strings.Trim(rest, "/")
+	if !ok || rest == "" {
+		return "", false
+	}
+	return filepath.FromSlash(rest), true
+}
+
+func writeFrom(from io.Reader, to string, size int64, mode fs.FileMode) error {
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	_, err = io.CopyN(out, from, size)
+	return errors.Join(err, out.Close())
+}

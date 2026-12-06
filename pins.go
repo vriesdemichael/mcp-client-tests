@@ -1,8 +1,9 @@
 package main
 
 // The client versions the harness runs are pinned in a file of KEY=value
-// lines (.github/tool-versions.env here and in each consumer), one variable a client; run passes
-// each pin a client's Dockerfile declares as an ARG to docker build.
+// lines (.github/tool-versions.env), one variable a client; the image keeps
+// the file, run passes the client's pin to the container, and fetch.go
+// downloads that version from its publisher when the run starts.
 //
 //	clienttests pins check  [-pins F]                  each pin's file and the checksum its publisher gives
 //	clienttests pins latest [-pins F]                  each client's newest published version, as NAME=version
@@ -23,22 +24,10 @@ package main
 //     ("latest") and each version's dist.integrity, for the package and for
 //     the Linux x64 package that holds the binary.
 //
-// How a Dockerfile checks what it downloads against those, reading the
-// checksum from the publisher at build time over TLS, as pins check does,
-// rather than keeping a copy in the repository that has to move with the pin:
-//
-//   - VS Code: fetch /api/versions/${VSCODE_VERSION}/linux-x64/stable,
-//     download its "url" and check its "sha256hash" with
-//     `echo "$sum  /tmp/vscode.tgz" | sha256sum -c -`.
-//   - Claude Desktop and ChatGPT: fetch the Packages index, take the SHA256
-//     of the stanza whose Version is the pin, and check the .deb downloaded
-//     from its Filename with sha256sum -c (clients/codex does). For Claude
-//     Desktop, installing from Anthropic's apt repository with its signing key
-//     and `apt-get install claude-desktop=${CLAUDE_DESKTOP_VERSION}` lets apt
-//     check the index's signature and the SHA256 itself; for ChatGPT that
-//     works only while the pin is the newest.
-//   - Claude Code: `npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}`
-//     checks each tarball against the registry's dist.integrity itself.
+// fetch (fetch.go) reads the checksum from the publisher over TLS when it
+// downloads, as pins check does, rather than keeping a copy in the
+// repository that has to move with the pin. The image reads the Depends of
+// the pinned .debs from the same indexes, so it holds what the clients load.
 
 import (
 	"bufio"
@@ -57,7 +46,7 @@ import (
 	"time"
 )
 
-// defaultPins is where bb keeps its pins, relative to the checkout.
+// defaultPins is where the harness keeps its pins, relative to the checkout.
 const defaultPins = ".github/tool-versions.env"
 
 // A clientPin is a variable that pins a client, and how its publisher answers.
@@ -70,6 +59,9 @@ type clientPin struct {
 	Newest func(ctx context.Context, get getter) (string, error)
 	// Files asks the publisher for what it ships of a version, with checksums.
 	Files func(ctx context.Context, get getter, version string) ([]published, error)
+	// Depends asks the publisher what a version's package needs of the
+	// system, as a Debian Depends field; nil for a publisher that does not say.
+	Depends func(ctx context.Context, get getter, version string) (string, error)
 }
 
 // published is a file a publisher ships for a version, with the checksum it
@@ -85,6 +77,7 @@ type getter func(ctx context.Context, url string) ([]byte, error)
 // The publishers' addresses.
 const (
 	vscodeUpdate        = "https://update.code.visualstudio.com"
+	vscodeApt           = "https://packages.microsoft.com/repos/code/"
 	claudeDesktopApt    = "https://downloads.claude.ai/claude-desktop/apt/stable/"
 	chatgptApt          = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/"
 	aptAmd64Packages    = "dists/stable/main/binary-amd64/Packages"
@@ -96,11 +89,16 @@ const (
 
 // clientPins are the pins the harness knows, in the order it reports them.
 var clientPins = []clientPin{
-	{Variable: "VSCODE_VERSION", Client: "vscode", Newest: vscodeNewest, Files: vscodeFiles},
+	// VS Code's files come from its update service; what they depend on, from
+	// the .deb of the same release in Microsoft's apt repository.
+	{Variable: "VSCODE_VERSION", Client: "vscode", Newest: vscodeNewest, Files: vscodeFiles,
+		Depends: aptDepends(vscodeApt, "code")},
 	{Variable: "CLAUDE_DESKTOP_VERSION", Client: "claude-desktop",
-		Newest: aptNewest(claudeDesktopApt, "claude-desktop"), Files: aptFiles(claudeDesktopApt, "claude-desktop")},
+		Newest: aptNewest(claudeDesktopApt, "claude-desktop"), Files: aptFiles(claudeDesktopApt, "claude-desktop"),
+		Depends: aptDepends(claudeDesktopApt, "claude-desktop")},
 	{Variable: "CHATGPT_DESKTOP_VERSION", Client: "codex",
-		Newest: aptNewest(chatgptApt, "chatgpt"), Files: aptFiles(chatgptApt, "chatgpt")},
+		Newest: aptNewest(chatgptApt, "chatgpt"), Files: aptFiles(chatgptApt, "chatgpt"),
+		Depends: aptDepends(chatgptApt, "chatgpt")},
 	{Variable: "CLAUDE_CODE_VERSION", Client: "claude-code", Newest: npmNewest, Files: npmFiles},
 }
 
@@ -364,7 +362,7 @@ func parseVSCodeBuild(body []byte, version string) (published, error) {
 
 // debPackage is a stanza of an apt Packages index.
 type debPackage struct {
-	Package, Version, Architecture, Filename, SHA256 string
+	Package, Version, Architecture, Filename, SHA256, Depends string
 }
 
 // parsePackages reads an apt Packages index: stanzas of "Field: value"
@@ -405,6 +403,8 @@ func parsePackages(body []byte) []debPackage {
 			current.Filename = value
 		case "SHA256":
 			current.SHA256 = value
+		case "Depends":
+			current.Depends = value
 		}
 	}
 	flush()
@@ -468,6 +468,37 @@ func aptFiles(base, name string) func(context.Context, getter, string) ([]publis
 			return nil, fmt.Errorf("%s: %w", base, err)
 		}
 		return []published{file}, nil
+	}
+}
+
+// aptDepends is the Depends of name at version, or at the newest build of
+// that version where the package's version adds one (VS Code's
+// 1.149.0-1796167719). An index that no longer lists the version, as OpenAI's
+// lists only the newest, gives the newest's, saying so on stderr: the image
+// stays buildable for the other clients, and fetching that pin fails anyway,
+// with no checksum to check it against.
+func aptDepends(base, name string) func(context.Context, getter, string) (string, error) {
+	return func(ctx context.Context, get getter, version string) (string, error) {
+		body, err := get(ctx, base+aptAmd64Packages)
+		if err != nil {
+			return "", err
+		}
+		packages := parsePackages(body)
+		var builds []debPackage
+		for _, p := range packages {
+			if _, upstream, _ := splitDebianVersion(p.Version); p.Package == name && (p.Version == version || upstream == version) {
+				builds = append(builds, p)
+			}
+		}
+		if build, err := newestPackage(builds, name); err == nil {
+			return build.Depends, nil
+		}
+		newest, err := newestPackage(packages, name)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", base, err)
+		}
+		fmt.Fprintf(os.Stderr, "%s: the index does not list %s %s; giving the Depends of %s\n", base, name, version, newest.Version)
+		return newest.Depends, nil
 	}
 }
 
@@ -680,34 +711,12 @@ func httpGet(ctx context.Context, url string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(response.Body, 16<<20))
 }
 
-// Passing the pins to docker build.
-
-// dockerfileArgs are the build arguments a Dockerfile declares.
-func dockerfileArgs(dockerfile []byte) []string {
-	var args []string
-	for _, match := range dockerfileArg.FindAllSubmatch(dockerfile, -1) {
-		args = append(args, string(match[1]))
-	}
-	return args
-}
-
-var dockerfileArg = regexp.MustCompile(`(?mi)^[ \t]*ARG[ \t]+([A-Za-z_][A-Za-z0-9_]*)`)
-
-// pinBuildArgs are the --build-arg flags that hand a Dockerfile the pins it
-// declares. A client pin the Dockerfile declares and the file lacks is an
-// error, since the Dockerfile's own default would then decide the version
-// unseen.
-func pinBuildArgs(pinned map[string]string, declared []string) ([]string, error) {
-	var flags []string
-	for _, name := range declared {
-		version, ok := pinned[name]
-		if !ok {
-			if isClientPin(name) {
-				return nil, fmt.Errorf("the Dockerfile declares %s, which the pins file does not pin", name)
-			}
-			continue
+// clientPinOf is the pin of a client, by its folder under clients/.
+func clientPinOf(client string) (clientPin, bool) {
+	for _, pin := range clientPins {
+		if pin.Client == client {
+			return pin, true
 		}
-		flags = append(flags, "--build-arg", name+"="+version)
 	}
-	return flags, nil
+	return clientPin{}, false
 }

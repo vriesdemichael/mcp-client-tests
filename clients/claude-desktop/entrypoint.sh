@@ -2,6 +2,8 @@
 # As root: the managed settings, which must be a root-owned file in a
 # root-owned folder, naming the gateway and the server under test. Then, as
 # tester: the scripted model, a display, a keyring, the app and the driver.
+# The app is in $CLIENTTESTS_CLIENT_DIR, where clienttests fetch unpacked its
+# .deb; su keeps the environment.
 set -e
 install -d -o root -g root -m 755 /etc/claude-desktop
 node -e '
@@ -15,9 +17,9 @@ console.log(JSON.stringify({
   deploymentMode: "3p",
   disableNonessentialTelemetry: true,
   disableEssentialTelemetry: true,
-  managedMcpServers: [{ name: config.server, transport: "stdio", command: "/opt/clienttests/clienttests", args: ["serve"],
+  managedMcpServers: [{ name: config.server, transport: "stdio", command: "/usr/local/bin/clienttests", args: ["serve"],
     toolPolicy: Object.fromEntries(tools.map((t) => [t, "allow"])) }],
 }, null, 2));' > /etc/claude-desktop/managed-settings.json
 chmod 644 /etc/claude-desktop/managed-settings.json
 chmod 777 /out
-exec su tester -s /bin/sh -c "sh /harness/driver.sh"
+exec su tester -s /bin/sh -c "sh /harness/claude-desktop/driver.sh"

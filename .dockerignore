@@ -1,0 +1,16 @@
+# The image's build context (image/Dockerfile): the harness's source without
+# its tests, the drivers, the Dockerfile and the pins, as imageSources in
+# run.go names them, so the image's tag is the hash of exactly what it is
+# built from.
+*
+!go.mod
+!go.sum
+!*.go
+!.github/tool-versions.env
+!image
+!clients
+!record
+!scripted
+!tap
+**/*_test.go
+**/testdata

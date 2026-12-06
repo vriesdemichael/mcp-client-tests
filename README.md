@@ -90,9 +90,16 @@ go run . pins check|latest|bump|set
 `-server-binary` is the server built for linux/amd64, `-env` a file of its
 environment inside the container (`KEY=value` lines), `-have` what the run
 provides that scenarios may `need` (a scenario needing more is untested), and
-`-var` fills `${NAME}` in the scenarios, such as an id the seeding made. The
-client versions come from `.github/tool-versions.env` (`-pins`), as build
-arguments. Claude Desktop runs with `seccomp=unconfined`; Claude Desktop and
+`-var` fills `${NAME}` in the scenarios, such as an id the seeding made.
+
+Every client runs in one image (`image/Dockerfile`): the harness, the drivers
+and what the clients need of the system, and no client. `run` builds it from
+this source when the hash of what it is built from has no image yet
+(`clienttests:<hash>`), or runs `-image`. The container downloads its client
+from the vendor at the version `.github/tool-versions.env` pins (`-pins`),
+checks it against the publisher's checksum, and keeps it in the Docker volume
+`clienttests-cache` (`-cache`), so a later run of that version starts without
+downloading. Claude Desktop runs with `seccomp=unconfined`; Claude Desktop and
 Codex need internet access, their view frames being served from the vendors'
 domains. `DRIVE=calibrate` makes the Claude Desktop driver walk its steps
 without failing and keep a screenshot and the accessibility tree of each in
@@ -133,17 +140,24 @@ last tool is the client's own (Claude's `read_widget_context`).
 - `tap/`: the stdio logger;
 - `record/`: records, the matrix, `verify` and `stability`, and the readers of
   bb's and mm-mcp's view reports;
-- `clients/<client>/`: each client's image and driver;
-- `main.go`, `run.go`, `container.go`, `verify.go`, `pins.go`: the command,
-  the host side, the container side, the verdict and the pins.
+- `clients/<client>/`: each client's driver and its entry point;
+- `image/Dockerfile`: the one image;
+- `main.go`, `run.go`, `container.go`, `verify.go`, `pins.go`, `fetch.go`:
+  the command, the host side, the container side, the verdict, the pins and
+  the download of a client.
 
 ## Adding a client
 
-A directory under `clients/` with a Dockerfile (taking its pin as an `ARG`
-named in `.github/tool-versions.env`) and a driver that starts
-`clienttests model`, configures the client to start `clienttests serve` as the
-MCP server, runs each scenario of `/opt/clienttests/clienttests.json` in a
-conversation of its own, waits on events with `clienttests wait` (the model's
-answer, a view's call, the server answering a method, the server's traffic
-pausing; never a fixed time), and keeps its account
-with `clienttests account`; and an entry in `clients` in `run.go`.
+A pin in `.github/tool-versions.env`, and its publisher in `pins.go`: where
+the version's files are, with their checksums, and what its package depends
+on. How its files unpack, in `unpackers` in `fetch.go`, and an entry in
+`clients` in `run.go`. A directory under `clients/` with an `entrypoint.sh`,
+which `clienttests fetch -drive` runs with the client unpacked in
+`$CLIENTTESTS_CLIENT_DIR` and its version in `$CLIENTTESTS_CLIENT_VERSION`. It
+starts a driver that starts `clienttests model`, configures the client to
+start `clienttests serve` as the MCP server, runs each scenario of
+`/opt/clienttests/clienttests.json` in a conversation of its own, waits on
+events with `clienttests wait` (the model's answer, a view's call, the server
+answering a method, the server's traffic pausing; never a fixed time), and
+keeps its account with `clienttests account`. What the driver needs beyond
+what the client's package depends on goes in `image/Dockerfile`.

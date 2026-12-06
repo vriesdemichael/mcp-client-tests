@@ -19,14 +19,17 @@
 # walks the same steps without failing and leaves a screenshot and the tree of
 # each in /out/calibrate/, from which the layout file can be repaired.
 set -u
-CT=/opt/clienttests/clienttests
+CT=/usr/local/bin/clienttests
+HERE=/harness/claude-desktop
 SERVER=$(node -e 'console.log(require("/opt/clienttests/clienttests.json").server)')
-VERSION=$(cat /etc/claude-desktop-version)
+# The app, where clienttests fetch unpacked its .deb, and the version fetched.
+APP=$CLIENTTESTS_CLIENT_DIR/usr/lib/claude-desktop/claude-desktop
+VERSION=$CLIENTTESTS_CLIENT_VERSION
 TAB=$(printf '\t')
 export DISPLAY=:99 OUT=/out
-LAYOUT=/harness/layout-$VERSION.json
+LAYOUT=$HERE/layout-$VERSION.json
 if [ ! -f "$LAYOUT" ]; then
-  LAYOUT=$(ls /harness/layout-*.json | sort -V | tail -1)
+  LAYOUT=$(ls $HERE/layout-*.json | sort -V | tail -1)
   echo "no layout for $VERSION: trying $(basename "$LAYOUT"); run with DRIVE=calibrate to make one" >&2
 fi
 export LAYOUT
@@ -40,13 +43,13 @@ eval "$(dbus-launch --sh-syntax)"
 echo pw | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1
 /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
 export ACCESSIBILITY_ENABLED=1
-claude-desktop --force-renderer-accessibility >/out/app.out 2>&1 &
+"$APP" --force-renderer-accessibility >/out/app.out 2>&1 &
 
 $CT account init -client claude-desktop -version "$VERSION" -mode "3P gateway mode, scripted Anthropic Messages"
 $CT scenarios > /tmp/scenarios.tsv
 : > /tmp/ran
 
-ui() { python3 -W ignore /harness/ui.py "$@" </dev/null; }
+ui() { python3 -W ignore $HERE/ui.py "$@" </dev/null; }
 shot() { import -window root "/out/$1.png" 2>/dev/null; }
 done_count() { n=$(grep -c '"text":"Done."' /out/model.jsonl 2>/dev/null); echo "${n:-0}"; }
 now() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }

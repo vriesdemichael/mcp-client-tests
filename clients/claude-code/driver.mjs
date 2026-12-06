@@ -12,7 +12,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const CT = "/opt/clienttests/clienttests";
+const CT = "/usr/local/bin/clienttests";
+// The CLI, laid out as `npm install -g` lays it out, where clienttests fetch
+// unpacked it.
+const CLAUDE = path.join(process.env.CLIENTTESTS_CLIENT_DIR, "bin", "claude");
 const CONFIG = JSON.parse(fs.readFileSync("/opt/clienttests/clienttests.json", "utf8"));
 const SERVER = CONFIG.server;
 const OUT = "/out";
@@ -62,7 +65,7 @@ function claude(prompt, session, file) {
     "--model", MODEL_ID, "--output-format", "stream-json", "--verbose"];
   if (session) args.push("--resume", session);
   return new Promise((resolve) => {
-    const child = spawn("claude", args, { cwd: workdir, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(CLAUDE, args, { cwd: workdir, env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let timedOut = false;
@@ -121,7 +124,7 @@ const model = spawn(CT, ["model", "-addr", "127.0.0.1:18080", "-server", SERVER,
 let exit = 0;
 try {
   await until("the scripted model", async () => (await fetch(`${MODEL_URL}/v1/models`)).ok);
-  const version = execFileSync("claude", ["--version"], { env, cwd: workdir }).toString().trim();
+  const version = execFileSync(CLAUDE, ["--version"], { env, cwd: workdir }).toString().trim();
   fs.writeFileSync(`${OUT}/runtime.json`, JSON.stringify({ "claude --version": version, node: process.version, model: MODEL_ID,
     allowedTools: allowed }, null, 2) + "\n");
   account("init", "-client", "claude-code", "-version", version.split(" ")[0],

@@ -68,6 +68,8 @@ func main() {
 		err = runVerify(os.Args[2:])
 	case "stability":
 		err = runStability(os.Args[2:])
+	case "fetch":
+		err = runFetch(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}
