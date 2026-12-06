@@ -61,6 +61,10 @@ func main() {
 		err = runAccount(os.Args[2:])
 	case "run":
 		err = runClient(os.Args[2:])
+	case "verify":
+		err = runVerify(os.Args[2:])
+	case "stability":
+		err = runStability(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown command %q", os.Args[1])
 	}

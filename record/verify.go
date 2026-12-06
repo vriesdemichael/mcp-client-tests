@@ -1,0 +1,239 @@
+package record
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// Expected is what a client surface is expected to measure: kept in the
+// repository, one file each, and changed only on purpose, in the change that
+// changes the behaviour, so every difference is reviewed.
+type Expected struct {
+	Client  string `json:"client"`
+	Version string `json:"version"`
+	Surface string `json:"surface"`
+	// Checks are the checks the surface measures, in the record's order.
+	Checks []ExpectedCheck `json:"checks"`
+}
+
+// ExpectedCheck is one check's expected status, and value unless Match says
+// the value varies from run to run.
+type ExpectedCheck struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Status Status `json:"status"`
+	Value  string `json:"value,omitempty"`
+	// Match is "status" when only the status is compared, because the value
+	// is not the same from one run to the next (stability says which).
+	Match string `json:"match,omitempty"`
+}
+
+// Difference is one way a run differs from what is expected.
+type Difference struct {
+	Client   string `json:"client"`
+	Surface  string `json:"surface"`
+	Check    string `json:"check,omitempty"`
+	Label    string `json:"label,omitempty"`
+	Expected string `json:"expected"`
+	Got      string `json:"got"`
+	// Evidence is the run's folder, which holds the logs, screenshots and the
+	// text the views drew.
+	Evidence string `json:"evidence,omitempty"`
+}
+
+func (d Difference) String() string {
+	where := d.Client + " (" + d.Surface + ")"
+	if d.Check != "" {
+		where += " " + d.Check
+	}
+	if d.Label != "" {
+		where += " [" + d.Label + "]"
+	}
+	return fmt.Sprintf("%s: expected %s, got %s", where, d.Expected, d.Got)
+}
+
+// ExpectedName is the file a client surface's expectations are kept in.
+func ExpectedName(client, surface string) string {
+	return client + "-" + surface + ".json"
+}
+
+// FoundRecord is a record and the run folder it was found in.
+type FoundRecord struct {
+	Record Record
+	Dir    string
+}
+
+// FindRecords reads every records.json under the roots.
+func FindRecords(roots ...string) ([]FoundRecord, error) {
+	var found []FoundRecord
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || entry.Name() != "records.json" {
+				return err
+			}
+			content, err := os.ReadFile(path) //nolint:gosec // reports the harness wrote
+			if err != nil {
+				return err
+			}
+			var records []Record
+			if err := json.Unmarshal(content, &records); err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+			for _, r := range records {
+				found = append(found, FoundRecord{Record: r, Dir: filepath.Dir(path)})
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
+}
+
+// Verify compares a record with what is expected of its client surface.
+func Verify(expected Expected, got Record, evidence string) []Difference {
+	var out []Difference
+	differ := func(check, label, want, have string) {
+		out = append(out, Difference{Client: got.Client, Surface: got.Surface, Check: check, Label: label, Expected: want, Got: have, Evidence: evidence})
+	}
+	if expected.Version != got.Version {
+		differ("", "client version", expected.Version, got.Version)
+	}
+	have := map[string]Check{}
+	for _, check := range got.Checks {
+		have[check.ID] = check
+	}
+	wanted := map[string]bool{}
+	for _, want := range expected.Checks {
+		wanted[want.ID] = true
+		check, ok := have[want.ID]
+		if !ok {
+			differ(want.ID, want.Label, describe(want.Status, want.Value), "no such check")
+			continue
+		}
+		if check.Status != want.Status || (want.Match != "status" && check.Value != want.Value) {
+			value := want.Value
+			if want.Match == "status" {
+				value = ""
+			}
+			differ(want.ID, want.Label, describe(want.Status, value), describe(check.Status, check.Value)+notePart(check.Note))
+		}
+	}
+	for _, check := range got.Checks {
+		if !wanted[check.ID] {
+			differ(check.ID, check.Label, "no such check", describe(check.Status, check.Value)+notePart(check.Note))
+		}
+	}
+	return out
+}
+
+func describe(status Status, value string) string {
+	if value == "" {
+		return string(status)
+	}
+	return string(status) + ": " + value
+}
+
+func notePart(note string) string {
+	if note == "" {
+		return ""
+	}
+	return " (" + note + ")"
+}
+
+// Accept makes the expectations of a record, keeping which checks an earlier
+// expectation compared by status alone.
+func Accept(got Record, earlier *Expected) Expected {
+	statusOnly := map[string]bool{}
+	if earlier != nil {
+		for _, check := range earlier.Checks {
+			if check.Match == "status" {
+				statusOnly[check.ID] = true
+			}
+		}
+	}
+	expected := Expected{Client: got.Client, Version: got.Version, Surface: got.Surface}
+	for _, check := range got.Checks {
+		want := ExpectedCheck{ID: check.ID, Label: check.Label, Status: check.Status, Value: check.Value}
+		if statusOnly[check.ID] {
+			want.Value, want.Match = "", "status"
+		}
+		expected.Checks = append(expected.Checks, want)
+	}
+	return expected
+}
+
+// LoadExpected reads a client surface's expectations; ok is false when there
+// are none yet.
+func LoadExpected(dir, client, surface string) (Expected, bool, error) {
+	content, err := os.ReadFile(filepath.Join(dir, ExpectedName(client, surface))) //nolint:gosec // the repository's own file
+	if os.IsNotExist(err) {
+		return Expected{}, false, nil
+	}
+	if err != nil {
+		return Expected{}, false, err
+	}
+	var expected Expected
+	if err := json.Unmarshal(content, &expected); err != nil {
+		return Expected{}, false, fmt.Errorf("%s: %w", ExpectedName(client, surface), err)
+	}
+	return expected, true, nil
+}
+
+// Unstable compares runs of the same client surfaces and names, per surface,
+// the checks whose status or value was not the same in every run, with what
+// each run measured.
+func Unstable(runs [][]Record) map[string]map[string][]string {
+	seen := map[string]map[string][]string{}
+	for _, run := range runs {
+		for _, r := range run {
+			column := r.Column()
+			if seen[column] == nil {
+				seen[column] = map[string][]string{}
+			}
+			for _, check := range r.Checks {
+				seen[column][check.ID] = append(seen[column][check.ID], describe(check.Status, check.Value))
+			}
+		}
+	}
+	unstable := map[string]map[string][]string{}
+	for column, checks := range seen {
+		for id, values := range checks {
+			distinct := map[string]bool{}
+			for _, v := range values {
+				distinct[v] = true
+			}
+			if len(distinct) > 1 || len(values) != len(runs) {
+				if unstable[column] == nil {
+					unstable[column] = map[string][]string{}
+				}
+				sorted := append([]string(nil), values...)
+				sort.Strings(sorted)
+				unstable[column][id] = sorted
+			}
+		}
+	}
+	return unstable
+}
+
+// Summary is the one line a verdict starts with.
+func Summary(differences []Difference, surfaces int) string {
+	if len(differences) == 0 {
+		return fmt.Sprintf("clienttests verify: %d client surfaces as expected", surfaces)
+	}
+	byColumn := map[string]bool{}
+	for _, d := range differences {
+		byColumn[d.Client+" ("+d.Surface+")"] = true
+	}
+	columns := make([]string, 0, len(byColumn))
+	for c := range byColumn {
+		columns = append(columns, c)
+	}
+	sort.Strings(columns)
+	return fmt.Sprintf("clienttests verify: %d difference(s) in %s", len(differences), strings.Join(columns, ", "))
+}
