@@ -68,15 +68,20 @@ func loadEnv(path string) error {
 }
 
 // runScenarios prints the scenarios for a shell driver: one line a message,
-// "<scenario>\t<message>".
+// "<scenario>\t<message>\t<view call to await>\t<its argument>", the last two
+// empty where there is nothing to wait for after that message.
 func runScenarios(_ []string) error {
 	config, err := record.LoadConfig(configFile)
 	if err != nil {
 		return err
 	}
 	for _, scenario := range config.Scenarios {
-		for _, message := range scenario.Messages {
-			fmt.Printf("%s\t%s\n", scenario.Name, message)
+		for i, message := range scenario.Messages {
+			await, argument := "", ""
+			if scenario.AwaitViewCall != nil && i < len(scenario.Messages)-1 {
+				await, argument = scenario.AwaitViewCall.Tool, scenario.AwaitViewCall.Argument
+			}
+			fmt.Printf("%s\t%s\t%s\t%s\n", scenario.Name, message, await, argument)
 		}
 	}
 	return nil

@@ -1,0 +1,23 @@
+#!/bin/sh
+# As root: the managed settings, which must be a root-owned file in a
+# root-owned folder, naming the gateway and the server under test. Then, as
+# tester: the scripted model, a display, a keyring, the app and the driver.
+set -e
+install -d -o root -g root -m 755 /etc/claude-desktop
+node -e '
+const config = require("/opt/clienttests/clienttests.json");
+const tools = [...new Set(config.scenarios.flatMap((s) => s.messages.map((m) => (/SCRIPT[ _]([\w.-]+)/.exec(m) || [])[1]).filter(Boolean)))];
+console.log(JSON.stringify({
+  inferenceProvider: "gateway",
+  inferenceGatewayBaseUrl: "http://127.0.0.1:18080",
+  inferenceGatewayApiKey: "placeholder-not-a-secret",
+  inferenceModels: ["claude-sonnet-4-6"],
+  deploymentMode: "3p",
+  disableNonessentialTelemetry: true,
+  disableEssentialTelemetry: true,
+  managedMcpServers: [{ name: config.server, transport: "stdio", command: "/opt/clienttests/clienttests", args: ["serve"],
+    toolPolicy: Object.fromEntries(tools.map((t) => [t, "allow"])) }],
+}, null, 2));' > /etc/claude-desktop/managed-settings.json
+chmod 644 /etc/claude-desktop/managed-settings.json
+chmod 777 /out
+exec su tester -s /bin/sh -c "sh /harness/driver.sh"
