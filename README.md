@@ -13,6 +13,11 @@ through a setting its vendor documents.
 | Codex (ChatGPT desktop app) | a custom model provider with `requires_openai_auth = false` | Playwright and raw CDP | yes, its webview target |
 | Claude Code's CLI | `ANTHROPIC_BASE_URL` and a placeholder key | `claude -p`, `--resume` | draws no view |
 
+The design, and the rules any change keeps to, are in the decision records
+under [docs/adr](docs/adr); what the harness assumes of a server, a client and
+the machine is in [docs/assumptions.md](docs/assumptions.md). Where this README
+and a record differ, the code is moving to the record.
+
 ## What a run checks
 
 Logs, read the same way for every client:
