@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -29,5 +31,78 @@ func TestFillPutsEachValueInPlace(t *testing.T) {
 	}
 	if _, err := fill(config, nil); err == nil || !strings.Contains(err.Error(), "${ROOT_POST_ID}") {
 		t.Errorf("an unfilled variable gave %v", err)
+	}
+}
+
+// The image's tag is the hash of what it is built from: a driver or the
+// harness's source changes it, a test or a test fixture does not.
+func TestImageTagFollowsTheSources(t *testing.T) {
+	t.Parallel()
+	harness := t.TempDir()
+	write := func(name, content string) {
+		t.Helper()
+		path := filepath.Join(harness, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tag := func() string {
+		t.Helper()
+		got, err := imageTag(harness)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	write("go.mod", "module example\n")
+	write("main.go", "package main\n")
+	write("image/Dockerfile", "FROM scratch\n")
+	write("clients/vscode/driver.mjs", "// drives\n")
+	write(".github/tool-versions.env", "VSCODE_VERSION=1.149.0\n")
+	first := tag()
+	if !strings.HasPrefix(first, "clienttests:") {
+		t.Errorf("tag %q", first)
+	}
+	write("main_test.go", "package main\n")
+	write("record/testdata/run.json", "{}\n")
+	write("README.md", "# the harness\n")
+	if again := tag(); again != first {
+		t.Errorf("a test, a fixture or the README changed the tag from %s to %s", first, again)
+	}
+	for _, change := range []struct{ name, content string }{
+		{"clients/vscode/driver.mjs", "// drives differently\n"},
+		{"main.go", "package main // changed\n"},
+		{".github/tool-versions.env", "VSCODE_VERSION=1.150.0\n"},
+		{"record/record.go", "package record\n"},
+	} {
+		before := tag()
+		write(change.name, change.content)
+		if tag() == before {
+			t.Errorf("changing %s kept the tag %s", change.name, before)
+		}
+	}
+}
+
+func TestClientVersion(t *testing.T) {
+	t.Parallel()
+	pins := filepath.Join(t.TempDir(), "tool-versions.env")
+	if err := os.WriteFile(pins, []byte("# Pins.\nVSCODE_VERSION=1.149.0\nCLAUDE_CODE_VERSION=$(id)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := clientVersion(pins, "vscode")
+	if err != nil || strings.Join(got, " ") != "-version 1.149.0" {
+		t.Errorf("vscode: %v, %v", got, err)
+	}
+	if _, err := clientVersion(pins, "claude-code"); err == nil {
+		t.Error("a pin that is not a version went to the container")
+	}
+	if _, err := clientVersion(pins, "codex"); err == nil {
+		t.Error("a client the file does not pin went without its version")
+	}
+	if got, err := clientVersion("", "codex"); err != nil || got != nil {
+		t.Errorf("no pins file: %v, %v; want the image's own pins", got, err)
 	}
 }

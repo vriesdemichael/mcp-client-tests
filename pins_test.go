@@ -6,21 +6,22 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
 
 // The publishers' answers in testdata/pins were saved from the publishers on
 // 2026-12-06: VS Code's update service, Anthropic's and OpenAI's apt indexes
-// as served, and npm's documents of Claude Code 2.1.337 cut to the fields
-// read here (the registry's copy carries the maintainers' addresses).
+// as served, Microsoft's apt index cut to three of its 375 stanzas, and npm's
+// documents of Claude Code 2.1.337 cut to the fields read here (the
+// registry's copy carries the maintainers' addresses).
 
 // fixtures answers each publisher URL with the saved answer, so the tests
 // read what the publishers say without the network.
 var fixtures = map[string]string{
 	vscodeUpdate + "/api/releases/stable":                         "vscode-releases-stable.json",
 	vscodeUpdate + "/api/versions/1.149.0/linux-x64/stable":       "vscode-1.149.0-linux-x64-stable.json",
+	vscodeApt + aptAmd64Packages:                                  "vscode-Packages",
 	claudeDesktopApt + aptAmd64Packages:                           "claude-desktop-Packages",
 	chatgptApt + aptAmd64Packages:                                 "chatgpt-Packages",
 	npmRegistry + "-/package/" + claudeCodePackage + "/dist-tags": "claude-code-dist-tags.json",
@@ -294,55 +295,6 @@ func TestSetPins(t *testing.T) {
 	for _, bad := range []string{"", "1.0; rm -rf /", "$(id)", "-1", "1.0\nX=1"} {
 		if _, err := setPins(content, map[string]string{"VSCODE_VERSION": bad}); err == nil {
 			t.Errorf("%q was taken as a version", bad)
-		}
-	}
-}
-
-func TestDockerfileArgs(t *testing.T) {
-	t.Parallel()
-	dockerfile := []byte("# ARG IN_A_COMMENT\nFROM ubuntu:24.04\nARG VSCODE_VERSION=1.149.0\n  arg lower_case\nARG CLAUDE_CODE_VERSION\nRUN echo ARG NOT_ONE\n")
-	got := dockerfileArgs(dockerfile)
-	want := []string{"VSCODE_VERSION", "lower_case", "CLAUDE_CODE_VERSION"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestPinBuildArgs(t *testing.T) {
-	t.Parallel()
-	pinned := map[string]string{"VSCODE_VERSION": "1.149.0", "GOLANGCI_LINT_VERSION": "v2.14.0"}
-	got, err := pinBuildArgs(pinned, []string{"VSCODE_VERSION", "DEBIAN_FRONTEND"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"--build-arg", "VSCODE_VERSION=1.149.0"}; !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-	if _, err := pinBuildArgs(pinned, []string{"CLAUDE_CODE_VERSION"}); err == nil {
-		t.Error("a client pin the file lacks was left to the Dockerfile's default")
-	}
-}
-
-// Each client image takes its pin from the file: the Dockerfiles declare the
-// pin, and the repository's file holds it.
-func TestEveryClientImageTakesItsPin(t *testing.T) {
-	t.Parallel()
-	content, err := os.ReadFile(defaultPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pinned := parsePins(content)
-	for _, pin := range clientPins {
-		dockerfile, err := os.ReadFile(filepath.Join("clients", pin.Client, "Dockerfile"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		args, err := pinBuildArgs(pinned, dockerfileArgs(dockerfile))
-		if err != nil {
-			t.Errorf("%s: %v", pin.Client, err)
-		}
-		if !slices.Contains(args, pin.Variable+"="+pinned[pin.Variable]) {
-			t.Errorf("clients/%s/Dockerfile declares no ARG %s, so its pin never reaches it", pin.Client, pin.Variable)
 		}
 	}
 }

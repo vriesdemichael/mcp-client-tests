@@ -19,12 +19,16 @@ from datetime import datetime, timezone
 import websocket
 from playwright.sync_api import sync_playwright
 
-CT = "/opt/clienttests/clienttests"
+CT = "/usr/local/bin/clienttests"
 CONFIG = json.load(open("/opt/clienttests/clienttests.json"))
 SERVER = CONFIG["server"]
 PORT = 9222
 HOME = "/tmp/home"
-BUNDLED_CODEX = "/usr/lib/chatgpt/resources/codex"
+# The app, where clienttests fetch unpacked its .deb, and the version fetched.
+APP_ROOT = os.environ["CLIENTTESTS_CLIENT_DIR"]
+CHATGPT = os.path.join(APP_ROOT, "usr/bin/chatgpt")
+BUNDLED_CODEX = os.path.join(APP_ROOT, "usr/lib/chatgpt/resources/codex")
+VERSION = os.environ["CLIENTTESTS_CLIENT_VERSION"]
 
 
 def now():
@@ -272,9 +276,9 @@ default_tools_approval_mode = "approve"
     for name, value in re.findall(r"(\w+)='([^']*)'", bus):
         env[name] = value
     app_log = open("/out/app.log", "w")
-    subprocess.Popen(["chatgpt", "--no-sandbox", f"--remote-debugging-port={PORT}"], env=env, stdout=app_log, stderr=app_log)
+    subprocess.Popen([CHATGPT, "--no-sandbox", f"--remote-debugging-port={PORT}"], env=env, stdout=app_log, stderr=app_log)
 
-    version = subprocess.run(["dpkg-query", "-W", "-f=${Version}", "chatgpt"], capture_output=True, text=True).stdout.strip()
+    version = VERSION
     account("init", "-client", "codex", "-version", version, "-mode", "custom Responses provider, signed out, scripted model")
 
     until("the debugging port", lambda: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/version").status == 200, 120)
