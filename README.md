@@ -41,8 +41,9 @@ here.
 `tests/clients/expected/<client>-<surface>.json` and fails on any difference: a
 status, a value, a client version, a missing or a new check. `verify -accept`
 writes those files, for a change of behaviour that is meant. `stability`
-compares repeated runs and names the checks that differ; those are compared
-by status alone (`"match": "status"`).
+compares repeated runs and names the checks that differ; `stability -mark
+DIR` has those compared by status alone (`"match": "status"`), and refuses
+a check whose status varied, which needs a fix.
 
 What it does not check: what a real model chooses, the signed-in modes of
 Claude Desktop and Codex, Windows and macOS, how a view looks to the pixel,
