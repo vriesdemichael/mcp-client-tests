@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/record"
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/tap"
+	"github.com/vriesdemichael/mcp-client-tests/record"
+	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
 // The layout inside a client's container: what run mounts, and where the

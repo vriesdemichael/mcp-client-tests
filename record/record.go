@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/tap"
+	"github.com/vriesdemichael/mcp-client-tests/scripted"
+	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
 // Status is what a check found.

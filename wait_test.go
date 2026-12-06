@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/tap"
+	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
 func tapLine(t *testing.T, at time.Time, process int, from, message string) string {

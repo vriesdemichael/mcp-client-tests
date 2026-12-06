@@ -1,7 +1,7 @@
 package main
 
 // The client versions the harness runs are pinned in a file of KEY=value
-// lines (bb's is .github/tool-versions.env), one variable a client; run passes
+// lines (.github/tool-versions.env here and in each consumer), one variable a client; run passes
 // each pin a client's Dockerfile declares as an ARG to docker build.
 //
 //	clienttests pins check  [-pins F]                  each pin's file and the checksum its publisher gives

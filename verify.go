@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/record"
+	"github.com/vriesdemichael/mcp-client-tests/record"
 )
 
 // errDiffers is the verdict when a run differs from what is expected.
@@ -69,7 +69,7 @@ func runVerify(args []string) error {
 			}
 		}
 		if len(differences) > 0 {
-			fmt.Printf("A difference is a change of behaviour: fix it, or, when it is meant, accept it with\n  go run ./tools/clienttests verify -accept -expected %s %s\nand say why in the change.\n", *dir, strings.Join(roots, " "))
+			fmt.Printf("A difference is a change of behaviour: fix it, or, when it is meant, accept it with\n  clienttests verify -accept -expected %s %s\nand say why in the change.\n", *dir, strings.Join(roots, " "))
 		}
 	}
 	if len(differences) > 0 {

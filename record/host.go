@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
+	"github.com/vriesdemichael/mcp-client-tests/scripted"
 )
 
 // hostGroup holds the rows a view's report of its host makes.

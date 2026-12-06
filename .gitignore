@@ -1,0 +1,9 @@
+# Built binaries
+/clienttests
+*.exe
+bin/
+# Runs
+out/
+.tmp/
+__pycache__/
+node_modules/

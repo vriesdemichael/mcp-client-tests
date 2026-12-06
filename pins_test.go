@@ -63,7 +63,7 @@ func TestParsePins(t *testing.T) {
 // at a version, so run hands every image its pin.
 func TestRepositoryPinsEveryClient(t *testing.T) {
 	t.Parallel()
-	content, err := os.ReadFile(filepath.Join("..", "..", defaultPins))
+	content, err := os.ReadFile(defaultPins)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestPinBuildArgs(t *testing.T) {
 // pin, and the repository's file holds it.
 func TestEveryClientImageTakesItsPin(t *testing.T) {
 	t.Parallel()
-	content, err := os.ReadFile(filepath.Join("..", "..", defaultPins))
+	content, err := os.ReadFile(defaultPins)
 	if err != nil {
 		t.Fatal(err)
 	}

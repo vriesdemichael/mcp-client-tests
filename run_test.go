@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/record"
+	"github.com/vriesdemichael/mcp-client-tests/record"
 )
 
 func TestFillPutsEachValueInPlace(t *testing.T) {

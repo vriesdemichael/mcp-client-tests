@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/record"
+	"github.com/vriesdemichael/mcp-client-tests/record"
 )
 
 // clients are the containers under clients/, and what each needs of Docker
@@ -39,7 +39,7 @@ func runClient(args []string) error {
 	envFile := flags.String("env", "", "a file of the server's environment, such as its address and credentials")
 	have := flags.String("have", "", "comma-separated things the run provides that scenarios may need, such as bitbucket")
 	out := flags.String("out", "", "the run's folder; .tmp/clienttests/<client> when empty")
-	harness := flags.String("harness", "tools/clienttests", "the harness's source folder")
+	harness := flags.String("harness", ".", "the harness's source folder")
 	imageName := flags.String("image", "", "the image to build and run; clienttests-<client> when empty, so two runs of one client can differ")
 	pinsPath := flags.String("pins", defaultPins, "the file of KEY=value pins; each one the client's Dockerfile declares as an ARG goes to docker build")
 	vars := map[string]string{}

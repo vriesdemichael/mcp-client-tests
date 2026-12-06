@@ -11,7 +11,7 @@ import (
 	"os"
 	"slices"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
+	"github.com/vriesdemichael/mcp-client-tests/scripted"
 )
 
 // Config is what a server's repository gives the harness: how to start the

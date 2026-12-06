@@ -1,0 +1,4 @@
+# Line endings are LF everywhere, in the repository and every working tree:
+# the shell scripts and Dockerfiles go into Linux images, and the fixtures are
+# compared byte for byte.
+* text=auto eol=lf

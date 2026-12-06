@@ -32,9 +32,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/record"
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/tap"
+	"github.com/vriesdemichael/mcp-client-tests/record"
+	"github.com/vriesdemichael/mcp-client-tests/scripted"
+	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
 func main() {

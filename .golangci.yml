@@ -1,0 +1,61 @@
+version: "2"
+
+# The linters and settings of the repository the harness came from
+# (vriesdemichael/bitbucket-data-center-cli), where it was a build tool.
+
+run:
+  timeout: 5m
+
+linters:
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      check-type-assertions: true
+      # Writes to stdout and stderr: a failed write to the terminal has no one
+      # left to tell.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    staticcheck:
+      checks:
+        - all
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        - -QF*
+    gosec:
+      # G304 (file inclusion via variable) fires on every path the harness is
+      # told to read: a config, a run folder, a log. Reading them is the job.
+      excludes:
+        - G304
+  exclusions:
+    rules:
+      # The harness writes logs, records and matrices that people and CI read,
+      # so 0644 files and 0755 folders are right, not G301/G306's 0600/0750.
+      # It runs Docker, go build and the client drivers with arguments from
+      # its own config and the checkout it runs in (G204), and reads paths it
+      # found walking a run folder (G703, G122): whoever controls those can
+      # already run anything in the same job.
+      - linters:
+          - gosec
+        text: "(G301|G306|G204|G703|G122)"
+      # Tests ignore errors on setup and teardown.
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+          - unparam
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

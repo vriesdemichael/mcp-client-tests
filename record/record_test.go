@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
+	"github.com/vriesdemichael/mcp-client-tests/scripted"
 )
 
 // The runs in testdata are real: bb's four scenarios against a local test

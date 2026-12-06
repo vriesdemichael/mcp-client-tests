@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
-	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/tap"
+	"github.com/vriesdemichael/mcp-client-tests/scripted"
+	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
 // pressesConfig is a scenario of presses as bb's config gives it: steps, and

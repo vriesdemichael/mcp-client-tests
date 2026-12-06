@@ -66,19 +66,20 @@ it got.
 
 ## Running
 
-bb: `task stack:up`, then `task test:clients` (every client, the matrix in
-`.tmp/clienttests/matrix.md`) or `task test:client CLIENT=vscode`, then
-`go run ./tools/clienttests verify`. `scripts/clienttests.sh` seeds the pull
-request the `show` scenarios open and points bb at the stack.
+A server's repository starts and seeds its backend, builds its server, and
+calls `run` once per client, then `verify`. Its consumers so far:
+[bb](https://github.com/vriesdemichael/bitbucket-data-center-cli) (its
+`scripts/clienttests.sh` seeds a Bitbucket and runs every client) and
+[mm-mcp](https://github.com/vriesdemichael/mm-mcp).
 
-The command itself:
+The command, run from this repository's root:
 
 ```
-go run ./tools/clienttests run -config C -client vscode|claude-desktop|codex|claude-code -server-binary B [-env E] [-have bitbucket] [-var NAME=value]
-go run ./tools/clienttests matrix -out matrix.md <run folders>
-go run ./tools/clienttests verify [-accept] [-json] [-expected DIR] <run folders>
-go run ./tools/clienttests stability <run folder> <run folder>...
-go run ./tools/clienttests pins check|latest|bump|set
+go run . run -config C -client vscode|claude-desktop|codex|claude-code -server-binary B [-env E] [-have bitbucket] [-var NAME=value]
+go run . matrix -out matrix.md <run folders>
+go run . verify [-accept] [-json] [-expected DIR] <run folders>
+go run . stability <run folder> <run folder>...
+go run . pins check|latest|bump|set
 ```
 
 `-server-binary` is the server built for linux/amd64, `-env` a file of its
@@ -95,7 +96,7 @@ without failing and keep a screenshot and the accessibility tree of each in
 
 ## The config
 
-A server's repository gives the harness `clienttests.json` (bb's is
+A server's repository gives the harness `clienttests.json` (bb's is its
 `tests/clients/clienttests.json`): the name clients give the server, the
 arguments that start it, the tool that hands on a page report, and the
 scenarios. A scenario is one conversation of steps:
@@ -130,9 +131,6 @@ last tool is the client's own (Claude's `read_widget_context`).
 - `clients/<client>/`: each client's image and driver;
 - `main.go`, `run.go`, `container.go`, `verify.go`, `pins.go`: the command,
   the host side, the container side, the verdict and the pins.
-
-It imports nothing of bb, so it can move to a repository of its own and serve
-mm-mcp as well (`research/mcp-client-testing/mm-mcp-trial.md`).
 
 ## Adding a client
 
