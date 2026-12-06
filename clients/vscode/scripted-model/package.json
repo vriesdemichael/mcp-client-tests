@@ -1,0 +1,13 @@
+{
+  "name": "scripted-model",
+  "displayName": "Scripted model",
+  "description": "Test only: offers a scripted model as a chat model in VS Code.",
+  "publisher": "bb-tests",
+  "version": "0.0.1",
+  "engines": { "vscode": "^1.104.0" },
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "languageModelChatProviders": [{ "vendor": "scripted", "displayName": "Scripted" }]
+  }
+}

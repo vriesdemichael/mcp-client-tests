@@ -1,0 +1,127 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/record"
+	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/tap"
+)
+
+// The layout inside a client's container: what run mounts, and where the
+// run's logs go.
+const (
+	mounted    = "/opt/clienttests"
+	configFile = mounted + "/clienttests.json"
+	serverBin  = mounted + "/server"
+	serverEnv  = mounted + "/server.env"
+	outDir     = "/out"
+)
+
+// runServe starts the server under test, as a client is configured to:
+// with the environment of server.env, its arguments from the config, and its
+// traffic logged by the tap.
+func runServe(args []string) int {
+	flags := flag.NewFlagSet("serve", flag.ExitOnError)
+	logPath := flags.String("log", outDir+"/tap.jsonl", "file to append the server's traffic to")
+	_ = flags.Parse(args)
+	config, err := record.LoadConfig(configFile)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "serve:", err)
+		return 1
+	}
+	if err := loadEnv(serverEnv); err != nil && !os.IsNotExist(err) {
+		fmt.Fprintln(os.Stderr, "serve:", err)
+		return 1
+	}
+	file, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // the run's own log
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "serve:", err)
+		return 1
+	}
+	defer file.Close()
+	return tap.Run(serverBin, config.Args, file)
+}
+
+// loadEnv sets KEY=VALUE lines, with or without export and quotes.
+func loadEnv(path string) error {
+	file, err := os.Open(path) //nolint:gosec // the mounted environment
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(scanner.Text()), "export "))
+		key, value, ok := strings.Cut(line, "=")
+		if !ok || strings.HasPrefix(key, "#") {
+			continue
+		}
+		_ = os.Setenv(strings.TrimSpace(key), strings.Trim(strings.TrimSpace(value), `"'`))
+	}
+	return scanner.Err()
+}
+
+// runScenarios prints the scenarios for a shell driver: one line a message,
+// "<scenario>\t<message>".
+func runScenarios(_ []string) error {
+	config, err := record.LoadConfig(configFile)
+	if err != nil {
+		return err
+	}
+	for _, scenario := range config.Scenarios {
+		for _, message := range scenario.Messages {
+			fmt.Printf("%s\t%s\n", scenario.Name, message)
+		}
+	}
+	return nil
+}
+
+// runAccount keeps the driver's account: "init" names the client, "add" a
+// scenario that ran, from its start until now.
+func runAccount(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: clienttests account init|add ...")
+	}
+	flags := flag.NewFlagSet("account", flag.ExitOnError)
+	path := flags.String("file", outDir+"/driver.json", "the account")
+	client := flags.String("client", "", "init: the client")
+	version := flags.String("version", "", "init: its version")
+	mode := flags.String("mode", "", "init: how it reaches the scripted model")
+	name := flags.String("name", "", "add: the scenario")
+	surface := flags.String("surface", "", "add: the client's surface, such as chat or code")
+	start := flags.String("start", "", "add: when it started, RFC 3339")
+	status := flags.String("status", "answered", "add: answered, timeout, skipped or failed")
+	note := flags.String("note", "", "add: what to say about it")
+	_ = flags.Parse(args[1:])
+	var account record.Account
+	switch args[0] {
+	case "init":
+		account = record.Account{Client: *client, Version: *version, Mode: *mode, Scenarios: []record.RanScenario{}}
+	case "add":
+		content, err := os.ReadFile(*path) //nolint:gosec // the run's own account
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(content, &account); err != nil {
+			return err
+		}
+		begun, err := time.Parse(time.RFC3339Nano, *start)
+		if err != nil {
+			return fmt.Errorf("start: %w", err)
+		}
+		account.Scenarios = append(account.Scenarios, record.RanScenario{Name: *name, Surface: *surface, Start: begun.UTC(), End: time.Now().UTC(), Status: *status, Note: *note})
+	default:
+		return fmt.Errorf("unknown account command %q", args[0])
+	}
+	encoded, err := json.MarshalIndent(account, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(*path, append(encoded, '\n'), 0o644) //nolint:gosec // a report
+}

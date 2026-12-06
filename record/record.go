@@ -1,0 +1,578 @@
+package record
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
+	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/tap"
+)
+
+// Status is what a check found.
+type Status string
+
+const (
+	Works    Status = "works"
+	Partly   Status = "partly"
+	NotHere  Status = "not here"
+	Fails    Status = "fails"
+	Untested Status = "untested"
+)
+
+// Check is one row of the matrix for one client.
+type Check struct {
+	ID       string `json:"id"`
+	Label    string `json:"label"`
+	Group    string `json:"group"`
+	Scenario string `json:"scenario,omitempty"`
+	Status   Status `json:"status"`
+	Value    string `json:"value,omitempty"`
+	Note     string `json:"note,omitempty"`
+}
+
+// Record is one client surface's run.
+type Record struct {
+	Client  string    `json:"client"`
+	Version string    `json:"version"`
+	Surface string    `json:"surface"`
+	Mode    string    `json:"mode"`
+	Date    time.Time `json:"date"`
+	Checks  []Check   `json:"checks"`
+}
+
+// Column names the record in the matrix.
+func (r Record) Column() string {
+	if r.Surface == "" {
+		return r.Client + " " + r.Version
+	}
+	return r.Client + " " + r.Version + " (" + r.Surface + ")"
+}
+
+// Account is what a driver writes: the client, and when each scenario ran.
+type Account struct {
+	Client    string        `json:"client"`
+	Version   string        `json:"version"`
+	Mode      string        `json:"mode"`
+	Scenarios []RanScenario `json:"scenarios"`
+}
+
+// RanScenario is one scenario as a driver ran it in one surface.
+type RanScenario struct {
+	Name    string    `json:"name"`
+	Surface string    `json:"surface"`
+	Start   time.Time `json:"start"`
+	End     time.Time `json:"end"`
+	// Status is "answered", "timeout", "skipped" or "failed".
+	Status string `json:"status"`
+	Note   string `json:"note,omitempty"`
+}
+
+// Run is everything a client run left behind.
+type Run struct {
+	Account Account
+	Model   []scripted.Request
+	Tap     []tap.Entry
+	// Drawn is the text the views drew in each scenario, by
+	// "<scenario>-<surface>", where the driver could read it.
+	Drawn map[string]string
+}
+
+// LoadRun reads driver.json, model.jsonl and tap.jsonl from dir.
+func LoadRun(dir string) (Run, error) {
+	var run Run
+	content, err := os.ReadFile(filepath.Join(dir, "driver.json")) //nolint:gosec // the run's own folder
+	if err != nil {
+		return run, err
+	}
+	if err := json.Unmarshal(content, &run.Account); err != nil {
+		return run, fmt.Errorf("driver.json: %w", err)
+	}
+	if err := readLines(filepath.Join(dir, "model.jsonl"), &run.Model); err != nil {
+		return run, err
+	}
+	if err := readLines(filepath.Join(dir, "tap.jsonl"), &run.Tap); err != nil {
+		return run, err
+	}
+	run.Drawn = map[string]string{}
+	views, _ := filepath.Glob(filepath.Join(dir, "*.view.txt"))
+	for _, path := range views {
+		content, err := os.ReadFile(path) //nolint:gosec // the run's own folder
+		if err == nil {
+			run.Drawn[strings.TrimSuffix(filepath.Base(path), ".view.txt")] = string(content)
+		}
+	}
+	return run, nil
+}
+
+func readLines[T any](path string, into *[]T) error {
+	file, err := os.Open(path) //nolint:gosec // the run's own folder
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 1<<20), 64<<20)
+	for scanner.Scan() {
+		var item T
+		if json.Unmarshal(scanner.Bytes(), &item) == nil {
+			*into = append(*into, item)
+		}
+	}
+	return scanner.Err()
+}
+
+// message is a JSON-RPC message as the tap logged it.
+type message struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params map[string]any  `json:"params"`
+	Result map[string]any  `json:"result"`
+	Error  map[string]any  `json:"error"`
+}
+
+type exchange struct {
+	at       time.Time
+	process  int
+	request  message
+	response *message
+}
+
+// exchanges pairs each request the client sent with the server's answer.
+func exchanges(entries []tap.Entry) []exchange {
+	var out []exchange
+	open := map[string]int{}
+	for _, entry := range entries {
+		var m message
+		if json.Unmarshal(entry.Message, &m) != nil {
+			continue
+		}
+		key := fmt.Sprintf("%d/%s", entry.Process, m.ID)
+		switch {
+		case entry.From == "client" && m.Method != "" && len(m.ID) > 0:
+			open[key] = len(out)
+			out = append(out, exchange{at: entry.Time, process: entry.Process, request: m})
+		case entry.From == "server" && m.Method == "":
+			if i, ok := open[key]; ok {
+				answer := m
+				out[i].response = &answer
+				delete(open, key)
+			}
+		}
+	}
+	return out
+}
+
+func callName(e exchange) string {
+	if e.request.Method != "tools/call" {
+		return ""
+	}
+	name, _ := e.request.Params["name"].(string)
+	return name
+}
+
+// Records makes one record for each surface the run covered.
+func Records(config Config, run Run) []Record {
+	all := exchanges(run.Tap)
+	surfaces := map[string][]RanScenario{}
+	var order []string
+	for _, ran := range run.Account.Scenarios {
+		if _, ok := surfaces[ran.Surface]; !ok {
+			order = append(order, ran.Surface)
+		}
+		surfaces[ran.Surface] = append(surfaces[ran.Surface], ran)
+	}
+	var records []Record
+	for _, surface := range order {
+		ran := surfaces[surface]
+		record := Record{Client: run.Account.Client, Version: run.Account.Version, Surface: surface, Mode: run.Account.Mode, Date: ran[0].Start.UTC()}
+		// The client may have connected while it was being set up, before the
+		// first scenario: the last initialize before the surface ended counts.
+		end := ran[len(ran)-1].End
+		record.Checks = append(record.Checks, connectionChecks(config, within(all, time.Time{}, end))...)
+		for _, scenario := range config.Scenarios {
+			for _, r := range ran {
+				if r.Name == scenario.Name {
+					record.Checks = append(record.Checks, scenarioChecks(config, scenario, r, run, all)...)
+				}
+			}
+		}
+		records = append(records, record)
+	}
+	return records
+}
+
+func within(all []exchange, start, end time.Time) []exchange {
+	var out []exchange
+	for _, e := range all {
+		if !e.at.Before(start) && !e.at.After(end) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// connectionChecks are what the client told the server about itself: in
+// initialize, or, in the stateless protocol (2026-07-28), in the _meta of
+// each request. A client may connect more than once; the last word counts.
+func connectionChecks(config Config, inSurface []exchange) []Check {
+	const group = "Connection"
+	var info, capabilities map[string]any
+	var protocol any
+	for _, e := range inSurface {
+		params := e.request.Params
+		if e.request.Method == "initialize" {
+			info, _ = params["clientInfo"].(map[string]any)
+			capabilities, _ = params["capabilities"].(map[string]any)
+			protocol = params["protocolVersion"]
+			continue
+		}
+		meta, _ := params["_meta"].(map[string]any)
+		if stated, ok := meta["io.modelcontextprotocol/clientInfo"].(map[string]any); ok {
+			info = stated
+			capabilities, _ = meta["io.modelcontextprotocol/clientCapabilities"].(map[string]any)
+			protocol = meta["io.modelcontextprotocol/protocolVersion"]
+		}
+	}
+	if info == nil {
+		return []Check{{ID: "connection.initialize", Label: "Client starts the server", Group: group, Status: Untested,
+			Note: "the client never said who it is"}}
+	}
+	extensions, _ := capabilities["extensions"].(map[string]any)
+	declared, declares := extensions["io.modelcontextprotocol/ui"]
+	views := Check{ID: "connection.declares_views", Label: "Declares MCP Apps views", Group: group, Status: NotHere}
+	if declares {
+		views.Status, views.Value = Works, compact(declared)
+	}
+	return []Check{
+		{ID: "connection.initialize", Label: "Client starts the server", Group: group, Status: Works,
+			Value: fmt.Sprintf("%v %v", info["name"], info["version"])},
+		{ID: "connection.protocol", Label: "Protocol version", Group: group, Status: Works, Value: fmt.Sprint(protocol)},
+		views,
+	}
+}
+
+// scenarioChecks follow one scenario through the model's log and the tap's.
+func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, all []exchange) []Check {
+	tool := scenario.Tool()
+	group := scenario.Title
+	id := func(name string) string { return scenario.Name + "." + name }
+	if ran.Status == "skipped" {
+		return []Check{{ID: id("ran"), Label: "Scenario ran", Group: group, Scenario: scenario.Name, Status: Untested, Note: ran.Note}}
+	}
+	var requests []scripted.Request
+	for _, r := range run.Model {
+		if !r.Time.Before(ran.Start) && !r.Time.After(ran.End) {
+			requests = append(requests, r)
+		}
+	}
+	exchanged := within(all, ran.Start, ran.End)
+	checks := []Check{}
+	add := func(name, label string, status Status, value, note string) {
+		checks = append(checks, Check{ID: id(name), Label: label, Group: group, Scenario: scenario.Name, Status: status, Value: value, Note: note})
+	}
+
+	// The model is offered the tool, and calls it.
+	offered, called := "", false
+	for _, r := range requests {
+		for _, name := range r.Tools {
+			if scripted.Bare(config.Server, name) == tool && offered == "" {
+				offered = name
+			}
+		}
+		if r.CodeMode && offered == "" {
+			offered = "exec (code mode)"
+		}
+		if scripted.Bare(config.Server, r.Call) == tool || (r.Call == "exec" && strings.Contains(r.Arguments, "mcp__"+config.Server+"__"+tool+"(")) {
+			called = true
+		}
+	}
+	if offered == "" {
+		add("offered", "Model is offered the tool", NotHere, "", "")
+	} else {
+		add("offered", "Model is offered the tool", Works, offered, "")
+	}
+
+	// The server is called, as the model asked.
+	var calls []exchange
+	for _, e := range exchanged {
+		if callName(e) == tool {
+			calls = append(calls, e)
+		}
+	}
+	switch {
+	case len(calls) > 0 && called:
+		add("called", "Model's call reaches the server", Works, fmt.Sprintf("%d call(s)", len(calls)), "")
+	case called:
+		add("called", "Model's call reaches the server", Fails, "", "the model called it and the server saw no call")
+	default:
+		add("called", "Model's call reaches the server", Fails, "", "the model never called it")
+	}
+	if ran.Status != "answered" {
+		add("answered", "Conversation finishes", Fails, ran.Status, ran.Note)
+	}
+	if len(calls) == 0 {
+		return checks
+	}
+	last := calls[len(calls)-1]
+
+	// What the model was given back.
+	form, note := resultForm(requests, last.response)
+	add("result_form", "What the model gets back", statusOf(form != ""), form, note)
+
+	// The view: its page is read, and its own calls reach the server.
+	uri := viewURI(all, tool)
+	if uri != "" {
+		read, readBefore := false, false
+		for _, e := range all {
+			if e.request.Method == "resources/read" && e.request.Params["uri"] == uri {
+				if e.at.Before(ran.Start) {
+					readBefore = true
+				} else if !e.at.After(ran.End) {
+					read = true
+				}
+			}
+		}
+		switch {
+		case read:
+			add("view_read", "Client reads the view's page", Works, uri, "")
+		case readBefore:
+			add("view_read", "Client reads the view's page", Works, uri, "read earlier in the run and kept")
+		default:
+			add("view_read", "Client reads the view's page", NotHere, uri, "")
+		}
+		drawn, read := run.Drawn[scenario.Name+"-"+ran.Surface]
+		switch {
+		case !read:
+			add("view_drew", "View draws", Untested, "", "the driver cannot read this client's views")
+		case strings.TrimSpace(drawn) == "":
+			add("view_drew", "View draws", Fails, "", "no view's text appeared")
+		default:
+			add("view_drew", "View draws", Works, firstLine(strings.TrimSpace(drawn)), "")
+		}
+		modelCalled := map[string]bool{tool: true}
+		viewCalls, failed := map[string]int{}, 0
+		for _, e := range exchanged {
+			name := callName(e)
+			if name == "" || modelCalled[name] || e.at.Before(last.at) {
+				continue
+			}
+			viewCalls[name]++
+			if e.response == nil || e.response.Error != nil || e.response.Result["isError"] == true {
+				failed++
+			}
+		}
+		switch {
+		case len(viewCalls) == 0:
+			add("view_calls", "View's own calls reach the server", Untested, "", "the view made no call of its own")
+		case failed > 0:
+			add("view_calls", "View's own calls reach the server", Partly, counts(viewCalls), fmt.Sprintf("%d failed or went unanswered", failed))
+		default:
+			add("view_calls", "View's own calls reach the server", Works, counts(viewCalls), "")
+		}
+	}
+
+	// What the scenario expects of the result.
+	structured := map[string]any{}
+	if last.response != nil {
+		structured, _ = last.response.Result["structuredContent"].(map[string]any)
+	}
+	for _, expectation := range scenario.Expect {
+		got := lookup(structured, expectation.Path)
+		if reflect.DeepEqual(got, expectation.Equals) {
+			add("expect."+expectation.Path, expectation.Label, Works, compact(got), "")
+		} else {
+			add("expect."+expectation.Path, expectation.Label, Fails, compact(got), "want "+compact(expectation.Equals))
+		}
+	}
+	if tool == config.PageReport {
+		if report, ok := structured["page_report"].(map[string]any); ok {
+			checks = append(checks, hostChecks(report)...)
+		} else if len(calls) > 1 {
+			add("page_report", "View's report reaches the server", Fails, "", "the second call carried no page_report")
+		}
+	}
+	return checks
+}
+
+func statusOf(ok bool) Status {
+	if ok {
+		return Works
+	}
+	return Untested
+}
+
+// resultForm says what the model was given for the server's answer: its text,
+// its structuredContent, or the whole result (code mode).
+func resultForm(requests []scripted.Request, response *message) (string, string) {
+	if response == nil {
+		return "", "the server did not answer"
+	}
+	var textContent string
+	for _, block := range asList(response.Result["content"]) {
+		if t, ok := block["text"].(string); ok {
+			textContent += t
+		}
+	}
+	structured := response.Result["structuredContent"]
+	for i := len(requests) - 1; i >= 0; i-- {
+		got := requests[i].Result
+		if got == "" {
+			continue
+		}
+		got = cutReminder(got)
+		// The whole of it as JSON: the structuredContent alone, or the whole
+		// result, as a code-mode script returns it.
+		var whole map[string]any
+		if json.Unmarshal([]byte(strings.TrimSpace(trimCodeModeHeader(got))), &whole) == nil {
+			if structured != nil && reflect.DeepEqual(normal(whole), normal(structured)) {
+				return "structuredContent", ""
+			}
+			if _, ok := whole["content"]; ok {
+				if _, ok := whole["structuredContent"]; ok {
+					return "whole result", "content and structuredContent, as the code-mode script returned them"
+				}
+				return "whole result", "content, as the code-mode script returned it"
+			}
+		}
+		hasText := textContent != "" && strings.Contains(got, firstLine(textContent))
+		hasStructured := structured != nil && containsJSON(got, structured)
+		switch {
+		case hasText && hasStructured:
+			return "text + structuredContent", ""
+		case hasText:
+			return "text", ""
+		case hasStructured:
+			return "structuredContent", "inside other text"
+		}
+		return "other", firstLine(got)
+	}
+	return "", "no tool result reached the model"
+}
+
+// cutReminder drops what Claude Code appends to a tool's result.
+func cutReminder(s string) string {
+	if at := strings.Index(s, "\n<system-reminder>"); at >= 0 {
+		return s[:at]
+	}
+	return s
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	if len(line) > 80 {
+		line = line[:80]
+	}
+	return line
+}
+
+func normal(v any) any {
+	encoded, _ := json.Marshal(v)
+	var out any
+	_ = json.Unmarshal(encoded, &out)
+	return out
+}
+
+// viewURI is the ui:// page the tool's listing names.
+func viewURI(all []exchange, tool string) string {
+	for _, e := range all {
+		if e.request.Method != "tools/list" || e.response == nil {
+			continue
+		}
+		for _, listed := range asList(e.response.Result["tools"]) {
+			if listed["name"] != tool {
+				continue
+			}
+			meta, _ := listed["_meta"].(map[string]any)
+			if ui, ok := meta["ui"].(map[string]any); ok {
+				if uri, ok := ui["resourceUri"].(string); ok {
+					return uri
+				}
+			}
+			if uri, ok := meta["ui/resourceUri"].(string); ok {
+				return uri
+			}
+		}
+	}
+	return ""
+}
+
+func asList(raw any) []map[string]any {
+	items, _ := raw.([]any)
+	var out []map[string]any
+	for _, item := range items {
+		if m, ok := item.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func lookup(m map[string]any, path string) any {
+	var current any = m
+	for _, part := range strings.Split(path, ".") {
+		next, ok := current.(map[string]any)
+		if !ok {
+			return nil
+		}
+		current = next[part]
+	}
+	return current
+}
+
+func compact(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	encoded, _ := json.Marshal(v)
+	return string(encoded)
+}
+
+func counts(m map[string]int) string {
+	names := make([]string, 0, len(m))
+	for name := range m {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	parts := make([]string, len(names))
+	for i, name := range names {
+		parts[i] = fmt.Sprintf("%s x%d", name, m[name])
+	}
+	return strings.Join(parts, ", ")
+}
+
+// trimCodeModeHeader drops Codex's "Script completed ... Output:" lines before
+// what the script printed.
+func trimCodeModeHeader(s string) string {
+	if at := strings.Index(s, "Output:\n"); at >= 0 && strings.HasPrefix(s, "Script ") {
+		return s[at+len("Output:\n"):]
+	}
+	return s
+}
+
+// containsJSON reports whether text holds want as a JSON object of its own,
+// such as one a client appends after a result's text.
+func containsJSON(text string, want any) bool {
+	for at := strings.Index(text, "{"); at >= 0; {
+		decoder := json.NewDecoder(strings.NewReader(text[at:]))
+		var value any
+		if decoder.Decode(&value) == nil && reflect.DeepEqual(normal(value), normal(want)) {
+			return true
+		}
+		next := strings.Index(text[at+1:], "{")
+		if next < 0 {
+			return false
+		}
+		at += next + 1
+	}
+	return false
+}
