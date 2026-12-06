@@ -3,6 +3,10 @@
 // server's side what a client did: what it declared, which tools it called,
 // which resources it read, and what the server answered. A view's own calls
 // reach the server the same way, so the log shows them too.
+//
+// The client is either the process's own stdin and stdout (Run), or a
+// connection to a relay that starts one server process per connection, as a
+// client starts one per conversation (Listen).
 package tap
 
 import (
@@ -10,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"sync"
@@ -32,11 +37,40 @@ type Entry struct {
 	Message json.RawMessage `json:"message"`
 }
 
+// Log writes entries as JSON lines, one at a time, for any number of
+// sessions.
+type Log struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+// NewLog logs to w.
+func NewLog(w io.Writer) *Log { return &Log{w: w} }
+
+func (l *Log) write(process int, from string, line []byte) {
+	entry := Entry{Time: time.Now().UTC(), Process: process, From: from, Size: len(line), Message: trimmed(line)}
+	encoded, err := json.Marshal(entry)
+	if err != nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, _ = l.w.Write(append(encoded, '\n'))
+}
+
 // Run starts command with args, connects it to stdin and stdout, and logs
 // every line each side writes to log. It returns the server's exit code.
 func Run(command string, args []string, log io.Writer) int {
 	server := exec.Command(command, args...)
 	server.Stderr = os.Stderr
+	return Session(server, os.Stdin, os.Stdout, NewLog(log))
+}
+
+// Session starts server, passes what in holds to its stdin and its stdout to
+// out, logging every line both ways, and returns its exit code once it has
+// stopped writing and exited. The end of in ends the server's input, which
+// ends an MCP server.
+func Session(server *exec.Cmd, in io.Reader, out io.Writer, log *Log) int {
 	toServer, err := server.StdinPipe()
 	if err != nil {
 		return 1
@@ -49,24 +83,14 @@ func Run(command string, args []string, log io.Writer) int {
 		_, _ = os.Stderr.WriteString("tap: " + err.Error() + "\n")
 		return 1
 	}
-	var mu sync.Mutex
-	write := func(from string, line []byte) {
-		entry := Entry{Time: time.Now().UTC(), Process: server.Process.Pid, From: from, Size: len(line), Message: trimmed(line)}
-		encoded, err := json.Marshal(entry)
-		if err != nil {
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		_, _ = log.Write(append(encoded, '\n'))
-	}
+	process := server.Process.Pid
 	done := make(chan struct{})
 	go func() {
-		pass(os.Stdin, toServer, func(line []byte) { write("client", line) })
+		pass(in, toServer, func(line []byte) { log.write(process, "client", line) })
 		_ = toServer.Close()
 	}()
 	go func() {
-		pass(fromServer, os.Stdout, func(line []byte) { write("server", line) })
+		pass(fromServer, out, func(line []byte) { log.write(process, "server", line) })
 		close(done)
 	}()
 	<-done
@@ -78,6 +102,26 @@ func Run(command string, args []string, log io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// Listen accepts connections on listener until it is closed, and for each
+// starts a server process from start, connected to it through Session, so a
+// client gets a process of its own each time it connects. When the server
+// exits, its connection is closed, which ends the client's end.
+func Listen(listener net.Listener, start func() *exec.Cmd, log *Log) error {
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			return err
+		}
+		go func() {
+			defer func() { _ = conn.Close() }()
+			Session(start(), conn, conn, log)
+		}()
+	}
 }
 
 // pass copies lines from in to out, calling seen with each before passing it

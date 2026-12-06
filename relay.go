@@ -1,0 +1,227 @@
+package main
+
+// The relay between a client's container and the server's (ADR-003). A client
+// is given `clienttests serve` as its MCP server. With a relay address, serve
+// connects to `clienttests host` in the server's container, which starts the
+// server from its mcp.json entry once per connection, as a client starts one
+// per conversation, and logs every message both ways.
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/vriesdemichael/mcp-client-tests/tap"
+)
+
+const (
+	// relayFile holds the relay's address in a client's container, for a
+	// client that starts its MCP servers without the container's environment.
+	relayFile = mounted + "/relay"
+	// relayEnv holds it where the environment does reach serve.
+	relayEnv = "CLIENTTESTS_RELAY"
+	// mcpFile is the server's mcp.json in the server's container.
+	mcpFile = mounted + "/mcp.json"
+	// relayDialFor is how long serve waits for the relay to listen: the
+	// client may start its server before the server's container is up.
+	relayDialFor = 60 * time.Second
+)
+
+// mcpServer is one server entry of an mcp.json file: a command for a stdio
+// server, or a URL for an HTTP one.
+type mcpServer struct {
+	Type    string            `json:"type,omitempty"`
+	Command string            `json:"command,omitempty"`
+	Args    []string          `json:"args,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	URL     string            `json:"url,omitempty"`
+}
+
+// loadMCPServer reads the one server an mcp.json names, under mcpServers
+// (Claude, Cursor and most clients) or servers (VS Code).
+func loadMCPServer(path string) (string, mcpServer, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", mcpServer{}, err
+	}
+	var file struct {
+		MCPServers map[string]mcpServer `json:"mcpServers"`
+		Servers    map[string]mcpServer `json:"servers"`
+	}
+	if err := json.Unmarshal(content, &file); err != nil {
+		return "", mcpServer{}, fmt.Errorf("%s: %w", path, err)
+	}
+	entries := file.MCPServers
+	if len(entries) == 0 {
+		entries = file.Servers
+	}
+	if len(entries) != 1 {
+		names := make([]string, 0, len(entries))
+		for name := range entries {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		return "", mcpServer{}, fmt.Errorf("%s names %d servers %v under mcpServers or servers; the harness tests one", path, len(entries), names)
+	}
+	for name, server := range entries {
+		return name, server, nil
+	}
+	return "", mcpServer{}, nil
+}
+
+var envReference = regexp.MustCompile(`\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// expandEnv fills ${NAME} and ${env:NAME} (VS Code's form) from lookup, so
+// an mcp.json can name a secret that the run's environment holds. A name
+// that is not set is an error, not an empty value.
+func expandEnv(value string, lookup func(string) (string, bool)) (string, error) {
+	var missing []string
+	expanded := envReference.ReplaceAllStringFunc(value, func(reference string) string {
+		name := envReference.FindStringSubmatch(reference)[1]
+		got, ok := lookup(name)
+		if !ok {
+			missing = append(missing, name)
+		}
+		return got
+	})
+	if len(missing) > 0 {
+		return "", fmt.Errorf("%s is not set", strings.Join(missing, ", "))
+	}
+	return expanded, nil
+}
+
+// serverCommand is how host starts the server for each connection: the
+// entry's command, arguments and environment over the container's own.
+func serverCommand(server mcpServer, environ []string, lookup func(string) (string, bool)) (func() *exec.Cmd, error) {
+	if server.URL != "" || server.Type == "http" || server.Type == "sse" {
+		return nil, errors.New("an HTTP server is reached by URL through the harness's proxy, which is not built yet; give a stdio server's command")
+	}
+	if server.Command == "" {
+		return nil, errors.New("the entry has no command")
+	}
+	env := append([]string(nil), environ...)
+	names := make([]string, 0, len(server.Env))
+	for name := range server.Env {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		value, err := expandEnv(server.Env[name], lookup)
+		if err != nil {
+			return nil, fmt.Errorf("env %s: %w", name, err)
+		}
+		env = append(env, name+"="+value)
+	}
+	args := make([]string, len(server.Args))
+	for i, arg := range server.Args {
+		value, err := expandEnv(arg, lookup)
+		if err != nil {
+			return nil, fmt.Errorf("args: %w", err)
+		}
+		args[i] = value
+	}
+	return func() *exec.Cmd {
+		cmd := exec.Command(server.Command, args...) //nolint:gosec // the consumer's own server
+		cmd.Env = env
+		cmd.Stderr = os.Stderr
+		return cmd
+	}, nil
+}
+
+// runHost is the relay's end in the server's container.
+func runHost(args []string) int {
+	flags := flag.NewFlagSet("host", flag.ExitOnError)
+	config := flags.String("mcp", mcpFile, "the mcp.json naming the server")
+	listen := flags.String("listen", ":7000", "the address the client's container connects to")
+	logPath := flags.String("log", outDir+"/tap.jsonl", "file to append the server's traffic to")
+	_ = flags.Parse(args)
+	name, server, err := loadMCPServer(*config)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "host:", err)
+		return 1
+	}
+	start, err := serverCommand(server, os.Environ(), os.LookupEnv)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "host: %s: %v\n", name, err)
+		return 1
+	}
+	file, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // the run's own log
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "host:", err)
+		return 1
+	}
+	defer func() { _ = file.Close() }()
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "host:", err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "host: %s listens on %s\n", name, listener.Addr())
+	if err := tap.Listen(listener, start, tap.NewLog(file)); err != nil {
+		fmt.Fprintln(os.Stderr, "host:", err)
+		return 1
+	}
+	return 0
+}
+
+// relayAddress is where serve finds the relay: the environment, or the file
+// in the client's container; empty when the server runs in the client's
+// container itself.
+func relayAddress() string {
+	if address := os.Getenv(relayEnv); address != "" {
+		return address
+	}
+	content, err := os.ReadFile(relayFile)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(content))
+}
+
+// relayClient is serve's end of the relay: it passes in to the relay and the
+// relay's answers to out until the server's end closes.
+func relayClient(address string, in io.Reader, out io.Writer, waitFor time.Duration) int {
+	conn, err := dialWhenListening(address, waitFor)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "serve:", err)
+		return 1
+	}
+	defer func() { _ = conn.Close() }()
+	go func() {
+		_, _ = io.Copy(conn, in)
+		// The end of the client's input ends the server's, which ends it.
+		if tcp, ok := conn.(*net.TCPConn); ok {
+			_ = tcp.CloseWrite()
+		}
+	}()
+	if _, err := io.Copy(out, conn); err != nil {
+		fmt.Fprintln(os.Stderr, "serve:", err)
+		return 1
+	}
+	return 0
+}
+
+// dialWhenListening connects to address once something listens there, or
+// fails at the deadline naming what it waited for.
+func dialWhenListening(address string, waitFor time.Duration) (net.Conn, error) {
+	deadline := time.Now().Add(waitFor)
+	for {
+		conn, err := net.DialTimeout("tcp", address, 5*time.Second)
+		if err == nil {
+			return conn, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("nothing listened at the relay's address %s within %s: %w", address, waitFor, err)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}

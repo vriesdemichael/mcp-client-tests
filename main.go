@@ -12,7 +12,8 @@
 //	clienttests tap -log L -- server args...     (the server, its traffic logged)
 //	clienttests wait -log L -done N -timeout T   (until the model has answered N results)
 //	clienttests wait -quiet D | -method M        (until the server's traffic pauses for D; until it answers M)
-//	clienttests serve                            (the server under test, under the tap, as the config says)
+//	clienttests serve                            (the server under test, under the tap, as the config says; or the client's end of the relay)
+//	clienttests host -mcp M -listen A            (the relay in the server's container: the mcp.json entry's server per connection, logged)
 //	clienttests scenarios                        (the scenarios' messages, one a line, for shell drivers)
 //	clienttests account init|add ...             (the driver's account of what ran when)
 //
@@ -56,6 +57,8 @@ func main() {
 		err = runMatrix(os.Args[2:])
 	case "serve":
 		os.Exit(runServe(os.Args[2:]))
+	case "host":
+		os.Exit(runHost(os.Args[2:]))
 	case "scenarios":
 		err = runScenarios(os.Args[2:])
 	case "account":

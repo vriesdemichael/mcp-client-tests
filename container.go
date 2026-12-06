@@ -31,6 +31,10 @@ func runServe(args []string) int {
 	flags := flag.NewFlagSet("serve", flag.ExitOnError)
 	logPath := flags.String("log", outDir+"/tap.jsonl", "file to append the server's traffic to")
 	_ = flags.Parse(args)
+	// The server runs in a container of its own: pass the client to it.
+	if address := relayAddress(); address != "" {
+		return relayClient(address, os.Stdin, os.Stdout, relayDialFor)
+	}
 	config, err := record.LoadConfig(configFile)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "serve:", err)
