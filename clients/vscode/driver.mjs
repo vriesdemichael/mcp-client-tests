@@ -193,16 +193,23 @@ try {
 
   const modelLines = () => (fs.existsSync("/out/model.jsonl") ? fs.readFileSync("/out/model.jsonl", "utf8").split("\n").length : 0);
 
-  // runSurface runs every scenario in a conversation of its own on page p,
-  // after a warm-up conversation without a script.
-  const runSurface = async (surface, p, newConversation) => {
-    // VS Code 1.149 draws no view in the first chat after it starts, whatever
-    // the tool (measured 2026-12-06): it reads a view's page when it lists a
-    // chat's tools, except in the first. A chat without a script comes first.
+  // warmUp has the conversation answer a message without a script first.
+  // VS Code 1.149 starts a server for each conversation and draws a view
+  // only if it read the view's page while listing that server's tools, before
+  // the model's call (measured 2026-12-06, in bb and mm-mcp): a scripted model
+  // answers at once and can win that race, which a real model, thinking for
+  // seconds, does not. The first chat after VS Code starts never draws one.
+  const warmUp = async (surface, p) => {
     const before = modelLines();
     await send(p, "Hello");
     await until(`the warm-up answer in ${surface}`, () => modelLines() > before, 60_000);
     await new Promise((r) => setTimeout(r, 2000));
+  };
+
+  // runSurface runs every scenario in a conversation of its own on page p,
+  // each after a warm-up message, and after a warm-up conversation.
+  const runSurface = async (surface, p, newConversation) => {
+    await warmUp(surface, p);
 
     for (const scenario of config.scenarios) {
       const shownBefore = new Set(await frameTexts(p));
@@ -214,6 +221,7 @@ try {
       let since = start;
       try {
         await newConversation();
+        await warmUp(surface, p);
         for (const step of scenario.steps) {
           if (step.say) {
             const done = doneCount();

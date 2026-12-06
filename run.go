@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -33,7 +34,7 @@ var clients = map[string][]string{
 func runClient(args []string) error {
 	flags := flag.NewFlagSet("run", flag.ExitOnError)
 	configPath := flags.String("config", "clienttests.json", "the server's config")
-	client := flags.String("client", "", "vscode, claude-desktop or codex")
+	client := flags.String("client", "", "vscode, claude-desktop, codex or claude-code")
 	serverBinary := flags.String("server-binary", "", "the server, built for linux/amd64")
 	envFile := flags.String("env", "", "a file of the server's environment, such as its address and credentials")
 	have := flags.String("have", "", "comma-separated things the run provides that scenarios may need, such as bitbucket")
@@ -41,6 +42,15 @@ func runClient(args []string) error {
 	harness := flags.String("harness", "tools/clienttests", "the harness's source folder")
 	imageName := flags.String("image", "", "the image to build and run; clienttests-<client> when empty, so two runs of one client can differ")
 	pinsPath := flags.String("pins", defaultPins, "the file of KEY=value pins; each one the client's Dockerfile declares as an ARG goes to docker build")
+	vars := map[string]string{}
+	flags.Func("var", "NAME=value: fill ${NAME} in the scenarios, such as an id the seeding made; may repeat", func(given string) error {
+		name, value, ok := strings.Cut(given, "=")
+		if !ok || name == "" {
+			return fmt.Errorf("-var takes NAME=value, not %q", given)
+		}
+		vars[name] = value
+		return nil
+	})
 	_ = flags.Parse(args)
 	extra, known := clients[*client]
 	if !known {
@@ -50,6 +60,9 @@ func runClient(args []string) error {
 		return fmt.Errorf("-server-binary is required")
 	}
 	config, err := record.LoadConfig(*configPath)
+	if err == nil {
+		config, err = fill(config, vars)
+	}
 	if err != nil {
 		return err
 	}
@@ -125,10 +138,19 @@ func runClient(args []string) error {
 	}
 	step("running " + image)
 	started := time.Now()
-	dockerArgs := append([]string{"run", "--rm", "--init", "--shm-size=1g"}, extra...)
+	// A name and a label say what a container is when one is left behind.
+	dockerArgs := append([]string{"run", "--rm", "--init", "--shm-size=1g",
+		"--name", fmt.Sprintf("%s-%d", image, time.Now().Unix()), "--label", "clienttests.client=" + *client}, extra...)
+	// A driver's mode, such as DRIVE=calibrate, passes through.
+	if drive := os.Getenv("DRIVE"); drive != "" {
+		if !driveMode.MatchString(drive) {
+			return fmt.Errorf("DRIVE=%q: a driver's mode is a plain word, such as calibrate", drive)
+		}
+		dockerArgs = append(dockerArgs, "-e", "DRIVE="+drive)
+	}
 	dockerArgs = append(dockerArgs, hostGateway()...)
 	dockerArgs = append(dockerArgs, "-v", bin+":"+mounted+":ro", "-v", logs+":"+outDir, image)
-	runErr := attached(exec.Command("docker", dockerArgs...))
+	runErr := attached(exec.Command("docker", dockerArgs...)) //nolint:gosec // docker with the arguments built above; DRIVE is checked to be a plain word
 	step(fmt.Sprintf("the client ran for %s", time.Since(started).Round(time.Second)))
 
 	run, err := record.LoadRun(logs)
@@ -225,3 +247,37 @@ func attached(command *exec.Cmd) error {
 }
 
 func step(what string) { fmt.Fprintf(os.Stderr, "== %s\n", what) }
+
+// driveMode is what DRIVE may hold.
+var driveMode = regexp.MustCompile(`^[a-z0-9]+$`)
+
+// fill puts each variable's value in place of ${NAME} in the scenarios, and
+// fails on a ${NAME} left unfilled.
+func fill(config record.Config, vars map[string]string) (record.Config, error) {
+	encoded, err := json.Marshal(config.Scenarios)
+	if err != nil {
+		return config, err
+	}
+	text := string(encoded)
+	for name, value := range vars {
+		// A value lands in a JSON string, often in a message that holds JSON
+		// itself: one that would need escaping at either level is refused.
+		if strings.ContainsAny(value, "\"\\") || strings.ContainsFunc(value, func(r rune) bool { return r < ' ' }) {
+			return config, fmt.Errorf("-var %s: a value may not hold quotes, backslashes or control characters", name)
+		}
+		text = strings.ReplaceAll(text, "${"+name+"}", value)
+	}
+	if at := strings.Index(text, "${"); at >= 0 {
+		end := strings.Index(text[at:], "}")
+		if end < 0 {
+			end = len(text) - at - 1
+		}
+		return config, fmt.Errorf("the scenarios hold %s, which no -var fills", text[at:at+end+1])
+	}
+	var scenarios []record.Scenario
+	if err := json.Unmarshal([]byte(text), &scenarios); err != nil {
+		return config, err
+	}
+	config.Scenarios = scenarios
+	return config, nil
+}
