@@ -1,0 +1,48 @@
+{
+  "release": "18.35363.2",
+  "screen": "1400x900",
+  "about": "What driver.sh presses in this release, found by role and accessible name in the accessibility tree; a find may instead give a position [x, y] on the 1400x900 screen, as a last resort. Each step's then must hold within its timeout (seconds), or the run stops with layout drift at that step. Repair from a calibrate run's /out/calibrate/ (screenshot and tree per step).",
+  "composer": {
+    "chat": {"role": "entry", "name": "Write your prompt to Claude"},
+    "code": {"role": "entry", "name": "Prompt"}
+  },
+  "approve": {"role": "push button", "name": "~^Always allow"},
+  "sequences": {
+    "start": [
+      {"name": "get past the welcome",
+       "find": {"role": "push button", "name": "Continue"}, "timeout": 120,
+       "then": {"visible": {"role": "push button", "name": "New"}}}
+    ],
+    "chat": [
+      {"name": "open the Chat tab",
+       "find": {"role": "radio button", "name": "Claude"}, "do": "select",
+       "then": {"visible": {"role": "entry", "name": "Write your prompt to Claude"}}}
+    ],
+    "new-chat": [
+      {"name": "start a new conversation in Chat",
+       "find": {"role": "push button", "name": "New"},
+       "then": {"visible": {"role": "heading", "name": "New session"}}}
+    ],
+    "code": [
+      {"name": "open the Code tab",
+       "find": {"role": "radio button", "name": "Code"}, "do": "select",
+       "then": {"visible": {"role": "push button", "name": "Choose a folder to work in"}}},
+      {"name": "choose a folder",
+       "find": {"role": "push button", "name": "Choose a folder to work in"},
+       "then": {"visible": {"app": "xdg-desktop-portal-gtk", "role": "push button", "name": "Select"}}},
+      {"name": "select the home folder in the folder dialog",
+       "find": {"app": "xdg-desktop-portal-gtk", "role": "push button", "name": "Select"},
+       "then": {"visible": {"role": "push button", "name": "Trust workspace"}}},
+      {"name": "trust the folder",
+       "find": {"role": "push button", "name": "Trust workspace"},
+       "then": {"visible": {"role": "push button", "name": "~^Folder: ~$"}}}
+    ],
+    "new-code": [
+      {"name": "start a new session in the Code tab",
+       "find": {"role": "push button", "name": "New"},
+       "then": {"visible": {"role": "heading", "name": "New session"}}},
+      {"name": "the new session works in the home folder",
+       "then": {"visible": {"role": "push button", "name": "~^Folder: ~$"}}}
+    ]
+  }
+}

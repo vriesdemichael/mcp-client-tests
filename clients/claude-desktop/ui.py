@@ -1,0 +1,633 @@
+#!/usr/bin/env python3
+"""Finds, presses and reads Claude Desktop through the accessibility tree
+(AT-SPI), the interface screen readers use. The app refuses a debugging port,
+but started with --force-renderer-accessibility it hands a screen reader every
+element, the views' frames from other origins included.
+
+    ui.py run SEQUENCE              a sequence of the layout file, each step checked
+    ui.py say SURFACE MESSAGE       type a message in the surface's composer and send it
+    ui.py press-target NAME         press the layout's target NAME if it is there (exit 1 if not)
+    ui.py press-in-view BUTTON [TEXT]  press a button in the last view that shows TEXT
+    ui.py views [SECONDS]           the text the conversation's views drew
+    ui.py note LABEL                with DRIVE=calibrate, the screenshot and tree now
+    ui.py evidence STEM             STEM.png and STEM.atspi.txt
+    ui.py dump FILE | find SPEC | wait SPEC [SECONDS] | press SPEC
+
+The layout file is $LAYOUT. A SPEC on the command line is ROLE:NAME
+(button:Continue) or a NAME; in the layout it is {"app", "role", "name"}. A
+name starting with ~ is a regular expression. When several elements match, the
+last counts: the newest message is the lowest.
+
+Each step of a layout sequence names what to find (by role and name, or, as a
+last resort, a screen position) and what must hold after it: an element there
+or gone, or a line in a log. A step whose checkpoint fails stops the run with
+"layout drift at: <step>", a screenshot and the tree (/out/drift-*). With
+DRIVE=calibrate no step fails: each leaves its screenshot and tree in
+/out/calibrate/, numbered, and steps.txt says what each found, for whoever
+repairs the layout file.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi  # noqa: E402
+
+APP = "claude-desktop"
+WINDOW = "Claude"
+OUT = os.environ.get("OUT", "/out")
+CALIBRATE = os.environ.get("DRIVE", "") == "calibrate"
+ROLES = {
+    "button": "push button",
+    "toggle": "toggle button",
+    "radio": "radio button",
+    "check": "check box",
+    "entry": "entry",
+    "link": "link",
+    "text": "static",
+    "heading": "heading",
+    "frame": "internal frame",
+    "document": "document web",
+    "item": "menu item",
+    "dialog": "dialog",
+}
+# The actions that do what a click does, by preference.
+ACTIONS = ["press", "click", "activate", "check", "jump", "open", "toggle", "uncheck", "doDefault"]
+# Roles whose children are words on one line rather than lines of their own.
+INLINE = {"static", "link", "image", "text", "superscript", "subscript", "mark", "content insertion", "content deletion"}
+CLICKABLE = {"push button", "toggle button", "link", "menu item", "check box", "radio button"}
+
+
+def layout():
+    with open(os.environ["LAYOUT"], encoding="utf-8") as f:
+        return json.load(f)
+
+
+class Spec:
+    def __init__(self, text=None, role=None, name=None, app=None):
+        if text is not None:
+            role, sep, name = text.partition(":")
+            if not sep or (role not in ROLES and role not in ROLES.values()):
+                role, name = None, text
+        self.app = app
+        self.role = ROLES.get(role, role) if role else None
+        self.name = name or ""
+        self.pattern = re.compile(self.name[1:]) if self.name.startswith("~") else None
+
+    def matches(self, node):
+        try:
+            if self.role and node.get_role_name() != self.role:
+                return False
+            name = node.get_name() or ""
+        except Exception:  # noqa: BLE001 - a node can go while we look
+            return False
+        if self.pattern:
+            return bool(self.pattern.search(name))
+        return name == self.name
+
+    def root(self):
+        """Where to look: the app's main window, or another application's
+        windows, such as the folder dialog's portal."""
+        if self.app:
+            return application(self.app, 0)
+        return main_window()
+
+    def __str__(self):
+        where = f" in {self.app}" if self.app else ""
+        return f"{self.role or 'any'} {self.name!r}{where}"
+
+    @staticmethod
+    def of(value):
+        if isinstance(value, dict):
+            return Spec(role=value.get("role"), name=value.get("name"), app=value.get("app"))
+        return Spec(value)
+
+
+def application(name, timeout):
+    deadline = time.time() + timeout
+    while True:
+        desktop = Atspi.get_desktop(0)
+        for i in range(desktop.get_child_count()):
+            try:
+                node = desktop.get_child_at_index(i)
+                if node is not None and node.get_name() == name:
+                    return node
+            except Exception:  # noqa: BLE001
+                pass
+        if time.time() >= deadline:
+            return None
+        time.sleep(1)
+
+
+def main_window():
+    """The window titled Claude; the app keeps a hidden second one."""
+    root = application(APP, 60)
+    if root is None:
+        raise SystemExit(f"{APP} is not on the accessibility bus: was it started with --force-renderer-accessibility?")
+    for frame in children(root):
+        try:
+            if frame.get_name() == WINDOW:
+                return frame
+        except Exception:  # noqa: BLE001
+            pass
+    return root
+
+
+def children(node):
+    try:
+        count = node.get_child_count()
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for i in range(count):
+        try:
+            child = node.get_child_at_index(i)
+        except Exception:  # noqa: BLE001
+            continue
+        if child is not None:
+            out.append(child)
+    return out
+
+
+def walk(node, depth=0):
+    yield node, depth
+    if depth < 150:
+        for child in children(node):
+            yield from walk(child, depth + 1)
+
+
+def role_of(node):
+    try:
+        return node.get_role_name()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def find(spec, root=None):
+    root = root or spec.root()
+    if root is None:
+        return None
+    found = [node for node, _ in walk(root) if spec.matches(node)]
+    return found[-1] if found else None
+
+
+def wait_for(spec, timeout):
+    deadline = time.time() + timeout
+    while True:
+        node = find(spec)
+        if node is not None:
+            return node
+        if time.time() >= deadline:
+            return None
+        time.sleep(0.5)
+
+
+def extents(node):
+    box = node.get_extents(Atspi.CoordType.SCREEN)
+    return box.x, box.y, box.width, box.height
+
+
+def centre(node):
+    x, y, w, h = extents(node)
+    return x + w // 2, y + h // 2
+
+
+def xdotool(*args):
+    subprocess.run(["xdotool", *[str(a) for a in args]], check=False)
+
+
+def click_at(x, y):
+    xdotool("mousemove", x, y, "click", "1")
+
+
+def actions_of(node):
+    try:
+        action = node.get_action_iface()
+        if action is None:
+            return None, []
+        return action, [action.get_action_name(i) for i in range(action.get_n_actions())]
+    except Exception:  # noqa: BLE001
+        return None, []
+
+
+def act(node):
+    """Does the node's own action, the one a click does; without one, clicks
+    its centre. Says what it did."""
+    action, names = actions_of(node)
+    for wanted in ACTIONS:
+        if wanted in names and action.do_action(names.index(wanted)):
+            return wanted
+    try:
+        node.get_component_iface().scroll_to(Atspi.ScrollType.ANYWHERE)
+    except Exception:  # noqa: BLE001
+        pass
+    x, y = centre(node)
+    click_at(x, y)
+    return f"a click at {x},{y}"
+
+
+def select(node):
+    """A tab or radio button: pressed only when it is not already on."""
+    try:
+        states = node.get_state_set()
+        if states.contains(Atspi.StateType.CHECKED) or states.contains(Atspi.StateType.SELECTED):
+            return "already on"
+    except Exception:  # noqa: BLE001
+        pass
+    return act(node)
+
+
+def focus(node):
+    """Focuses an input; when it will not take focus, clicks it."""
+    try:
+        if node.get_component_iface().grab_focus():
+            time.sleep(0.3)
+            if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                return "focus"
+    except Exception:  # noqa: BLE001
+        pass
+    x, y = centre(node)
+    click_at(x, y)
+    return f"a click at {x},{y}"
+
+
+# ---- reading
+
+
+def node_text(node):
+    try:
+        text = node.get_text_iface()
+        if text is not None:
+            return text.get_text(0, text.get_character_count()).replace("￼", "")
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def inline(node):
+    if role_of(node) == "static":
+        return node.get_name() or ""
+    kids = children(node)
+    if not kids:
+        return node.get_name() or ""
+    return "".join(inline(k) for k in kids)
+
+
+def lines_of(node, out):
+    """The text a page draws, a line per block, as a screen reader reads it."""
+    role = role_of(node)
+    try:
+        name = node.get_name() or ""
+    except Exception:  # noqa: BLE001
+        return
+    if role == "static":
+        out.append(name)
+        return
+    if role == "entry":
+        out.append(node_text(node) or name)
+        return
+    kids = children(node)
+    if not kids:
+        if role in CLICKABLE and name:
+            out.append(name)
+        return
+    if all(role_of(k) in INLINE for k in kids):
+        out.append("".join(inline(k) for k in kids))
+        return
+    for kid in kids:
+        lines_of(kid, out)
+
+
+def views(root=None):
+    """The views in the conversation, in order: each the innermost page inside
+    a frame, since the app wraps a view's page in a proxy page of its own."""
+    root = root or main_window()
+    found = []
+    for node, _ in walk(root):
+        if role_of(node) != "document web" or not framed(node):
+            continue
+        if not any(role_of(n) == "document web" for n, d in walk(node) if d > 0):
+            found.append(node)
+    return found
+
+
+def framed(node):
+    parent = node.get_parent()
+    while parent is not None:
+        role = role_of(parent)
+        if role == "internal frame":
+            return True
+        if role in ("frame", "application", ""):
+            return False
+        parent = parent.get_parent()
+    return False
+
+
+def view_text(view):
+    out = []
+    lines_of(view, out)
+    return "\n".join(line.strip() for line in out if line.strip())
+
+
+def read_views(timeout):
+    """The views' text once each has drawn some, or what there is when the
+    time is up; when no view appeared at all in a few seconds, none."""
+    start = time.time()
+    while True:
+        texts = [view_text(v) for v in views()]
+        if texts and all(texts):
+            return texts
+        waited = time.time() - start
+        if waited >= timeout or (not texts and waited >= 5):
+            return texts
+        time.sleep(1)
+
+
+# ---- evidence
+
+
+def dump_tree(path):
+    lines = []
+    desktop = Atspi.get_desktop(0)
+    for root in children(desktop):
+        for node, depth in walk(root):
+            try:
+                role = node.get_role_name()
+                name = node.get_name() or ""
+                line = "  " * depth + f"[{role}] {name!r}"
+                text = node_text(node)
+                if text and text != name and role != "document web":
+                    line += f" text={text[:200]!r}"
+                _, names = actions_of(node)
+                useful = [n for n in names if n not in ("showContextMenu", "clickAncestor", "doDefault")]
+                if useful:
+                    line += " actions=" + ",".join(useful)
+                states = node.get_state_set()
+                for state, label in ((Atspi.StateType.CHECKED, "checked"), (Atspi.StateType.FOCUSED, "focused")):
+                    if states.contains(state):
+                        line += f" {label}"
+                x, y, w, h = extents(node)
+                line += f" @{x},{y} {w}x{h}"
+            except Exception as e:  # noqa: BLE001
+                line = "  " * depth + f"<gone: {e}>"
+            lines.append(line)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def screenshot(path):
+    subprocess.run(["import", "-window", "root", path], check=False, stderr=subprocess.DEVNULL)
+
+
+def evidence(stem):
+    screenshot(stem + ".png")
+    try:
+        dump_tree(stem + ".atspi.txt")
+    except Exception as e:  # noqa: BLE001
+        with open(stem + ".atspi.txt", "w", encoding="utf-8") as f:
+            f.write(f"no tree: {e}\n")
+
+
+def note(label, what=""):
+    """With DRIVE=calibrate, the screenshot and tree now, numbered across the
+    driver's calls, and a line in steps.txt."""
+    if not CALIBRATE:
+        return
+    folder = os.path.join(OUT, "calibrate")
+    os.makedirs(folder, exist_ok=True)
+    counter = os.path.join(folder, ".count")
+    try:
+        with open(counter, encoding="utf-8") as f:
+            n = int(f.read().strip() or 0)
+    except OSError:
+        n = 0
+    with open(counter, "w", encoding="utf-8") as f:
+        f.write(str(n + 1))
+    slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:60]
+    stem = f"{n:02d}-{slug}"
+    evidence(os.path.join(folder, stem))
+    with open(os.path.join(folder, "steps.txt"), "a", encoding="utf-8") as f:
+        f.write(f"{stem}\t{label}\t{what}\n")
+
+
+# ---- layout
+
+
+class Drift(Exception):
+    pass
+
+
+def checkpoint(then, timeout):
+    """Whether what a step promises holds within the time, and what it is."""
+    if not then:
+        return True, "nothing to check"
+    if "visible" in then:
+        spec = Spec.of(then["visible"])
+        return wait_for(spec, timeout) is not None, f"{spec} is there"
+    if "gone" in then:
+        spec = Spec.of(then["gone"])
+        deadline = time.time() + timeout
+        while find(spec) is not None:
+            if time.time() >= deadline:
+                return False, f"{spec} is gone"
+            time.sleep(0.5)
+        return True, f"{spec} is gone"
+    if "log" in then:
+        path, pattern = os.path.expanduser(then["log"]["file"]), re.compile(then["log"]["match"])
+        deadline = time.time() + timeout
+        while True:
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    if pattern.search(f.read()):
+                        return True, f"{path} says {pattern.pattern}"
+            except OSError:
+                pass
+            if time.time() >= deadline:
+                return False, f"{path} says {pattern.pattern}"
+            time.sleep(0.5)
+    raise SystemExit(f"unknown checkpoint {then}")
+
+
+def do_step(step):
+    timeout = step.get("timeout", 20)
+    deadline = time.time() + timeout
+    target = step.get("find")
+    done = "nothing"
+    if target is not None and "position" in target:
+        x, y = target["position"]
+        click_at(x, y)
+        done = f"a click at {x},{y}, by position"
+    elif target is not None:
+        spec = Spec.of(target)
+        node = wait_for(spec, timeout)
+        if node is None:
+            if step.get("optional"):
+                return f"{spec} not there, optional"
+            raise Drift(f"{spec} not found")
+        how = {"focus": focus, "select": select}.get(step.get("do", "press"), act)
+        done = how(node) + f" on {spec}"
+        # A dialog can show its button before the button answers: while the
+        # checkpoint does not hold and the button is still there, press again.
+        deadline = time.time() + timeout
+        presses = 1
+        while "then" in step and "type" not in step and "keys" not in step and time.time() < deadline:
+            ok, _ = checkpoint(step["then"], 3)
+            if ok:
+                break
+            node = find(spec)
+            if node is None:
+                break
+            how(node)
+            presses += 1
+        if presses > 1:
+            done += f", {presses} times"
+    if "type" in step:
+        xdotool("type", "--delay", "50", step["type"])
+    if "keys" in step:
+        xdotool("key", *step["keys"].split())
+    ok, what = checkpoint(step.get("then"), max(3, deadline - time.time()))
+    if not ok:
+        raise Drift(f"after {done}, expected {what}")
+    return f"{done}; {what}"
+
+
+def run_sequence(sequence):
+    for step in layout()["sequences"][sequence]:
+        label = step["name"]
+        try:
+            what = do_step(step)
+            print(f"{label}: {what}", file=sys.stderr)
+            note(label, "ok: " + what)
+        except Drift as drift:
+            if CALIBRATE:
+                note(label, f"DRIFT: {drift}")
+                continue
+            evidence(os.path.join(OUT, f"drift-{sequence}"))
+            print(f"layout drift at: {label} ({drift}); see drift-{sequence}.png and drift-{sequence}.atspi.txt", file=sys.stderr)
+            print(f"layout drift at: {label}")
+            return 3
+    return 0
+
+
+# ---- the composer and the views
+
+
+def say(surface, message):
+    """Types a message into the surface's composer and sends it with Return."""
+    spec = Spec.of(layout()["composer"][surface])
+    node = wait_for(spec, 20)
+    if node is None:
+        if CALIBRATE:
+            note(f"{surface} composer", f"DRIFT: {spec} not found")
+            return 0
+        evidence(os.path.join(OUT, f"drift-composer-{surface}"))
+        print(f"layout drift at: the {surface} composer ({spec} not found)")
+        return 3
+    focus(node)
+    held = composer_text(spec)
+    if held:
+        # A view's ui/message lands here, unsent: the person's message
+        # replaces it, as it would if they cleared the box first.
+        print(f"the {surface} composer held {held!r}; cleared it for the message", file=sys.stderr)
+        note(f"{surface} composer held text", held)
+        xdotool("key", "ctrl+a", "BackSpace")
+    xdotool("type", "--delay", "40", message)
+    time.sleep(0.3)
+    typed = composer_text(spec)
+    if typed != message:
+        # xdotool has dropped characters before: type it once more rather
+        # than send another message.
+        print(f"the composer holds {typed!r}, not the message; typing it again", file=sys.stderr)
+        xdotool("key", "ctrl+a", "BackSpace")
+        xdotool("type", "--delay", "80", message)
+        time.sleep(0.3)
+    xdotool("key", "Return")
+    return 0
+
+
+def composer_text(spec):
+    """What the composer holds: its paragraphs' text, since its own text is
+    only placeholders for them."""
+    node = find(spec)
+    if node is None:
+        return ""
+    parts = [n.get_name() or "" for n, depth in walk(node) if depth > 0 and role_of(n) == "static"]
+    return "".join(parts).strip() or node_text(node).strip()
+
+
+def press_in_view(button, text, timeout=20):
+    """Presses a button inside the last view that shows text (any view when
+    text is empty), by its accessible name."""
+    spec = Spec(button)
+    deadline = time.time() + timeout
+    while True:
+        candidates = [v for v in views() if not text or text in view_text(v)]
+        if candidates:
+            node = find(spec, candidates[-1])
+            if node is not None:
+                return act(node)
+        if time.time() >= deadline:
+            return None
+        time.sleep(0.5)
+
+
+def main(argv):
+    if len(argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    command, args = argv[1], argv[2:]
+    if command == "run":
+        return run_sequence(args[0])
+    if command == "say":
+        return say(args[0], args[1])
+    if command == "press-target":
+        spec = Spec.of(layout()[args[0]])
+        node = find(spec)
+        if node is None:
+            return 1
+        print(f"{act(node)} on {spec}")
+        return 0
+    if command == "press-in-view":
+        done = press_in_view(args[0], args[1] if len(args) > 1 else "")
+        if done is None:
+            return 1
+        print(done)
+        return 0
+    if command == "views":
+        texts = read_views(float(args[0]) if args else 20)
+        print("\n\n".join(texts))
+        return 0 if texts and all(texts) else 1
+    if command == "note":
+        note(args[0], args[1] if len(args) > 1 else "")
+        return 0
+    if command == "evidence":
+        evidence(args[0])
+        return 0
+    if command == "dump":
+        dump_tree(args[0])
+        return 0
+    if command == "find":
+        node = find(Spec(args[0]))
+        if node is None:
+            return 1
+        print(*centre(node))
+        return 0
+    if command == "wait":
+        return 0 if wait_for(Spec(args[0]), float(args[1]) if len(args) > 1 else 20) is not None else 1
+    if command == "press":
+        node = find(Spec(args[0]))
+        if node is None:
+            return 1
+        print(act(node))
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
