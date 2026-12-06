@@ -1,0 +1,79 @@
+package record
+
+import (
+	"testing"
+	"time"
+
+	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
+)
+
+func TestLookupIndexesLists(t *testing.T) {
+	t.Parallel()
+	value := map[string]any{"posts": []any{map[string]any{"id": "a"}, map[string]any{"id": "b"}}, "shown": true}
+	for path, want := range map[string]any{"posts.1.id": "b", "shown": true, "posts.2.id": nil, "posts.x": nil, "shown.0": nil} {
+		if got := lookup(value, path); got != want {
+			t.Errorf("lookup(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+func TestDraftedNeedsTheViewsMessageInTheScenariosTime(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC)
+	ran := RanScenario{Surface: "chat", Start: start, End: start.Add(time.Minute)}
+	message := ComposerEntry{Time: start.Add(30 * time.Second), Surface: "chat",
+		Text: "This is a test from bb's diagnose page, to see whether a view can send a message. Please ignore it."}
+	if !drafted([]ComposerEntry{message}, ran) {
+		t.Error("the view's message waiting in the composer was not a draft")
+	}
+	other := message
+	other.Text = "something the person typed"
+	later := message
+	later.Time = start.Add(2 * time.Minute)
+	code := message
+	code.Surface = "code"
+	for name, entry := range map[string]ComposerEntry{"other text": other, "after the scenario": later, "another surface": code} {
+		if drafted([]ComposerEntry{entry}, ran) {
+			t.Errorf("%s counted as the view's draft", name)
+		}
+	}
+}
+
+func TestMessageLandedSaysDraftWhenItWaitedInTheComposer(t *testing.T) {
+	t.Parallel()
+	rows := []Check{{ID: "host.press.message", Status: Works}}
+	got := messageLanded(rows, nil, true)
+	if got[0].Value != "draft" || got[0].Status != Works {
+		t.Errorf("message row %+v", got[0])
+	}
+}
+
+func TestClientToolChecksTakeEitherName(t *testing.T) {
+	t.Parallel()
+	tool := "mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context"
+	requests := []scripted.Request{
+		{Said: "SCRIPT_" + tool, Tools: []string{"ToolSearch", "mcp__cowork__read_widget_context"}, Call: "mcp__cowork__read_widget_context"},
+		{Result: "What bb's diagnose page measured in this client:\n{...}"},
+	}
+	var checks []Check
+	add := func(name, label string, status Status, value, note string) {
+		checks = append(checks, Check{ID: name, Status: status, Value: value, Note: note})
+	}
+	clientToolChecks("bb", tool, requests, add)
+	if len(checks) != 2 || checks[0].Value != "mcp__cowork__read_widget_context" || checks[1].Value != "What bb's diagnose page measured in this client:" {
+		t.Errorf("checks %+v", checks)
+	}
+	checks = nil
+	clientToolChecks("bb", tool, []scripted.Request{{Said: "SCRIPT_" + tool, Tools: []string{"Bash"}}}, add)
+	if len(checks) != 1 || checks[0].Status != NotHere {
+		t.Errorf("a client without the tool: %+v", checks)
+	}
+}
+
+func TestErrorTextIsTheFirstLine(t *testing.T) {
+	t.Parallel()
+	response := &message{Result: map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": "this client renders no views\nmore"}}}}
+	if got := errorText(response); got != "this client renders no views" {
+		t.Errorf("errorText = %q", got)
+	}
+}

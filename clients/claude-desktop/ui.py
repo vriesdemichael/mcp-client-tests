@@ -26,6 +26,7 @@ DRIVE=calibrate no step fails: each leaves its screenshot and tree in
 /out/calibrate/, numbered, and steps.txt says what each found, for whoever
 repairs the layout file.
 """
+import datetime
 import json
 import os
 import re
@@ -535,6 +536,9 @@ def say(surface, message):
         # replaces it, as it would if they cleared the box first.
         print(f"the {surface} composer held {held!r}; cleared it for the message", file=sys.stderr)
         note(f"{surface} composer held text", held)
+        # For the record: a view's message that waited here was a draft.
+        with open(os.path.join(OUT, "composer.jsonl"), "a", encoding="utf-8") as log:
+            log.write(json.dumps({"time": datetime.datetime.now(datetime.timezone.utc).isoformat(), "surface": surface, "text": held}) + "\n")
         xdotool("key", "ctrl+a", "BackSpace")
     xdotool("type", "--delay", "40", message)
     time.sleep(0.3)

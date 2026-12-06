@@ -257,29 +257,40 @@ var viewMessageMarks = []string{
 // the model was given it in the scenario; a draft, where it was not and the
 // person says it arrived, so in their message box; or else not sent, which
 // leaves the message box or nowhere, which only the person sees.
-func messageLanded(rows []Check, requests []scripted.Request) []Check {
-	for i, row := range rows {
-		if row.ID != "host.press.message" || row.Status != Works {
-			continue
+func messageLanded(rows []Check, requests []scripted.Request, drafted bool) []Check {
+	sent := slices.ContainsFunc(requests, func(r scripted.Request) bool {
+		return slices.ContainsFunc(viewMessageMarks, func(mark string) bool { return strings.Contains(r.Said, mark) })
+	})
+	out := make([]Check, 0, len(rows))
+	for _, row := range rows {
+		if row.ID == "host.press.message" && row.Status == Works {
+			row = landed(row, sent, drafted)
 		}
-		sent := slices.ContainsFunc(requests, func(r scripted.Request) bool {
-			return slices.ContainsFunc(viewMessageMarks, func(mark string) bool { return strings.Contains(r.Said, mark) })
-		})
-		notes := strings.Split(row.Note, "; ")
-		switch {
-		case sent:
-			rows[i].Value = "sent"
-			continue
-		case slices.Contains(notes, personSaysItDid):
-			rows[i].Value = "draft"
-		case slices.Contains(notes, personSaysItDidNot):
-			rows[i].Status, rows[i].Value = NotHere, "not sent"
-		default:
-			rows[i].Value = "not sent"
-		}
-		rows[i].Note = joinNotes("the model was given no message from the view", row.Note)
+		out = append(out, row)
 	}
-	return rows
+	return out
+}
+
+// landed is the message row once it says where the view's message went.
+func landed(row Check, sent, drafted bool) Check {
+	notes := strings.Split(row.Note, "; ")
+	switch {
+	case sent:
+		row.Value = "sent"
+		return row
+	case drafted:
+		row.Value = "draft"
+		row.Note = joinNotes("the view's message waited in the person's composer, unsent", row.Note)
+		return row
+	case slices.Contains(notes, personSaysItDid):
+		row.Value = "draft"
+	case slices.Contains(notes, personSaysItDidNot):
+		row.Status, row.Value = NotHere, "not sent"
+	default:
+		row.Value = "not sent"
+	}
+	row.Note = joinNotes("the model was given no message from the view", row.Note)
+	return row
 }
 
 func joinNotes(a, b string) string {

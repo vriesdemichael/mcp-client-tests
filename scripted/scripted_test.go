@@ -76,6 +76,15 @@ func TestDecideFollowsEachClientsWayOfOfferingTools(t *testing.T) {
 			Turn{AfterResult: true, LastCall: "activate_bb", Script: script, Tools: []Tool{{Name: "bb-show"}}},
 			Answer{Call: "bb-show", Arguments: `{"id":1}`},
 		},
+		"the first alternative offered": {
+			Turn{Said: `SCRIPT_mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context{"tool_name":"mcp__bb__diagnose"}`,
+				Tools: []Tool{{Name: "mcp__cowork__read_widget_context"}}},
+			Answer{Call: "mcp__cowork__read_widget_context", Arguments: `{"tool_name":"mcp__bb__diagnose"}`},
+		},
+		"alternatives loaded together": {
+			Turn{Said: "SCRIPT_mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context", Tools: []Tool{{Name: "ToolSearch"}}},
+			Answer{Call: "ToolSearch", Arguments: `{"query":"select:mcp__ccd_session__read_widget_context,mcp__cowork__read_widget_context","max_results":5}`},
+		},
 		"code mode runs JavaScript": {
 			Turn{Said: script, CodeMode: true, Tools: []Tool{{Name: "exec"}}},
 			Answer{Call: "exec", Arguments: "const r = await tools.mcp__bb__show({\"id\":1});\ntext(JSON.stringify(r));"},

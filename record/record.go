@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,6 +85,8 @@ type Run struct {
 	// Drawn is the text the views drew in each scenario, by
 	// "<scenario>-<surface>", where the driver could read it.
 	Drawn map[string]string
+	// Composer is what a driver found waiting in the client's composer.
+	Composer []ComposerEntry
 }
 
 // LoadRun reads driver.json, model.jsonl and tap.jsonl from dir.
@@ -109,6 +112,9 @@ func LoadRun(dir string) (Run, error) {
 		if err == nil {
 			run.Drawn[strings.TrimSuffix(filepath.Base(path), ".view.txt")] = string(content)
 		}
+	}
+	if err := readLines(filepath.Join(dir, "composer.jsonl"), &run.Composer); err != nil {
+		return run, err
 	}
 	return run, nil
 }
@@ -311,42 +317,33 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		checks = append(checks, Check{ID: id(name), Label: label, Group: group, Scenario: scenario.Name, Status: status, Value: value, Note: note})
 	}
 
-	// The model is offered the tool, and calls it.
-	offered, called := "", false
-	for _, r := range requests {
-		for _, name := range r.Tools {
-			if scripted.Bare(config.Server, name) == tool && offered == "" {
-				offered = name
+	// A scenario whose last tool is the client's own measures it after the
+	// server's tool, if it has one.
+	clientTool := ""
+	if scenario.ClientTool {
+		clientTool = scenario.lastTool()
+		if tool == clientTool {
+			if ran.Status != "answered" {
+				add("answered", "Conversation finishes", Fails, ran.Status, ran.Note)
 			}
-		}
-		if r.CodeMode && offered == "" {
-			offered = "exec (code mode)"
-		}
-		if scripted.Bare(config.Server, r.Call) == tool || (r.Call == "exec" && strings.Contains(r.Arguments, "mcp__"+config.Server+"__"+tool+"(")) {
-			called = true
+			clientToolChecks(config.Server, clientTool, requests, add)
+			return checks
 		}
 	}
+	// Whether the client draws views at all: one that never reads a ui://
+	// page, such as Claude Code's CLI, has none, and its view rows are not
+	// here rather than failures.
+	readsViews := slices.ContainsFunc(all, func(e exchange) bool {
+		uri, _ := e.request.Params["uri"].(string)
+		return e.request.Method == "resources/read" && strings.HasPrefix(uri, "ui://")
+	})
+
+	// The model is offered the tool, and calls it.
+	offered, called := modelUse(config.Server, tool, requests)
 	if offered == "" {
 		add("offered", "Model is offered the tool", NotHere, "", "")
 	} else {
 		add("offered", "Model is offered the tool", Works, offered, "")
-	}
-
-	// A tool of the client's own: the server sees no call; what the model got
-	// back is the measurement.
-	if scenario.ClientTool {
-		if !called {
-			add("called", "Model calls the client's tool", statusOf(offered != ""), "", "the model never called it")
-			return checks
-		}
-		add("called", "Model calls the client's tool", Works, "", "")
-		answered := answeredRequests(config.Server, tool, requests)
-		if len(answered) == 0 {
-			add("client_result", "The client's tool answers", Fails, "", "no result reached the model")
-			return checks
-		}
-		add("client_result", "The client's tool answers", Works, firstLine(cutReminder(answered[len(answered)-1].Result)), "")
-		return checks
 	}
 
 	// The server is called, as the model asked.
@@ -364,7 +361,12 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	default:
 		add("called", "Model's call reaches the server", Fails, "", "the model never called it")
 	}
-	if ran.Status != "answered" {
+	switch {
+	case ran.Status == "answered":
+	case !readsViews && scenario.presses():
+		// Nothing to press in a client without views.
+		add("answered", "Conversation finishes", NotHere, ran.Status, joinNotes("the client never read a view's page", ran.Note))
+	default:
 		add("answered", "Conversation finishes", Fails, ran.Status, ran.Note)
 	}
 	if len(calls) == 0 {
@@ -372,13 +374,26 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	}
 	last := calls[len(calls)-1]
 
-	// What the model was given back.
+	// What the model was given back; an answer that is an error is a failure
+	// whatever form it takes.
 	form, note := resultForm(answeredRequests(config.Server, tool, requests), last.response)
-	add("result_form", "What the model gets back", statusOf(form != ""), form, note)
+	switch {
+	case last.response != nil && last.response.Result["isError"] == true:
+		add("result_form", "What the model gets back", Fails, form, joinNotes("the server answered with an error: "+errorText(last.response), note))
+	default:
+		add("result_form", "What the model gets back", statusOf(form != ""), form, note)
+	}
 
-	// The view: its page is read, and its own calls reach the server.
+	// The view: its page is read, and its own calls reach the server, in a
+	// client that draws views at all.
 	uri := viewURI(all, tool)
-	if uri != "" {
+	if uri != "" && !readsViews {
+		const none = "the client never read a view's page"
+		add("view_read", "Client reads the view's page", NotHere, uri, none)
+		add("view_drew", "View draws", NotHere, "", none)
+		add("view_calls", "View's own calls reach the server", NotHere, "", none)
+	}
+	if uri != "" && readsViews {
 		read, readBefore := false, false
 		for _, e := range all {
 			if e.request.Method == "resources/read" && e.request.Params["uri"] == uri {
@@ -442,10 +457,16 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	}
 	for _, expectation := range scenario.Expect {
 		got := lookup(structured, expectation.Path)
-		if reflect.DeepEqual(got, expectation.Equals) {
-			add("expect."+expectation.Path, expectation.Label, Works, compact(got), "")
+		want, note := expectation.Equals, ""
+		// A client without views answers otherwise, as it should: show
+		// says it showed nothing.
+		if !readsViews && expectation.WithoutViews != nil {
+			want, note = *expectation.WithoutViews, "a client without views"
+		}
+		if reflect.DeepEqual(normal(got), normal(want)) {
+			add("expect."+expectation.Path, expectation.Label, Works, compact(got), note)
 		} else {
-			add("expect."+expectation.Path, expectation.Label, Fails, compact(got), "want "+compact(expectation.Equals))
+			add("expect."+expectation.Path, expectation.Label, Fails, compact(got), joinNotes("want "+compact(want), note))
 		}
 	}
 	if tool == config.PageReport {
@@ -467,12 +488,17 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		}
 		switch {
 		case ok:
-			checks = append(checks, messageLanded(hostChecks(report), requests)...)
+			checks = append(checks, messageLanded(hostChecks(report), requests, drafted(run.Composer, ran))...)
+		case !readsViews:
+			add("page_report", "View's report reaches the server", NotHere, "", joinNotes("the client never read a view's page", ran.Note))
 		case len(scenario.Messages) > 1:
 			add("page_report", "View's report reaches the server", Fails, "", "no report came back from the view")
 		default:
 			add("page_report", "View's report reaches the server", Untested, "", "the scenario does not ask for it back")
 		}
+	}
+	if clientTool != "" {
+		clientToolChecks(config.Server, clientTool, requests, add)
 	}
 	return checks
 }
@@ -524,7 +550,7 @@ func answeredRequests(server, tool string, requests []scripted.Request) []script
 		if _, _, ok := scripted.Parse(r.Said); ok {
 			mainThread = true
 		}
-		if mainThread && (scripted.Bare(server, r.Call) == tool || (r.Call == "exec" && strings.Contains(r.Arguments, "mcp__"+server+"__"+tool+"("))) {
+		if mainThread && (scripted.Matches(server, tool, r.Call) || (r.Call == "exec" && calledInCode(server, tool, r.Arguments))) {
 			waiting = true
 		}
 	}
@@ -643,14 +669,22 @@ func asList(raw any) []map[string]any {
 	return out
 }
 
+// lookup is the value at a dotted path, a number indexing a list.
 func lookup(m map[string]any, path string) any {
 	var current any = m
 	for _, part := range strings.Split(path, ".") {
-		next, ok := current.(map[string]any)
-		if !ok {
+		switch next := current.(type) {
+		case map[string]any:
+			current = next[part]
+		case []any:
+			i, err := strconv.Atoi(part)
+			if err != nil || i < 0 || i >= len(next) {
+				return nil
+			}
+			current = next[i]
+		default:
 			return nil
 		}
-		current = next[part]
 	}
 	return current
 }
@@ -701,4 +735,86 @@ func containsJSON(text string, want any) bool {
 		at += next + 1
 	}
 	return false
+}
+
+// modelUse is the name the model was offered the tool by, and whether it
+// called it, alternatives and Codex's code mode included.
+func modelUse(server, tool string, requests []scripted.Request) (offered string, called bool) {
+	for _, r := range requests {
+		for _, name := range r.Tools {
+			if offered == "" && scripted.Matches(server, tool, name) {
+				offered = name
+			}
+		}
+		if r.CodeMode && offered == "" {
+			offered = "exec (code mode)"
+		}
+		if scripted.Matches(server, tool, r.Call) || (r.Call == "exec" && calledInCode(server, tool, r.Arguments)) {
+			called = true
+		}
+	}
+	return offered, called
+}
+
+// calledInCode reports whether a code-mode script calls the tool.
+func calledInCode(server, tool, script string) bool {
+	for _, name := range strings.Split(tool, "|") {
+		qualified := name
+		if !strings.Contains(name, "__") {
+			qualified = "mcp__" + server + "__" + name
+		}
+		if strings.Contains(script, qualified+"(") {
+			return true
+		}
+	}
+	return false
+}
+
+// clientToolChecks measure a tool of the client's own: the server sees no
+// call, so what the model got back is the measurement.
+func clientToolChecks(server, tool string, requests []scripted.Request, add func(name, label string, status Status, value, note string)) {
+	offered, called := modelUse(server, tool, requests)
+	switch {
+	case offered == "":
+		add("client_tool.offered", "Model is offered the client's tool", NotHere, "", tool)
+		return
+	case !called:
+		add("client_tool.offered", "Model is offered the client's tool", Works, offered, "")
+		add("client_tool.called", "Model calls the client's tool", Fails, "", "the model never called it")
+		return
+	}
+	add("client_tool.offered", "Model is offered the client's tool", Works, offered, "")
+	answered := answeredRequests(server, tool, requests)
+	if len(answered) == 0 {
+		add("client_tool.answers", "The client's tool answers", Fails, "", "no result reached the model")
+		return
+	}
+	add("client_tool.answers", "The client's tool answers", Works, firstLine(cutReminder(answered[len(answered)-1].Result)), "")
+}
+
+// errorText is the first line of an error answer's text.
+func errorText(response *message) string {
+	for _, block := range asList(response.Result["content"]) {
+		if t, ok := block["text"].(string); ok && t != "" {
+			return firstLine(t)
+		}
+	}
+	return "no text"
+}
+
+// ComposerEntry is text a driver found waiting in a client's composer before
+// it typed, such as a view's message the client did not send.
+type ComposerEntry struct {
+	Time    time.Time `json:"time"`
+	Surface string    `json:"surface"`
+	Text    string    `json:"text"`
+}
+
+// drafted reports whether a view's message waited in the composer, unsent,
+// while the scenario ran.
+func drafted(entries []ComposerEntry, ran RanScenario) bool {
+	return slices.ContainsFunc(entries, func(e ComposerEntry) bool {
+		return e.Surface == ran.Surface && !e.Time.Before(ran.Start) && !e.Time.After(ran.End) &&
+			slices.ContainsFunc(viewMessageMarks, func(mark string) bool { return strings.Contains(e.Text, mark) })
+	})
 }

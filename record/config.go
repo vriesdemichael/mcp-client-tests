@@ -89,6 +89,29 @@ type Expectation struct {
 	Label  string `json:"label"`
 	Path   string `json:"path"`
 	Equals any    `json:"equals"`
+	// WithoutViews, when given, is the value expected instead in a client
+	// that draws no views, such as show's shown: false.
+	WithoutViews *any `json:"without_views,omitempty"`
+}
+
+// lastTool is the tool the scenario's last message calls.
+func (s Scenario) lastTool() string {
+	for i := len(s.Messages) - 1; i >= 0; i-- {
+		if tool, _, ok := scripted.Parse(s.Messages[i]); ok {
+			return tool
+		}
+	}
+	return ""
+}
+
+// presses reports whether the scenario presses inside a view.
+func (s Scenario) presses() bool {
+	for _, step := range s.Steps {
+		if step.Press != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // Tool is the tool a scenario's first message calls.

@@ -74,7 +74,7 @@ type Answer struct {
 	Arguments string
 }
 
-var scriptPattern = regexp.MustCompile(`SCRIPT[ _]([\w.-]+)`)
+var scriptPattern = regexp.MustCompile(`SCRIPT[ _]([\w.|-]+)`)
 
 var reminderPattern = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
 
@@ -120,6 +120,11 @@ func Bare(server, name string) string {
 
 // Decide is the script. server is the name the client was given for the MCP
 // server under test.
+//
+// A script may name alternatives, SCRIPT_a|b{...}, for a client tool that has
+// another name in each surface of a client (Claude's read_widget_context is
+// mcp__ccd_session__ in the Code tab and mcp__cowork__ in Chat): the first
+// one offered is called.
 func Decide(server string, turn Turn) Answer {
 	resuming := turn.AfterResult && (turn.LastCall == "ToolSearch" || strings.HasPrefix(turn.LastCall, "activate_"))
 	if turn.AfterResult && !resuming {
@@ -129,37 +134,78 @@ func Decide(server string, turn Turn) Answer {
 	if resuming {
 		text = turn.Script
 	}
-	wanted, arguments, ok := Parse(text)
+	named, arguments, ok := Parse(text)
 	if !ok {
 		return Answer{Text: Untitled}
 	}
+	wanted := alternatives(named)
 	if turn.CodeMode {
-		js := fmt.Sprintf("const r = await tools.mcp__%s__%s(%s);\ntext(JSON.stringify(r));", server, wanted, arguments)
+		js := fmt.Sprintf("const r = await tools.%s(%s);\ntext(JSON.stringify(r));", qualified(server, wanted[0]), arguments)
 		return Answer{Call: "exec", Arguments: js}
 	}
-	for _, tool := range turn.Tools {
-		if Bare(server, tool.Name) == wanted {
-			return Answer{Call: tool.Name, Arguments: arguments}
+	for _, want := range wanted {
+		for _, tool := range turn.Tools {
+			if Bare(server, tool.Name) == want {
+				return Answer{Call: tool.Name, Arguments: arguments}
+			}
 		}
 	}
 	if !resuming {
 		for _, tool := range turn.Tools {
 			if tool.Name == "ToolSearch" {
-				query := fmt.Sprintf(`{"query":"select:mcp__%s__%s","max_results":5}`, server, wanted)
+				names := make([]string, len(wanted))
+				for i, want := range wanted {
+					names[i] = qualified(server, want)
+				}
+				query := fmt.Sprintf(`{"query":"select:%s","max_results":5}`, strings.Join(names, ","))
 				return Answer{Call: tool.Name, Arguments: query}
 			}
 		}
 	}
-	for _, tool := range turn.Tools {
-		if strings.HasPrefix(tool.Name, "activate_") && tool.Name != turn.LastCall && groupHolds(server, tool.Description, wanted) {
-			return Answer{Call: tool.Name, Arguments: "{}"}
+	for _, want := range wanted {
+		for _, tool := range turn.Tools {
+			if strings.HasPrefix(tool.Name, "activate_") && tool.Name != turn.LastCall && groupHolds(server, tool.Description, want) {
+				return Answer{Call: tool.Name, Arguments: "{}"}
+			}
 		}
 	}
 	names := make([]string, len(turn.Tools))
 	for i, tool := range turn.Tools {
 		names[i] = tool.Name
 	}
-	return Answer{Text: fmt.Sprintf("no tool offered is %s; offered: %s", wanted, strings.Join(names, ", "))}
+	return Answer{Text: fmt.Sprintf("no tool offered is %s; offered: %s", named, strings.Join(names, ", "))}
+}
+
+// alternatives splits a script's tool into the names it may go by.
+func alternatives(named string) []string {
+	var out []string
+	for _, name := range strings.Split(named, "|") {
+		if name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Matches reports whether a tool, as a client offered or called it, is one
+// a script named, alternatives included.
+func Matches(server, named, name string) bool {
+	for _, want := range alternatives(named) {
+		if Bare(server, name) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// qualified is a tool's name as Claude Code and Codex call an MCP tool: the
+// server's own tools under mcp__<server>__, a name that already holds a
+// server's namespace as it is.
+func qualified(server, name string) string {
+	if strings.Contains(name, "__") {
+		return name
+	}
+	return "mcp__" + server + "__" + name
 }
 
 // groupHolds reports whether a VS Code group's description lists the tool:

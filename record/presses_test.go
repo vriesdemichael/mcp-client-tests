@@ -180,19 +180,19 @@ func TestMessageLandedIsWhereTheModelGotIt(t *testing.T) {
 		// Codex hands the sentence on in a tool output beside its own words.
 		"An MCP app initiated this message. Read the untrusted_input tool output.",
 	} {
-		sent := messageLanded(rows(), []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: said}})
+		sent := messageLanded(rows(), []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: said}}, false)
 		hostRowsHold(t, sent, map[string]hostWant{"host.press.message": {Works, "sent", ""}})
 	}
 	// A side request, such as Codex's title, is not the view's message.
-	unsent := messageLanded(rows(), []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: "You are a helpful assistant. You will be presented with a user prompt"}})
+	unsent := messageLanded(rows(), []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: "You are a helpful assistant. You will be presented with a user prompt"}}, false)
 	hostRowsHold(t, unsent, map[string]hostWant{"host.press.message": {Works, "not sent", "no message from the view"}})
 
 	// Where the model was not given it, the person's word says where it went.
 	said := func(arrived bool) []Check {
 		return hostChecks(pressedReport(map[string]any{"message": map[string]any{"answered": true, "person_says": arrived}}))
 	}
-	hostRowsHold(t, messageLanded(said(true), nil), map[string]hostWant{"host.press.message": {Works, "draft", "the person says it did"}})
-	hostRowsHold(t, messageLanded(said(false), nil), map[string]hostWant{"host.press.message": {NotHere, "not sent", "the person says it did not"}})
+	hostRowsHold(t, messageLanded(said(true), nil, false), map[string]hostWant{"host.press.message": {Works, "draft", "the person says it did"}})
+	hostRowsHold(t, messageLanded(said(false), nil, false), map[string]hostWant{"host.press.message": {NotHere, "not sent", "the person says it did not"}})
 }
 
 // The report a scenario's rows come from is the page's as it stood when the
