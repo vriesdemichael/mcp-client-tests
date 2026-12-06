@@ -40,6 +40,7 @@ func runClient(args []string) error {
 	out := flags.String("out", "", "the run's folder; .tmp/clienttests/<client> when empty")
 	harness := flags.String("harness", "tools/clienttests", "the harness's source folder")
 	imageName := flags.String("image", "", "the image to build and run; clienttests-<client> when empty, so two runs of one client can differ")
+	pinsPath := flags.String("pins", defaultPins, "the file of KEY=value pins; each one the client's Dockerfile declares as an ARG goes to docker build")
 	_ = flags.Parse(args)
 	extra, known := clients[*client]
 	if !known {
@@ -112,13 +113,20 @@ func runClient(args []string) error {
 	if *imageName != "" {
 		image = *imageName
 	}
-	step("building " + image)
-	if err := attached(exec.Command("docker", "build", "-t", image, filepath.Join(*harness, "clients", *client))); err != nil {
+	imageDir := filepath.Join(*harness, "clients", *client)
+	buildArgs, err := clientBuildArgs(*pinsPath, filepath.Join(imageDir, "Dockerfile"))
+	if err != nil {
+		return err
+	}
+	step(strings.TrimSpace("building " + image + " " + strings.Join(buildArgs, " ")))
+	build = exec.Command("docker", append(append([]string{"build", "-t", image}, buildArgs...), imageDir)...)
+	if err := attached(build); err != nil {
 		return err
 	}
 	step("running " + image)
 	started := time.Now()
 	dockerArgs := append([]string{"run", "--rm", "--init", "--shm-size=1g"}, extra...)
+	dockerArgs = append(dockerArgs, hostGateway()...)
 	dockerArgs = append(dockerArgs, "-v", bin+":"+mounted+":ro", "-v", logs+":"+outDir, image)
 	runErr := attached(exec.Command("docker", dockerArgs...))
 	step(fmt.Sprintf("the client ran for %s", time.Since(started).Round(time.Second)))
@@ -143,6 +151,44 @@ func runClient(args []string) error {
 	}
 	step("records in " + filepath.Join(logs, "records.json"))
 	return runErr
+}
+
+// clientBuildArgs hands the client's image the pins its Dockerfile declares,
+// so the version it installs is the one the pins file names, not the
+// Dockerfile's default. An empty pins path passes none.
+func clientBuildArgs(pinsPath, dockerfile string) ([]string, error) {
+	if pinsPath == "" {
+		return nil, nil
+	}
+	pins, err := os.ReadFile(pinsPath)
+	if err != nil {
+		return nil, fmt.Errorf("reading the pins: %w", err)
+	}
+	declared, err := os.ReadFile(dockerfile)
+	if err != nil {
+		return nil, err
+	}
+	args, err := pinBuildArgs(parsePins(pins), dockerfileArgs(declared))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dockerfile, err)
+	}
+	return args, nil
+}
+
+// hostGateway lets the container reach the host as host.docker.internal,
+// where scripts/clienttests.sh points the server at Bitbucket. Docker Desktop
+// resolves that name itself; Docker Engine, as on a Linux CI runner, only when
+// asked.
+func hostGateway() []string {
+	info, err := exec.Command("docker", "info", "--format", "{{.OperatingSystem}}").Output()
+	if err != nil || !needsHostGateway(string(info)) {
+		return nil
+	}
+	return []string{"--add-host=host.docker.internal:host-gateway"}
+}
+
+func needsHostGateway(operatingSystem string) bool {
+	return !strings.Contains(operatingSystem, "Docker Desktop")
 }
 
 func surfaces(account record.Account) []string {

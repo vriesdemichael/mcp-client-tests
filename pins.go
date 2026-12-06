@@ -1,0 +1,713 @@
+package main
+
+// The client versions the harness runs are pinned in a file of KEY=value
+// lines (bb's is .github/tool-versions.env), one variable a client; run passes
+// each pin a client's Dockerfile declares as an ARG to docker build.
+//
+//	clienttests pins check  [-pins F]                  each pin's file and the checksum its publisher gives
+//	clienttests pins latest [-pins F]                  each client's newest published version, as NAME=version
+//	clienttests pins bump   [-pins F]                  moves the pins to those, printing "client NAME old new" a move
+//	clienttests pins set    [-pins F] NAME=version...  moves the named pins, printing the same
+//
+// Where each publisher says what is newest, and what its file hashes to:
+//
+//   - VS Code: the update service, /api/releases/stable for the newest and
+//     /api/versions/<version>/linux-x64/stable for the archive's URL and
+//     SHA-256.
+//   - Claude Desktop and the ChatGPT desktop app: each vendor's apt
+//     repository, whose Packages index lists each .deb with its Version,
+//     Filename and SHA256. Anthropic's lists past releases as well; OpenAI's
+//     lists only the newest, so a ChatGPT pin has a checksum only while it is
+//     the newest.
+//   - Claude Code: the npm registry, the package's dist-tags for the newest
+//     ("latest") and each version's dist.integrity, for the package and for
+//     the Linux x64 package that holds the binary.
+//
+// How a Dockerfile checks what it downloads against those, reading the
+// checksum from the publisher at build time over TLS, as pins check does,
+// rather than keeping a copy in the repository that has to move with the pin:
+//
+//   - VS Code: fetch /api/versions/${VSCODE_VERSION}/linux-x64/stable,
+//     download its "url" and check its "sha256hash" with
+//     `echo "$sum  /tmp/vscode.tgz" | sha256sum -c -`.
+//   - Claude Desktop and ChatGPT: fetch the Packages index, take the SHA256
+//     of the stanza whose Version is the pin, and check the .deb downloaded
+//     from its Filename with sha256sum -c (clients/codex does). For Claude
+//     Desktop, installing from Anthropic's apt repository with its signing key
+//     and `apt-get install claude-desktop=${CLAUDE_DESKTOP_VERSION}` lets apt
+//     check the index's signature and the SHA256 itself; for ChatGPT that
+//     works only while the pin is the newest.
+//   - Claude Code: `npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}`
+//     checks each tarball against the registry's dist.integrity itself.
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// defaultPins is where bb keeps its pins, relative to the checkout.
+const defaultPins = ".github/tool-versions.env"
+
+// A clientPin is a variable that pins a client, and how its publisher answers.
+type clientPin struct {
+	// Variable is the pin's name in the file.
+	Variable string
+	// Client is the client's folder under clients/.
+	Client string
+	// Newest asks the publisher for its newest release.
+	Newest func(ctx context.Context, get getter) (string, error)
+	// Files asks the publisher for what it ships of a version, with checksums.
+	Files func(ctx context.Context, get getter, version string) ([]published, error)
+}
+
+// published is a file a publisher ships for a version, with the checksum it
+// gives for it: "sha256:<hex>", or npm's "sha512-<base64>".
+type published struct {
+	URL      string
+	Checksum string
+}
+
+// getter reads a publisher's answer at a URL.
+type getter func(ctx context.Context, url string) ([]byte, error)
+
+// The publishers' addresses.
+const (
+	vscodeUpdate        = "https://update.code.visualstudio.com"
+	claudeDesktopApt    = "https://downloads.claude.ai/claude-desktop/apt/stable/"
+	chatgptApt          = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/"
+	aptAmd64Packages    = "dists/stable/main/binary-amd64/Packages"
+	npmRegistry         = "https://registry.npmjs.org/"
+	claudeCodePackage   = "@anthropic-ai/claude-code"
+	claudeCodeLinuxX64  = "@anthropic-ai/claude-code-linux-x64"
+	vscodeLinuxPlatform = "linux-x64"
+)
+
+// clientPins are the pins the harness knows, in the order it reports them.
+var clientPins = []clientPin{
+	{Variable: "VSCODE_VERSION", Client: "vscode", Newest: vscodeNewest, Files: vscodeFiles},
+	{Variable: "CLAUDE_DESKTOP_VERSION", Client: "claude-desktop",
+		Newest: aptNewest(claudeDesktopApt, "claude-desktop"), Files: aptFiles(claudeDesktopApt, "claude-desktop")},
+	{Variable: "CHATGPT_DESKTOP_VERSION", Client: "codex",
+		Newest: aptNewest(chatgptApt, "chatgpt"), Files: aptFiles(chatgptApt, "chatgpt")},
+	{Variable: "CLAUDE_CODE_VERSION", Client: "claude-code", Newest: npmNewest, Files: npmFiles},
+}
+
+func runPins(args []string) error {
+	usage := errors.New("usage: clienttests pins check|latest|bump|set [-pins F] [NAME=version...]")
+	if len(args) == 0 {
+		return usage
+	}
+	flags := flag.NewFlagSet("pins "+args[0], flag.ExitOnError)
+	path := flags.String("pins", defaultPins, "the file of KEY=value pins")
+	_ = flags.Parse(args[1:])
+	content, err := os.ReadFile(*path)
+	if err != nil {
+		return err
+	}
+	pinned := parsePins(content)
+	ctx := context.Background()
+	switch args[0] {
+	case "check":
+		return checkPins(ctx, httpGet, pinned, os.Stdout)
+	case "latest":
+		newest, err := newestPins(ctx, httpGet, pinned)
+		if err != nil {
+			return err
+		}
+		for _, pin := range clientPins {
+			if version, ok := newest[pin.Variable]; ok {
+				fmt.Printf("%s=%s\n", pin.Variable, version)
+			}
+		}
+		return nil
+	case "bump":
+		newest, err := newestPins(ctx, httpGet, pinned)
+		if err != nil {
+			return err
+		}
+		moves := map[string]string{}
+		for name, version := range newest {
+			switch compareVersions(version, pinned[name]) {
+			case 1:
+				moves[name] = version
+			case -1:
+				fmt.Fprintf(os.Stderr, "%s: the publisher's newest, %s, is older than the pin, %s; the pin stays\n", name, version, pinned[name])
+			}
+		}
+		return movePins(*path, content, pinned, moves)
+	case "set":
+		moves := map[string]string{}
+		for _, arg := range flags.Args() {
+			name, version, ok := strings.Cut(arg, "=")
+			if !ok || !isClientPin(name) {
+				return fmt.Errorf("%q is not NAME=version for a client pin", arg)
+			}
+			moves[name] = version
+		}
+		return movePins(*path, content, pinned, moves)
+	}
+	return usage
+}
+
+// parsePins reads the KEY=value lines of a pins file; comments and blank
+// lines are not pins.
+func parsePins(content []byte) map[string]string {
+	pins := map[string]string{}
+	scanner := bufio.NewScanner(bytes.NewReader(content))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if name, value, ok := strings.Cut(line, "="); ok {
+			pins[strings.TrimSpace(name)] = strings.TrimSpace(value)
+		}
+	}
+	return pins
+}
+
+// knownPins are the client pins the file holds, in clientPins' order; a file
+// that holds none is an error, since then every command would do nothing.
+func knownPins(pinned map[string]string) ([]clientPin, error) {
+	var found []clientPin
+	for _, pin := range clientPins {
+		if _, ok := pinned[pin.Variable]; ok {
+			found = append(found, pin)
+		}
+	}
+	if len(found) == 0 {
+		return nil, errors.New("the pins file pins no client")
+	}
+	return found, nil
+}
+
+// checkPins prints, for each pin, the files its publisher ships of the
+// pinned version with their checksums, and fails for a pin whose publisher
+// gives none.
+func checkPins(ctx context.Context, get getter, pinned map[string]string, out io.Writer) error {
+	pins, err := knownPins(pinned)
+	if err != nil {
+		return err
+	}
+	var failed []error
+	for _, pin := range pins {
+		version := pinned[pin.Variable]
+		fmt.Fprintf(out, "%s=%s\n", pin.Variable, version)
+		files, err := pin.Files(ctx, get, version)
+		if err != nil {
+			fmt.Fprintf(out, "  no checksum: %v\n", err)
+			failed = append(failed, fmt.Errorf("%s=%s: %w", pin.Variable, version, err))
+			continue
+		}
+		for _, file := range files {
+			fmt.Fprintf(out, "  %s  %s\n", file.Checksum, file.URL)
+		}
+	}
+	return errors.Join(failed...)
+}
+
+// newestPins asks each pin's publisher for its newest release.
+func newestPins(ctx context.Context, get getter, pinned map[string]string) (map[string]string, error) {
+	pins, err := knownPins(pinned)
+	if err != nil {
+		return nil, err
+	}
+	newest := map[string]string{}
+	for _, pin := range pins {
+		version, err := pin.Newest(ctx, get)
+		if err != nil {
+			return nil, fmt.Errorf("%s's newest release: %w", pin.Client, err)
+		}
+		if !validVersion.MatchString(version) {
+			return nil, fmt.Errorf("%s's newest release is %q, which is not a version", pin.Client, version)
+		}
+		newest[pin.Variable] = version
+	}
+	return newest, nil
+}
+
+// movePins writes the moved pins to the file and prints each move as
+// "client NAME old new", the line the drift workflow reads.
+func movePins(path string, content []byte, pinned map[string]string, moves map[string]string) error {
+	updated, err := setPins(content, moves)
+	if err != nil {
+		return err
+	}
+	for _, pin := range clientPins {
+		if version, ok := moves[pin.Variable]; ok && version != pinned[pin.Variable] {
+			fmt.Printf("%s %s %s %s\n", pin.Client, pin.Variable, pinned[pin.Variable], version)
+		}
+	}
+	if bytes.Equal(updated, content) {
+		return nil
+	}
+	return os.WriteFile(path, updated, 0o644) //nolint:gosec // a committed file everyone reads
+}
+
+func isClientPin(name string) bool {
+	for _, pin := range clientPins {
+		if pin.Variable == name {
+			return true
+		}
+	}
+	return false
+}
+
+// validVersion is what a pin may be: the characters of Debian, semver and
+// VS Code versions, so a value never carries anything a shell would read.
+var validVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+~:-]*$`)
+
+// setPins rewrites the value of each named variable and leaves every other
+// line as it was, with LF line endings. A name the file does not hold is an
+// error: a pin is added by hand, with the comment that says what it is for.
+func setPins(content []byte, values map[string]string) ([]byte, error) {
+	lines := strings.Split(strings.ReplaceAll(string(content), "\r\n", "\n"), "\n")
+	seen := map[string]bool{}
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		name, _, ok := strings.Cut(trimmed, "=")
+		if !ok {
+			continue
+		}
+		name = strings.TrimSpace(name)
+		if version, wanted := values[name]; wanted {
+			lines[i] = name + "=" + version
+			seen[name] = true
+		}
+	}
+	var failed []error
+	for name, version := range values {
+		if !validVersion.MatchString(version) {
+			failed = append(failed, fmt.Errorf("%s=%q is not a version", name, version))
+		}
+		if !seen[name] {
+			failed = append(failed, fmt.Errorf("the pins file has no %s", name))
+		}
+	}
+	if err := errors.Join(failed...); err != nil {
+		return nil, err
+	}
+	return []byte(strings.Join(lines, "\n")), nil
+}
+
+// VS Code's update service.
+
+func vscodeNewest(ctx context.Context, get getter) (string, error) {
+	body, err := get(ctx, vscodeUpdate+"/api/releases/stable")
+	if err != nil {
+		return "", err
+	}
+	return parseVSCodeReleases(body)
+}
+
+// parseVSCodeReleases is the newest of the update service's list of stable
+// releases, which it gives newest first.
+func parseVSCodeReleases(body []byte) (string, error) {
+	var versions []string
+	if err := json.Unmarshal(body, &versions); err != nil {
+		return "", fmt.Errorf("VS Code's releases: %w", err)
+	}
+	if len(versions) == 0 {
+		return "", errors.New("VS Code's update service lists no release")
+	}
+	return versions[0], nil
+}
+
+func vscodeFiles(ctx context.Context, get getter, version string) ([]published, error) {
+	body, err := get(ctx, fmt.Sprintf("%s/api/versions/%s/%s/stable", vscodeUpdate, version, vscodeLinuxPlatform))
+	if err != nil {
+		return nil, err
+	}
+	file, err := parseVSCodeBuild(body, version)
+	if err != nil {
+		return nil, err
+	}
+	return []published{file}, nil
+}
+
+// parseVSCodeBuild is the archive the update service gives for a version,
+// with its SHA-256.
+func parseVSCodeBuild(body []byte, version string) (published, error) {
+	var build struct {
+		URL            string `json:"url"`
+		SHA256         string `json:"sha256hash"`
+		ProductVersion string `json:"productVersion"`
+	}
+	if err := json.Unmarshal(body, &build); err != nil {
+		return published{}, fmt.Errorf("VS Code %s: %w", version, err)
+	}
+	if build.ProductVersion != version {
+		return published{}, fmt.Errorf("VS Code's update service answered %q for %s", build.ProductVersion, version)
+	}
+	if build.URL == "" || !isHex(build.SHA256, 64) {
+		return published{}, fmt.Errorf("VS Code's update service gives no archive and SHA-256 for %s", version)
+	}
+	return published{URL: build.URL, Checksum: "sha256:" + strings.ToLower(build.SHA256)}, nil
+}
+
+// apt repositories.
+
+// debPackage is a stanza of an apt Packages index.
+type debPackage struct {
+	Package, Version, Architecture, Filename, SHA256 string
+}
+
+// parsePackages reads an apt Packages index: stanzas of "Field: value"
+// lines, separated by blank lines, with continuation lines indented.
+func parsePackages(body []byte) []debPackage {
+	var packages []debPackage
+	var current debPackage
+	flush := func() {
+		if current.Package != "" {
+			packages = append(packages, current)
+		}
+		current = debPackage{}
+	}
+	scanner := bufio.NewScanner(bytes.NewReader(body))
+	scanner.Buffer(make([]byte, 64<<10), 4<<20)
+	for scanner.Scan() {
+		line := strings.TrimRight(scanner.Text(), "\r")
+		if strings.TrimSpace(line) == "" {
+			flush()
+			continue
+		}
+		if line[0] == ' ' || line[0] == '\t' {
+			continue
+		}
+		field, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		switch field {
+		case "Package":
+			current.Package = value
+		case "Version":
+			current.Version = value
+		case "Architecture":
+			current.Architecture = value
+		case "Filename":
+			current.Filename = value
+		case "SHA256":
+			current.SHA256 = value
+		}
+	}
+	flush()
+	return packages
+}
+
+// newestPackage is the stanza of name with the highest version.
+func newestPackage(packages []debPackage, name string) (debPackage, error) {
+	var newest debPackage
+	for _, p := range packages {
+		if p.Package == name && (newest.Version == "" || compareVersions(p.Version, newest.Version) > 0) {
+			newest = p
+		}
+	}
+	if newest.Version == "" {
+		return debPackage{}, fmt.Errorf("the index lists no %s", name)
+	}
+	return newest, nil
+}
+
+// packageFile is the .deb of name at version, with its SHA-256.
+func packageFile(packages []debPackage, base, name, version string) (published, error) {
+	var listed []string
+	for _, p := range packages {
+		if p.Package != name {
+			continue
+		}
+		if p.Version == version {
+			if p.Filename == "" || !isHex(p.SHA256, 64) {
+				return published{}, fmt.Errorf("the index lists %s %s without a file and SHA256", name, version)
+			}
+			return published{URL: base + p.Filename, Checksum: "sha256:" + strings.ToLower(p.SHA256)}, nil
+		}
+		listed = append(listed, p.Version)
+	}
+	return published{}, fmt.Errorf("the index does not list %s %s; it lists %s", name, version, strings.Join(listed, ", "))
+}
+
+func aptNewest(base, name string) func(context.Context, getter) (string, error) {
+	return func(ctx context.Context, get getter) (string, error) {
+		body, err := get(ctx, base+aptAmd64Packages)
+		if err != nil {
+			return "", err
+		}
+		newest, err := newestPackage(parsePackages(body), name)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", base, err)
+		}
+		return newest.Version, nil
+	}
+}
+
+func aptFiles(base, name string) func(context.Context, getter, string) ([]published, error) {
+	return func(ctx context.Context, get getter, version string) ([]published, error) {
+		body, err := get(ctx, base+aptAmd64Packages)
+		if err != nil {
+			return nil, err
+		}
+		file, err := packageFile(parsePackages(body), base, name, version)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", base, err)
+		}
+		return []published{file}, nil
+	}
+}
+
+// The npm registry.
+
+func npmNewest(ctx context.Context, get getter) (string, error) {
+	body, err := get(ctx, npmRegistry+"-/package/"+claudeCodePackage+"/dist-tags")
+	if err != nil {
+		return "", err
+	}
+	return parseDistTags(body)
+}
+
+// parseDistTags is the version the registry's "latest" tag names, what
+// `npm install` without a version installs.
+func parseDistTags(body []byte) (string, error) {
+	var tags map[string]string
+	if err := json.Unmarshal(body, &tags); err != nil {
+		return "", fmt.Errorf("npm's dist-tags: %w", err)
+	}
+	if tags["latest"] == "" {
+		return "", errors.New("npm's dist-tags name no latest")
+	}
+	return tags["latest"], nil
+}
+
+// npmVersion is what the registry says of a package's version.
+type npmVersion struct {
+	Name                 string            `json:"name"`
+	Version              string            `json:"version"`
+	OptionalDependencies map[string]string `json:"optionalDependencies"`
+	Dist                 struct {
+		Tarball   string `json:"tarball"`
+		Integrity string `json:"integrity"`
+	} `json:"dist"`
+}
+
+// parseNPMVersion reads the registry's document of a package's version, and
+// its tarball and integrity.
+func parseNPMVersion(body []byte, name, version string) (npmVersion, published, error) {
+	var v npmVersion
+	if err := json.Unmarshal(body, &v); err != nil {
+		return v, published{}, fmt.Errorf("%s@%s: %w", name, version, err)
+	}
+	if v.Name != name || v.Version != version {
+		return v, published{}, fmt.Errorf("the registry answered %s@%s for %s@%s", v.Name, v.Version, name, version)
+	}
+	if v.Dist.Tarball == "" || !strings.HasPrefix(v.Dist.Integrity, "sha512-") {
+		return v, published{}, fmt.Errorf("the registry gives no tarball and sha512 integrity for %s@%s", name, version)
+	}
+	return v, published{URL: v.Dist.Tarball, Checksum: v.Dist.Integrity}, nil
+}
+
+func npmFiles(ctx context.Context, get getter, version string) ([]published, error) {
+	body, err := get(ctx, npmRegistry+claudeCodePackage+"/"+version)
+	if err != nil {
+		return nil, err
+	}
+	wrapper, file, err := parseNPMVersion(body, claudeCodePackage, version)
+	if err != nil {
+		return nil, err
+	}
+	// The package installs the binary from the platform's own package, which
+	// it names, at its own version, as an optional dependency.
+	platformVersion := wrapper.OptionalDependencies[claudeCodeLinuxX64]
+	if platformVersion == "" {
+		return nil, fmt.Errorf("%s@%s names no %s", claudeCodePackage, version, claudeCodeLinuxX64)
+	}
+	body, err = get(ctx, npmRegistry+claudeCodeLinuxX64+"/"+platformVersion)
+	if err != nil {
+		return nil, err
+	}
+	_, platform, err := parseNPMVersion(body, claudeCodeLinuxX64, platformVersion)
+	if err != nil {
+		return nil, err
+	}
+	return []published{file, platform}, nil
+}
+
+// Versions.
+
+// compareVersions orders two versions as dpkg does, which orders the dotted
+// numbers every publisher here uses as people read them (1.149.0 before
+// 1.150.0, 18.19841.1 before 18.35363.2): -1, 0 or 1.
+func compareVersions(a, b string) int {
+	epochA, upstreamA, revisionA := splitDebianVersion(a)
+	epochB, upstreamB, revisionB := splitDebianVersion(b)
+	if epochA != epochB {
+		return sign(epochA - epochB)
+	}
+	if c := compareFragment(upstreamA, upstreamB); c != 0 {
+		return c
+	}
+	return compareFragment(revisionA, revisionB)
+}
+
+func splitDebianVersion(v string) (epoch int, upstream, revision string) {
+	if before, after, ok := strings.Cut(v, ":"); ok {
+		epoch, _ = strconv.Atoi(before)
+		v = after
+	}
+	if i := strings.LastIndexByte(v, '-'); i >= 0 {
+		return epoch, v[:i], v[i+1:]
+	}
+	return epoch, v, ""
+}
+
+// compareFragment is dpkg's verrevcmp: runs of non-digits compare by
+// character, letters before other characters and '~' before everything, even
+// the end; runs of digits compare as numbers.
+func compareFragment(a, b string) int {
+	at := func(s string, i int) byte {
+		if i < len(s) {
+			return s[i]
+		}
+		return 0
+	}
+	i, j := 0, 0
+	for i < len(a) || j < len(b) {
+		for (i < len(a) && !isDigit(a[i])) || (j < len(b) && !isDigit(b[j])) {
+			if ca, cb := charOrder(at(a, i)), charOrder(at(b, j)); ca != cb {
+				return sign(ca - cb)
+			}
+			i++
+			j++
+		}
+		for i < len(a) && a[i] == '0' {
+			i++
+		}
+		for j < len(b) && b[j] == '0' {
+			j++
+		}
+		firstDiff := 0
+		for i < len(a) && j < len(b) && isDigit(a[i]) && isDigit(b[j]) {
+			if firstDiff == 0 {
+				firstDiff = int(a[i]) - int(b[j])
+			}
+			i++
+			j++
+		}
+		if i < len(a) && isDigit(a[i]) {
+			return 1
+		}
+		if j < len(b) && isDigit(b[j]) {
+			return -1
+		}
+		if firstDiff != 0 {
+			return sign(firstDiff)
+		}
+	}
+	return 0
+}
+
+func charOrder(c byte) int {
+	switch {
+	case isDigit(c), c == 0:
+		return 0
+	case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z':
+		return int(c)
+	case c == '~':
+		return -1
+	}
+	return int(c) + 256
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
+func sign(n int) int {
+	switch {
+	case n < 0:
+		return -1
+	case n > 0:
+		return 1
+	}
+	return 0
+}
+
+func isHex(s string, length int) bool {
+	if len(s) != length {
+		return false
+	}
+	for i := range len(s) {
+		if c := s[i] | 0x20; !isDigit(s[i]) && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// Reading the publishers.
+
+var pinsHTTP = &http.Client{Timeout: time.Minute}
+
+// httpGet reads a publisher's answer, refusing anything but 200 and more than
+// a few megabytes: every answer here is an index or a small document.
+func httpGet(ctx context.Context, url string) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", "clienttests")
+	response, err := pinsHTTP.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s answered %s", url, response.Status)
+	}
+	return io.ReadAll(io.LimitReader(response.Body, 16<<20))
+}
+
+// Passing the pins to docker build.
+
+// dockerfileArgs are the build arguments a Dockerfile declares.
+func dockerfileArgs(dockerfile []byte) []string {
+	var args []string
+	for _, match := range dockerfileArg.FindAllSubmatch(dockerfile, -1) {
+		args = append(args, string(match[1]))
+	}
+	return args
+}
+
+var dockerfileArg = regexp.MustCompile(`(?mi)^[ \t]*ARG[ \t]+([A-Za-z_][A-Za-z0-9_]*)`)
+
+// pinBuildArgs are the --build-arg flags that hand a Dockerfile the pins it
+// declares. A client pin the Dockerfile declares and the file lacks is an
+// error, since the Dockerfile's own default would then decide the version
+// unseen.
+func pinBuildArgs(pinned map[string]string, declared []string) ([]string, error) {
+	var flags []string
+	for _, name := range declared {
+		version, ok := pinned[name]
+		if !ok {
+			if isClientPin(name) {
+				return nil, fmt.Errorf("the Dockerfile declares %s, which the pins file does not pin", name)
+			}
+			continue
+		}
+		flags = append(flags, "--build-arg", name+"="+version)
+	}
+	return flags, nil
+}
