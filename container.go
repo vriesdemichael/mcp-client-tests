@@ -68,21 +68,27 @@ func loadEnv(path string) error {
 	return scanner.Err()
 }
 
-// runScenarios prints the scenarios for a shell driver: one line a message,
-// "<scenario>\t<message>\t<view call to await>\t<its argument>", the last two
-// empty where there is nothing to wait for after that message.
+// runScenarios prints the scenarios' steps for a shell driver, one a line,
+// tab-separated:
+//
+//	<scenario>	say	<message>
+//	<scenario>	press	<button>	<text of the view it is in, or empty>
+//	<scenario>	await	<tool the view calls>	<argument the call carries>
 func runScenarios(_ []string) error {
 	config, err := record.LoadConfig(configFile)
 	if err != nil {
 		return err
 	}
 	for _, scenario := range config.Scenarios {
-		for i, message := range scenario.Messages {
-			await, argument := "", ""
-			if scenario.AwaitViewCall != nil && i < len(scenario.Messages)-1 {
-				await, argument = scenario.AwaitViewCall.Tool, scenario.AwaitViewCall.Argument
+		for _, step := range scenario.Steps {
+			switch {
+			case step.Say != "":
+				fmt.Printf("%s\tsay\t%s\t\n", scenario.Name, step.Say)
+			case step.Press != nil:
+				fmt.Printf("%s\tpress\t%s\t%s\n", scenario.Name, step.Press.Button, step.Press.ViewText)
+			case step.AwaitViewCall != nil:
+				fmt.Printf("%s\tawait\t%s\t%s\n", scenario.Name, step.AwaitViewCall.Tool, step.AwaitViewCall.Argument)
 			}
-			fmt.Printf("%s\t%s\t%s\t%s\n", scenario.Name, message, await, argument)
 		}
 	}
 	return nil

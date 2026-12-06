@@ -314,6 +314,23 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		add("offered", "Model is offered the tool", Works, offered, "")
 	}
 
+	// A tool of the client's own: the server sees no call; what the model got
+	// back is the measurement.
+	if scenario.ClientTool {
+		if !called {
+			add("called", "Model calls the client's tool", statusOf(offered != ""), "", "the model never called it")
+			return checks
+		}
+		add("called", "Model calls the client's tool", Works, "", "")
+		answered := answeredRequests(config.Server, tool, requests)
+		if len(answered) == 0 {
+			add("client_result", "The client's tool answers", Fails, "", "no result reached the model")
+			return checks
+		}
+		add("client_result", "The client's tool answers", Works, firstLine(cutReminder(answered[len(answered)-1].Result)), "")
+		return checks
+	}
+
 	// The server is called, as the model asked.
 	var calls []exchange
 	for _, e := range exchanged {

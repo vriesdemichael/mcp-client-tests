@@ -51,7 +51,7 @@ run_surface() {
   note=""
   index=0
   $CT scenarios > /tmp/scenarios.tsv
-  while IFS="$(printf '\t')" read -r name message await argument; do
+  while IFS="$(printf '\t')" read -r name kind first second; do
     if [ "$name" != "$scenario" ]; then
       if [ -n "$scenario" ]; then
         sleep 4; shot "$scenario-$surface"
@@ -61,10 +61,20 @@ run_surface() {
       scenario=$name; started=$(now); status=answered; note=""; index=0
     fi
     if [ "$status" = answered ]; then
-      if [ $index -eq 0 ]; then x=$2; y=$3; else x=$4; y=$5; fi
-      send "$x" "$y" "$message" "$await" "$argument" || { status=timeout; note="no answer to $message"; }
+      case $kind in
+        say)
+          if [ $index -eq 0 ]; then x=$2; y=$3; else x=$4; y=$5; fi
+          send "$x" "$y" "$first" "" "" || { status=timeout; note="no answer to $first"; }
+          index=$((index + 1))
+          ;;
+        await)
+          $CT wait -view-call "$first" -argument "$second" -since "$sent" -timeout 90s >/dev/null 2>&1 || { status=timeout; note="the view never called $first"; }
+          ;;
+        press)
+          status=failed; note="this driver cannot press $first yet"
+          ;;
+      esac
     fi
-    index=$((index + 1))
   done < /tmp/scenarios.tsv
   sleep 4; shot "$scenario-$surface"
   $CT account add -name "$scenario" -surface "$surface" -start "$started" -status "$status" -note "$note"

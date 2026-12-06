@@ -20,6 +20,9 @@ import (
 var clients = map[string][]string{
 	"vscode": nil,
 	"codex":  nil,
+	// Claude Code's CLI draws no view: it measures what Claude Code gives the
+	// model, in seconds.
+	"claude-code": nil,
 	// The official Claude Desktop's Chromium sandbox cannot start under
 	// Docker's default seccomp profile.
 	"claude-desktop": {"--security-opt", "seccomp=unconfined", "--security-opt", "apparmor=unconfined"},
@@ -36,6 +39,7 @@ func runClient(args []string) error {
 	have := flags.String("have", "", "comma-separated things the run provides that scenarios may need, such as bitbucket")
 	out := flags.String("out", "", "the run's folder; .tmp/clienttests/<client> when empty")
 	harness := flags.String("harness", "tools/clienttests", "the harness's source folder")
+	imageName := flags.String("image", "", "the image to build and run; clienttests-<client> when empty, so two runs of one client can differ")
 	_ = flags.Parse(args)
 	extra, known := clients[*client]
 	if !known {
@@ -105,6 +109,9 @@ func runClient(args []string) error {
 		return err
 	}
 	image := "clienttests-" + *client
+	if *imageName != "" {
+		image = *imageName
+	}
 	step("building " + image)
 	if err := attached(exec.Command("docker", "build", "-t", image, filepath.Join(*harness, "clients", *client))); err != nil {
 		return err
