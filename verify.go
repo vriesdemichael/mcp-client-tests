@@ -109,11 +109,13 @@ func acceptAll(dir string, found []record.FoundRecord) error {
 // those must be compared by status alone, or fixed, before they gate.
 func runStability(args []string) error {
 	flags := flag.NewFlagSet("stability", flag.ExitOnError)
+	mark := flags.String("mark", "", "a folder of expected files: mark each check that measured differently to be compared by status alone")
 	_ = flags.Parse(args)
 	if flags.NArg() < 2 {
 		return errors.New("usage: clienttests stability <run folder> <run folder> [more run folders]")
 	}
 	var runs [][]record.Record
+	surfaces := map[string][2]string{}
 	for _, root := range flags.Args() {
 		found, err := record.FindRecords(root)
 		if err != nil {
@@ -122,6 +124,7 @@ func runStability(args []string) error {
 		var records []record.Record
 		for _, f := range found {
 			records = append(records, f.Record)
+			surfaces[f.Record.Column()] = [2]string{f.Record.Client, f.Record.Surface}
 		}
 		runs = append(runs, records)
 	}
@@ -145,5 +148,61 @@ func runStability(args []string) error {
 			fmt.Printf("%s %s: %s\n", column, id, strings.Join(unstable[column][id], " | "))
 		}
 	}
+	if *mark != "" {
+		return markStatusOnly(*mark, unstable, surfaces)
+	}
 	return fmt.Errorf("%d client surface(s) measured differently from run to run", len(unstable))
+}
+
+// markStatusOnly has the expected files compare the unstable checks by
+// status alone. A check whose status itself varied is not marked: it needs a
+// fix, not a looser comparison.
+func markStatusOnly(dir string, unstable map[string]map[string][]string, surfaces map[string][2]string) error {
+	var notMarked []string
+	for column, checks := range unstable {
+		surface := surfaces[column]
+		expected, ok, err := record.LoadExpected(dir, surface[0], surface[1])
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("no expected file for %s: accept a run first", column)
+		}
+		for id, values := range checks {
+			if !sameStatus(values) {
+				notMarked = append(notMarked, column+" "+id)
+				continue
+			}
+			for i := range expected.Checks {
+				if expected.Checks[i].ID == id {
+					expected.Checks[i].Match, expected.Checks[i].Value = "status", ""
+				}
+			}
+		}
+		encoded, err := json.MarshalIndent(expected, "", "  ")
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, record.ExpectedName(surface[0], surface[1]))
+		if err := os.WriteFile(path, append(encoded, '\n'), 0o644); err != nil { //nolint:gosec // a file of the repository
+			return err
+		}
+		fmt.Println("marked in " + path)
+	}
+	if len(notMarked) > 0 {
+		sort.Strings(notMarked)
+		return fmt.Errorf("these changed status from run to run and need a fix, not a mark: %s", strings.Join(notMarked, ", "))
+	}
+	return nil
+}
+
+// sameStatus reports whether every value measured has the same status.
+func sameStatus(values []string) bool {
+	first, _, _ := strings.Cut(values[0], ":")
+	for _, v := range values[1:] {
+		if status, _, _ := strings.Cut(v, ":"); status != first {
+			return false
+		}
+	}
+	return true
 }

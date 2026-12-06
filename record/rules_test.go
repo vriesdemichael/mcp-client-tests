@@ -70,6 +70,31 @@ func TestClientToolChecksTakeEitherName(t *testing.T) {
 	}
 }
 
+// Codex opens full screen in a side panel, a second copy of the page whose
+// report holds only the presses made in it, and which report comes last
+// varies (measured 2026-12-06).
+func TestViewReportMergesThePressesOfEveryCopyOfThePage(t *testing.T) {
+	t.Parallel()
+	report := func(presses map[string]any) exchange {
+		return exchange{request: message{Method: "tools/call", Params: map[string]any{
+			"name": "diagnose_check", "arguments": map[string]any{"report": map[string]any{"initialize": map[string]any{}, "presses": presses}},
+		}}}
+	}
+	exchanged := []exchange{
+		report(map[string]any{"fullscreen": "first"}),
+		report(map[string]any{"fullscreen": "first", "clipboard": "ok"}),
+		report(map[string]any{"inline": "side panel"}),
+	}
+	got, ok := viewReport(exchanged, ViewCall{Tool: "diagnose_check", Argument: "report"})
+	if !ok {
+		t.Fatal("no report")
+	}
+	presses, _ := got["presses"].(map[string]any)
+	if len(presses) != 3 || presses["fullscreen"] != "first" || presses["inline"] != "side panel" || presses["clipboard"] != "ok" {
+		t.Errorf("presses %v", presses)
+	}
+}
+
 func TestErrorTextIsTheFirstLine(t *testing.T) {
 	t.Parallel()
 	response := &message{Result: map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": "this client renders no views\nmore"}}}}

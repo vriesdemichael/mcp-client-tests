@@ -110,17 +110,37 @@ func pageReportOf(value any) (map[string]any, bool) {
 // viewReport is the report a view last handed its server in a call of its
 // own, as the tap saw it: the argument call names, of the last call of call's
 // tool that carries one.
+//
+// What the person pressed is merged from every report: a client may show the
+// view twice, as Codex does when it opens full screen in a side panel, and
+// each copy of the page reports the presses made in it alone, in whichever
+// order they arrive.
 func viewReport(exchanged []exchange, call ViewCall) (map[string]any, bool) {
-	for i := len(exchanged) - 1; i >= 0; i-- {
-		if callName(exchanged[i]) != call.Tool {
+	var reports []map[string]any
+	for _, e := range exchanged {
+		if callName(e) != call.Tool {
 			continue
 		}
-		arguments, _ := exchanged[i].request.Params["arguments"].(map[string]any)
+		arguments, _ := e.request.Params["arguments"].(map[string]any)
 		if report, ok := pageReportOf(arguments[call.Argument]); ok {
-			return report, true
+			reports = append(reports, report)
 		}
 	}
-	return nil, false
+	if len(reports) == 0 {
+		return nil, false
+	}
+	last := reports[len(reports)-1]
+	merged := map[string]any{}
+	for _, report := range reports {
+		presses, _ := report["presses"].(map[string]any)
+		for name, outcome := range presses {
+			merged[name] = outcome
+		}
+	}
+	if len(merged) > 0 {
+		last["presses"] = merged
+	}
+	return last, true
 }
 
 // bbHostChecks read a view's own report of its host, in the shape bb's
