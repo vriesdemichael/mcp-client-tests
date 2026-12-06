@@ -1,0 +1,57 @@
+# AGENTS.md
+
+mcp-client-tests runs an MCP server's views in real AI clients, in containers, with a scripted model in place of inference, and judges each run against the results a consumer accepted. The rules for working here are in the decision records under `docs/adr/`; this file holds the mechanics and the rules an agent must not lose.
+
+## Rules that are easy to lose
+
+- **Never sign in, borrow an account, or go around a vendor's login, licence or launch checks**, not even to reach one more client ([ADR-001](docs/adr/001-real-clients-a-scripted-model-no-account.md)).
+- **No client inside a published image.** A run downloads its client from the vendor at the pinned version and checks its checksum ([ADR-002](docs/adr/002-one-image-and-the-clients-come-from-their-vendors.md), [ADR-008](docs/adr/008-a-release-is-a-tested-set-of-client-versions.md)).
+- **Wait on events, never on a fixed time** ([ADR-006](docs/adr/006-drivers-wait-on-events-never-on-time.md)).
+- **Find what you press by role and name**, never by a screen position ([ADR-007](docs/adr/007-drivers-find-what-they-press-by-role-and-name.md)).
+- **A difference from an expected file is fixed, or accepted with the reason in the change.** Never accept anew to make a run pass, and compare a varying check by status rather than accepting it each time ([ADR-005](docs/adr/005-a-run-is-judged-against-expected-results.md)).
+- **A driver only drives**; the record and the verdict stay in the binary ([ADR-009](docs/adr/009-go-for-the-harness-the-drivers-where-automation-is-strongest.md)).
+- **An assumption added, lifted or found out changes `docs/assumptions.md`** in the same pull request ([ADR-010](docs/adr/010-every-assumption-is-written-down.md)).
+
+## Reviewing a pull request against the decision records
+
+No pull request merges, an agent's or a person's, before it is reviewed against the decision records:
+
+1. Read every record whose subject the change touches. When unsure which, read them all; they are short.
+2. Check that the change keeps to each rule. A change that departs from a record either changes that record in the same pull request, saying why the rule no longer holds, or it does not merge.
+3. Check `docs/assumptions.md`: an assumption the change adds, lifts or finds out is there.
+4. Write the review on the pull request: the records checked, what each found, and what must change before it merges.
+
+A finding is resolved by a change or by a record that now says otherwise, never by being read past.
+
+## Decision records
+
+A record in `docs/adr/` states a rule as it holds. It is `NNN-slug.md`, opens with `# ADR-NNN: Title`, gives the rule first and then why it holds, in prose, and may end with a `## Not chosen` list of `- **Alternative**: why not`.
+
+- When the rule changes, change the record. How it came to change is in git, not in the record.
+- When a rule no longer holds, delete the record and every mention of its number. A number is never used again.
+- Say each thing once. A `Not chosen` entry gives a reason the body does not already give.
+- Keep it short. Every sentence states a rule, a reason it holds, or what to do; an agent carries what it reads in its context.
+- No history, no figures, no values that live in a file: point at the file.
+
+## Commands
+
+```bash
+go test ./...
+go vet ./...
+golangci-lint run ./...
+gofmt -l .
+```
+
+CI runs these on every pull request and on main (`.github/workflows/ci.yml`). Work on a branch and merge into main by pull request.
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `main.go`, `run.go`, `container.go`, `verify.go`, `pins.go` | the command, the host side of a run, the container side, the verdict and the pins |
+| `scripted/` | the scripted model, on OpenAI Chat Completions, OpenAI Responses and Anthropic Messages |
+| `tap/` | the logger between a client and the server |
+| `record/` | records, the matrix, `verify`, `stability`, and the readers of view reports |
+| `clients/<client>/` | each client's driver, its image, and its layout files |
+| `docs/adr/` | the decision records |
+| `docs/assumptions.md` | every assumption, with its status |
