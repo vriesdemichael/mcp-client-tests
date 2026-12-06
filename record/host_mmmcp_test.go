@@ -57,6 +57,95 @@ const mmMCPFullHost = `{
  "not_measured": ["whether the model sees _meta or structuredContent", "whether what a view tells the model reaches it", "where the app keeps a result on disk"]
 }`
 
+// mmMCPVSCode is the report mm-mcp's check handed view_check in VS Code
+// 1.149.0's chat view, as the tap logged it in the harness's trial of mm-mcp
+// (research/mcp-client-testing/mm-mcp-trial.md: mm-mcp origin/main 4074edb0
+// against Mattermost 11.11.1 at http://host.docker.internal), with its
+// whitespace and the frame's origin, a webview id that differs each run, cut.
+const mmMCPVSCode = `{
+ "check": "mm-mcp client check", "mm_mcp": "dev", "server_scheme": "http",
+ "host_capabilities": {"openLinks": {}, "serverTools": {"listChanged": true}, "serverResources": {"listChanged": true}, "logging": {},
+  "sandbox": {"csp": {"connectDomains": ["<server>"], "resourceDomains": ["<server>"]}, "permissions": {"clipboardWrite": {}}},
+  "updateModelContext": {"audio": {}, "image": {}, "resourceLink": {}, "resource": {}, "structuredContent": {}}, "downloadFile": {}},
+ "host_context_keys": ["theme", "styles", "displayMode", "availableDisplayModes", "locale", "platform", "deviceCapabilities", "containerDimensions", "toolCall"],
+ "available_display_modes": ["inline", "fullscreen"],
+ "container_dimensions": {"width": 249, "maxHeight": 675},
+ "platform": "desktop",
+ "views": {"buttons": "works", "pictures": "works", "links": "offered", "fullscreen": "offered"},
+ "checks": {
+  "host": {"status": "works", "detail": "Visual Studio Code 1.149.0, MCP Apps 2026-01-26, display modes: inline, fullscreen"},
+  "message": {"status": "not_declared"},
+  "logging": {"status": "declared"},
+  "frame": {"status": "works", "detail": "vscode-webview://<id>, inside vscode-webview://<id>, vscode-file://vscode-app"},
+  "result": {"status": "works", "detail": "content, structuredContent and _meta all arrived."},
+  "page_age": {"status": "works", "detail": "This page is this build's."},
+  "read_page": {"status": "works", "detail": "text/html;profile=mcp-app"},
+  "read_image": {"status": "works", "detail": "image/png"},
+  "read_text": {"status": "works", "detail": "text/plain"},
+  "read_pdf": {"status": "works", "detail": "application/pdf"},
+  "read_template": {"status": "works", "detail": "image/png"},
+  "tool_call": {"status": "works", "detail": "It reached the server. Seen there so far: reads 3, calls 1."},
+  "data_image": {"status": "works"},
+  "fetch_server": {"status": "reached"},
+  "image_server": {"status": "reached"},
+  "fetch_unlisted": {"status": "blocked", "detail": "The frame's policy stopped it: connect-src"},
+  "image_unlisted": {"status": "blocked", "detail": "The frame's policy stopped it: img-src"},
+  "policy": {"status": "works", "detail": "What got through matches what the app says it approved."},
+  "size": {"status": "partly", "detail": "It stops at 675, and the view scrolls inside."},
+  "model_context": {"status": "works", "detail": "The app took it. Whether the model reads it is up to the app."}
+ },
+ "display_changes": [], "earlier_display_changes": 0,
+ "policy_violations": [{"directive": "connect-src", "blocked": "https://mm-mcp-check.invalid/ping"}, {"directive": "img-src", "blocked": "https://mm-mcp-check.invalid/picture.png"}],
+ "effects": [],
+ "not_measured": ["whether the model sees _meta or structuredContent", "whether what a view tells the model reaches it", "where the app keeps a result on disk"]
+}`
+
+// mmMCPCodex is the report mm-mcp's check handed view_check in Codex (the
+// ChatGPT desktop app 26.1201.41126), from the same trial, with its
+// whitespace and the frame's origin cut. The server's address is plain http
+// there: the fetch of it went unanswered with no violation, and the frame's
+// policy stopped its picture, a violation the check listed after its row had
+// said no answer.
+const mmMCPCodex = `{
+ "check": "mm-mcp client check", "mm_mcp": "dev", "server_scheme": "http",
+ "host_capabilities": {"downloadFile": {},
+  "experimental": {"openai/modelContext": {}, "openai/find": {}, "openai/message": {"draft": {}}, "openai/skillsDeepLinks": {}, "openai/messageDraft": {"targets": ["visible", "active"]}, "openai/files": {}, "openai/sharedTexture": {}},
+  "logging": {}, "openLinks": {}, "serverResources": {}, "serverTools": {}, "message": {"text": {}, "image": {}, "resourceLink": {}, "resource": {}},
+  "updateModelContext": {"resource": {}, "resourceLink": {}, "image": {}, "structuredContent": {}, "text": {}},
+  "sandbox": {"permissions": {"clipboardWrite": {}}, "csp": {"baseUriDomains": [], "connectDomains": ["<server>"], "frameDomains": [], "resourceDomains": ["<server>"]}}},
+ "host_context_keys": ["openai/viewer-header", "openai/viewer-document-controls", "openai/interactionCursor", "openai/modelContext", "availableDisplayModes", "containerDimensions", "deviceCapabilities", "displayMode", "locale", "platform", "safeAreaInsets", "styles", "theme", "timeZone", "userAgent", "toolInfo"],
+ "available_display_modes": ["inline", "fullscreen"],
+ "container_dimensions": {"maxWidth": 734},
+ "platform": "desktop",
+ "views": {"buttons": "works", "pictures": "works", "links": "offered", "fullscreen": "offered"},
+ "checks": {
+  "host": {"status": "works", "detail": "chatgpt 26.1201.41126, MCP Apps 2026-01-26, display modes: inline, fullscreen"},
+  "message": {"status": "declared"},
+  "logging": {"status": "declared"},
+  "frame": {"status": "works", "detail": "https://<id>.web-sandbox.oaiusercontent.com, inside https://<id>.web-sandbox.oaiusercontent.com"},
+  "result": {"status": "works", "detail": "content, structuredContent and _meta all arrived."},
+  "page_age": {"status": "works", "detail": "This page is this build's."},
+  "read_page": {"status": "works", "detail": "text/html;profile=mcp-app"},
+  "read_image": {"status": "works", "detail": "image/png"},
+  "read_text": {"status": "works", "detail": "text/plain"},
+  "read_pdf": {"status": "works", "detail": "application/pdf"},
+  "read_template": {"status": "works", "detail": "image/png"},
+  "tool_call": {"status": "works", "detail": "It reached the server. Seen there so far: reads 3, calls 1."},
+  "data_image": {"status": "works"},
+  "fetch_server": {"status": "no_answer", "detail": "Nothing came back, and no policy says it stopped it."},
+  "image_server": {"status": "no_answer", "detail": "Nothing came back, and no policy says it stopped it."},
+  "fetch_unlisted": {"status": "blocked", "detail": "The frame's policy stopped it: connect-src"},
+  "image_unlisted": {"status": "blocked", "detail": "The frame's policy stopped it: img-src"},
+  "policy": {"status": "works", "detail": "What got through matches what the app says it approved."},
+  "size": {"status": "works", "detail": "Height 200, then 1365 when it grew, then 200. Scrollbar width afterwards: 0."},
+  "model_context": {"status": "works", "detail": "The app took it. Whether the model reads it is up to the app."}
+ },
+ "display_changes": [], "earlier_display_changes": 0,
+ "policy_violations": [{"directive": "img-src", "blocked": "<server>/static/images/favicon/favicon-default-32x32.png"}, {"directive": "connect-src", "blocked": "https://mm-mcp-check.invalid/ping"}, {"directive": "img-src", "blocked": "https://mm-mcp-check.invalid/picture.png"}],
+ "effects": [],
+ "not_measured": ["whether the model sees _meta or structuredContent", "whether what a view tells the model reaches it", "where the app keeps a result on disk"]
+}`
+
 // bbClaudeDesktop is bb's diagnose page's report, cut down, as Claude Desktop
 // gave it in research/mcp-client-testing/prototypes/claude-desktop-container/
 // evidence/interactive-requests.json; tools_call is in the shape
@@ -144,6 +233,111 @@ func TestMMMCPReportOfAFullHost(t *testing.T) {
 		if got, ok := rows[id]; ok {
 			t.Errorf("a row %s from a report without it: %+v", id, got)
 		}
+	}
+}
+
+// What VS Code 1.149.0 gave mm-mcp's check in a real run: a policy that stops
+// what the view declares nowhere and lets the server's address through, a
+// frame that stops growing at 675 pixels, and no message capability.
+func TestMMMCPReportOfVSCode(t *testing.T) {
+	t.Parallel()
+	checks := hostChecks(decodedReport(t, mmMCPVSCode))
+	hostRowsHold(t, checks, map[string]hostWant{
+		"host.info":                        {Works, "Visual Studio Code 1.149.0", "protocol 2026-01-26"},
+		"host.declares.serverTools":        {Works, `{"listChanged":true}`, ""},
+		"host.declares.message":            {NotHere, "", ""},
+		"host.declares.downloadFile":       {Works, "{}", ""},
+		"host.declares.updateModelContext": {Works, "", ""},
+		"host.fullscreen":                  {Works, `["inline","fullscreen"]`, ""},
+		"host.container":                   {Works, `{"maxHeight":675,"width":249}`, ""},
+		"host.tools_call":                  {Works, "", ""},
+		"host.resources_read":              {Works, "5 of 5", ""},
+		"host.model_context":               {Works, "", ""},
+		"host.data_image":                  {Works, "", ""},
+		"host.csp_blocks":                  {Works, "connect-src", ""},
+		"host.csp_image":                   {Works, "img-src", ""},
+		"host.csp_listed":                  {Works, "", ""},
+		"host.csp_listed_img":              {Works, "", ""},
+		"host.policy":                      {Works, "", ""},
+		"host.size":                        {Partly, "", "stops at 675"},
+		"host.sees.buttons":                {Works, "works", ""},
+		"host.sees.pictures":               {Works, "works", ""},
+		"host.sees.links":                  {Untested, "offered", "only a press tries it"},
+		"host.sees.fullscreen":             {Untested, "offered", "only a press tries it"},
+	})
+	for _, check := range checks {
+		if check.Label == "" || check.Group != hostGroup {
+			t.Errorf("%s has label %q in group %q", check.ID, check.Label, check.Group)
+		}
+	}
+}
+
+// What Codex gave mm-mcp's check in a real run, with mm-mcp's address on plain
+// http: the picture the host approved was stopped by the frame's policy, which
+// the check's row missed and its list of violations holds, so the reader says
+// so, and the policy row says what the check says when it sees it in time.
+// The fetch went unanswered with no violation, which says nothing of the host.
+func TestMMMCPReportOfCodexReadsAViolationTheRowMissed(t *testing.T) {
+	t.Parallel()
+	hostRowsHold(t, hostChecks(decodedReport(t, mmMCPCodex)), map[string]hostWant{
+		"host.info":                 {Works, "chatgpt 26.1201.41126", "protocol 2026-01-26"},
+		"host.declares.message":     {Works, "", ""},
+		"host.container":            {Works, `{"maxWidth":734}`, ""},
+		"host.csp_blocks":           {Works, "connect-src", ""},
+		"host.csp_image":            {Works, "img-src", ""},
+		"host.csp_listed":           {Untested, "", "Nothing came back"},
+		"host.csp_listed_img":       {NotHere, "img-src", "after the check's row said no answer"},
+		"host.policy":               {Partly, "", "approved the server's address, and the frame still stopped it"},
+		"host.size":                 {Works, "", ""},
+		"host.sees.pictures":        {Works, "works", ""},
+		"host.declares.serverTools": {Works, "{}", ""},
+	})
+
+	// A violation for an address the host did not approve leaves the policy
+	// as the check said it.
+	unapproved := mmMCPVariant(t, nil, nil, nil)
+	unapproved["host_capabilities"].(map[string]any)["sandbox"] = map[string]any{"csp": map[string]any{"connectDomains": []any{"<server>"}}}
+	unapproved["checks"].(map[string]any)["image_server"] = mmMCPRow("no_answer", "Nothing came back, and no policy says it stopped it.")
+	unapproved["policy_violations"] = []any{map[string]any{"directive": "img-src", "blocked": "<server>/static/images/favicon/favicon-default-32x32.png"}}
+	hostRowsHold(t, hostChecks(unapproved), map[string]hostWant{
+		"host.csp_listed_img": {NotHere, "img-src", "after the check's row"},
+		"host.policy":         {Works, "", ""},
+	})
+
+	// An unlisted address stopped late is blocked all the same; a violation
+	// of another directive, or for another address, is not its own.
+	late := mmMCPVariant(t, nil, map[string]any{
+		"fetch_unlisted": mmMCPRow("no_answer", "Nothing came back, and no policy says it stopped it."),
+		"image_unlisted": mmMCPRow("no_answer", "Nothing came back, and no policy says it stopped it."),
+	}, nil)
+	late["policy_violations"] = []any{
+		map[string]any{"directive": "connect-src", "blocked": "https://mm-mcp-check.invalid/ping"},
+		map[string]any{"directive": "connect-src", "blocked": "https://mm-mcp-check.invalid/picture.png"},
+		map[string]any{"directive": "img-src", "blocked": "https://mm-mcp-check.invalid.example/picture.png"},
+	}
+	hostRowsHold(t, hostChecks(late), map[string]hostWant{
+		"host.csp_blocks": {Works, "connect-src", "after the check's row said no answer"},
+		"host.csp_image":  {NotHere, "", "no policy violation reported"},
+	})
+}
+
+// The host's name and protocol come from fields of their own where the
+// report has them, and else from the host row's words, which a host in
+// another language changes: then the row holds those words whole.
+func TestMMMCPReportNamesTheHostFromFieldsBeforeWords(t *testing.T) {
+	t.Parallel()
+	dutch := mmMCPRow("works", "Het gaf geen naam, MCP Apps ?, weergaven: inline")
+	structured := mmMCPVariant(t, map[string]any{"host_info": map[string]any{"name": "Goose", "version": "1.61.1"}, "protocol_version": "2026-01-26"},
+		map[string]any{"host": dutch}, nil)
+	hostRowsHold(t, hostChecks(structured), map[string]hostWant{"host.info": {Works, "Goose 1.61.1", "protocol 2026-01-26"}})
+
+	nameless := mmMCPVariant(t, map[string]any{"host_info": map[string]any{"name": "Goose"}}, nil, nil)
+	hostRowsHold(t, hostChecks(nameless), map[string]hostWant{"host.info": {Works, "Goose", "protocol ?"}})
+
+	words := mmMCPVariant(t, nil, map[string]any{"host": mmMCPRow("works", "Goose 1.61.1, MCP Apps-protocol 2026-01-26, weergaven: inline")}, nil)
+	rows := hostRowsByID(hostChecks(words))
+	if got := rows["host.info"]; got.Status != Works || got.Value != "Goose 1.61.1, MCP Apps-protocol 2026-01-26, weergaven: inline" || got.Note != "" {
+		t.Errorf("a host row in other words read as %+v", got)
 	}
 }
 
