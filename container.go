@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -44,7 +45,7 @@ func runServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "serve:", err)
 		return 1
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	return tap.Run(serverBin, config.Args, file)
 }
 
@@ -54,7 +55,7 @@ func loadEnv(path string) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(scanner.Text()), "export "))
@@ -91,7 +92,7 @@ func runScenarios(_ []string) error {
 // scenario that ran, from its start until now.
 func runAccount(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: clienttests account init|add ...")
+		return errors.New("usage: clienttests account init|add [flags]")
 	}
 	flags := flag.NewFlagSet("account", flag.ExitOnError)
 	path := flags.String("file", outDir+"/driver.json", "the account")

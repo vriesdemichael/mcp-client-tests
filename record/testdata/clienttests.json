@@ -1,0 +1,74 @@
+{
+  "server": "bb",
+  "args": [
+    "ai",
+    "mcp",
+    "serve"
+  ],
+  "scenarios": [
+    {
+      "name": "diagnose",
+      "title": "diagnose: the page that measures the host",
+      "messages": [
+        "SCRIPT_diagnose",
+        "SCRIPT_diagnose"
+      ],
+      "await_view_call": {
+        "tool": "diagnose_check",
+        "argument": "report"
+      }
+    },
+    {
+      "name": "pull_request",
+      "title": "show: a pull request's card",
+      "messages": [
+        "SCRIPT_show{\"kind\":\"pull_request\",\"project\":\"VIEW\",\"repo\":\"ledger\",\"id\":1}"
+      ],
+      "needs": [
+        "bitbucket"
+      ],
+      "expect": [
+        {
+          "label": "show says it was shown",
+          "path": "shown",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "name": "pull_requests",
+      "title": "show: the pull requests that need the person",
+      "messages": [
+        "SCRIPT_show{\"kind\":\"pull_requests\"}"
+      ],
+      "needs": [
+        "bitbucket"
+      ],
+      "expect": [
+        {
+          "label": "show says it was shown",
+          "path": "shown",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "name": "diff",
+      "title": "show: a pull request's diff",
+      "messages": [
+        "SCRIPT_show{\"kind\":\"diff\",\"project\":\"VIEW\",\"repo\":\"ledger\",\"id\":1}"
+      ],
+      "needs": [
+        "bitbucket"
+      ],
+      "expect": [
+        {
+          "label": "show says it was shown",
+          "path": "shown",
+          "equals": true
+        }
+      ]
+    }
+  ],
+  "page_report": "diagnose"
+}

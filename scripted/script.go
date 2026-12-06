@@ -76,13 +76,20 @@ type Answer struct {
 
 var scriptPattern = regexp.MustCompile(`SCRIPT[ _]([\w.-]+)`)
 
-// Parse reads a script from text: the tool's bare name and its JSON arguments.
+var reminderPattern = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
+
+// Parse reads a script from text: the tool's bare name and its JSON
+// arguments. The person's message must be the script, apart from the context
+// a client wraps around it in tagged blocks (Claude Code's <system-reminder>,
+// VS Code's <current_datetime>): a prompt that only quotes one, such as a
+// client asking for a title, is not a script.
 func Parse(text string) (tool, arguments string, ok bool) {
-	at := strings.LastIndex(text, "SCRIPT")
-	if at < 0 {
+	text = withoutContext(text)
+	at := 0
+	if !strings.HasPrefix(text, "SCRIPT") {
 		return "", "", false
 	}
-	match := scriptPattern.FindStringSubmatchIndex(text[at:])
+	match := scriptPattern.FindStringSubmatchIndex(text)
 	if match == nil || match[0] != 0 {
 		return "", "", false
 	}
@@ -168,4 +175,23 @@ func groupHolds(server, description, wanted string) bool {
 		}
 	}
 	return false
+}
+
+// withoutContext is text without the <system-reminder> blocks anywhere in it
+// and without the tagged blocks before the person's own words.
+func withoutContext(text string) string {
+	text = strings.TrimSpace(reminderPattern.ReplaceAllString(text, ""))
+	for strings.HasPrefix(text, "<") {
+		end := strings.IndexAny(text, "> ")
+		if end < 0 {
+			break
+		}
+		closing := "</" + text[1:end] + ">"
+		at := strings.Index(text, closing)
+		if at < 0 {
+			break
+		}
+		text = strings.TrimSpace(text[at+len(closing):])
+	}
+	return text
 }

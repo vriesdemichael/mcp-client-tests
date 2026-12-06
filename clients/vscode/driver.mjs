@@ -114,25 +114,30 @@ try {
   }, 60_000, 1000);
   log("ready");
 
-  const send = async (message) => {
-    await page.keyboard.press("Escape");
-    const editor = page.locator(".interactive-input-editor").first();
+  // What a surface is: the page it draws in, and how a new conversation starts
+  // there. "chat" is the chat view at the side of the workbench; "agents" the
+  // Agents Window, the full-width sessions window that is taking its place.
+  const surfaces = (process.env.VSCODE_SURFACES || "chat,agents").split(",").map((s) => s.trim()).filter(Boolean);
+
+  const send = async (p, message) => {
+    await p.keyboard.press("Escape");
+    const editor = p.locator(".interactive-input-editor").first();
     await editor.click();
-    await page.keyboard.press("Control+A");
-    await page.keyboard.press("Delete");
-    await page.keyboard.insertText(message);
-    await page.keyboard.press("Enter");
+    await p.keyboard.press("Control+A");
+    await p.keyboard.press("Delete");
+    await p.keyboard.insertText(message);
+    await p.keyboard.press("Enter");
   };
   // VS Code's agent host asks before every call of the model's, a read too.
-  const allow = page.locator("button, a.monaco-button").filter({ hasText: /^(Allow Once|Allow in this Session|Allow)$/ }).last();
+  const allowOn = (p) => p.locator("button, a.monaco-button").filter({ hasText: /^(Allow Once|Allow in this Session|Allow)$/ }).last();
 
-  // The text of every frame below the window, with that of the frames inside
+  // The text of every frame below a window, with that of the frames inside
   // each from its own origin: VS Code draws a view in a frame inside its
   // webview's.
-  const frameTexts = async () => {
+  const frameTexts = async (p) => {
     const texts = [];
-    for (const frame of page.frames()) {
-      if (frame === page.mainFrame()) continue;
+    for (const frame of p.frames()) {
+      if (frame === p.mainFrame()) continue;
       texts.push(await frame.evaluate(() => {
         const out = [];
         const walk = (doc) => {
@@ -149,50 +154,80 @@ try {
     return texts.filter(Boolean);
   };
 
-  // VS Code 1.149 draws no view in the first chat after it starts, whatever
-  // the tool (measured 2026-12-06): it reads a view's page when it lists a
-  // chat's tools, except in the first. A chat without a script comes first.
-  {
-    const before = fs.existsSync("/out/model.jsonl") ? fs.readFileSync("/out/model.jsonl", "utf8").split("\n").length : 0;
-    await send("Hello");
-    await until("the warm-up chat's answer", () => fs.existsSync("/out/model.jsonl") && fs.readFileSync("/out/model.jsonl", "utf8").split("\n").length > before, 60_000);
+  const modelLines = () => (fs.existsSync("/out/model.jsonl") ? fs.readFileSync("/out/model.jsonl", "utf8").split("\n").length : 0);
+
+  // runSurface runs every scenario in a conversation of its own on page p,
+  // after a warm-up conversation without a script.
+  const runSurface = async (surface, p, newConversation) => {
+    // VS Code 1.149 draws no view in the first chat after it starts, whatever
+    // the tool (measured 2026-12-06): it reads a view's page when it lists a
+    // chat's tools, except in the first. A chat without a script comes first.
+    const before = modelLines();
+    await send(p, "Hello");
+    await until(`the warm-up answer in ${surface}`, () => modelLines() > before, 60_000);
     await new Promise((r) => setTimeout(r, 2000));
+
+    for (const scenario of config.scenarios) {
+      const shownBefore = new Set(await frameTexts(p));
+      const start = new Date().toISOString();
+      let status = "answered", note = "";
+      try {
+        await newConversation();
+        for (const [i, message] of scenario.messages.entries()) {
+          const done = doneCount();
+          const sent = new Date().toISOString();
+          await send(p, message);
+          const allow = allowOn(p);
+          await until(`the answer to ${message}`, async () => {
+            if (await allow.isVisible().catch(() => false)) await allow.click();
+            return doneCount() > done;
+          }, 90_000);
+          const awaited = scenario.await_view_call;
+          if (awaited && i < scenario.messages.length - 1) {
+            execFileSync(CT, ["wait", "-view-call", awaited.tool, "-argument", awaited.argument ?? "", "-since", sent, "-timeout", "90s"]);
+          }
+        }
+        // Let the view's own checks run before the next scenario.
+        await new Promise((r) => setTimeout(r, 4000));
+      } catch (error) {
+        status = "timeout";
+        note = error.message.slice(0, 300);
+        failed = true;
+      }
+      await p.screenshot({ path: `/out/${scenario.name}-${surface}.png` }).catch(() => {});
+      // What the views drew in this scenario: frames whose text is new.
+      const drawn = (await frameTexts(p)).filter((t) => !shownBefore.has(t));
+      fs.writeFileSync(`/out/${scenario.name}-${surface}.view.txt`, drawn.join("\n----\n"));
+      account("add", "-name", scenario.name, "-surface", surface, "-start", start, "-status", status, "-note", note);
+      log(surface, scenario.name, status);
+    }
+  };
+
+  if (surfaces.includes("chat")) {
+    await runSurface("chat", page, () => page.locator('a.action-label[aria-label^="New Chat"]').first().click());
   }
 
-  let first = false;
-  for (const scenario of config.scenarios) {
-    const shownBefore = new Set(await frameTexts());
-    const start = new Date().toISOString();
-    let status = "answered", note = "";
-    try {
-      if (!first) await page.locator('a.action-label[aria-label^="New Chat"]').first().click();
-      first = false;
-      for (const [i, message] of scenario.messages.entries()) {
-        const before = doneCount();
-        const sent = new Date().toISOString();
-        await send(message);
-        await until(`the answer to ${message}`, async () => {
-          if (await allow.isVisible().catch(() => false)) await allow.click();
-          return doneCount() > before;
-        }, 90_000);
-        const awaited = scenario.await_view_call;
-        if (awaited && i < scenario.messages.length - 1) {
-          execFileSync(CT, ["wait", "-view-call", awaited.tool, "-argument", awaited.argument ?? "", "-since", sent, "-timeout", "90s"]);
-        }
+  if (surfaces.includes("agents")) {
+    await runCommand("Chat: Open Agents Window");
+    const agents = await until("the Agents Window", () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("/sessions/")), 60_000);
+    await agents.locator(".interactive-input-editor").first().waitFor({ timeout: 60_000 });
+    await until("the scripted model in the Agents Window", async () => {
+      if (await agents.locator('[aria-label^="Models, Scripted model"]').count()) return true;
+      await agents.keyboard.press("Escape");
+      const picker = agents.locator('[aria-label^="Models, "]').first();
+      if (await picker.isVisible()) {
+        await picker.click();
+        const row = agents.locator(".quick-input-widget .monaco-list-row, .context-view .monaco-list-row, .context-view .action-item").filter({ hasText: /Scripted model/ }).first();
+        if (await row.isVisible()) await row.click();
       }
-      // Let the view's own checks run before the next scenario.
-      await new Promise((r) => setTimeout(r, 4000));
-    } catch (error) {
-      status = "timeout";
-      note = error.message.slice(0, 300);
-      failed = true;
-    }
-    await page.screenshot({ path: `/out/${scenario.name}-chat.png` }).catch(() => {});
-    // What the views drew in this scenario: frames whose text is new.
-    const drawn = (await frameTexts()).filter((t) => !shownBefore.has(t));
-    fs.writeFileSync(`/out/${scenario.name}-chat.view.txt`, drawn.join("\n----\n"));
-    account("add", "-name", scenario.name, "-surface", "chat", "-start", start, "-status", status, "-note", note);
-    log(scenario.name, status);
+      return false;
+    }, 60_000, 1000);
+    await agents.screenshot({ path: "/out/agents-ready.png" }).catch(() => {});
+    await runSurface("agents", agents, async () => {
+      await agents.keyboard.press("Escape");
+      await agents.locator('[aria-label^="New Session"]').first().click();
+      await agents.locator(".interactive-input-editor").first().waitFor({ timeout: 30_000 });
+    });
   }
 } catch (error) {
   failed = true;

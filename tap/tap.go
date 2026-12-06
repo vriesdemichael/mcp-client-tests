@@ -8,6 +8,7 @@ package tap
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -70,7 +71,8 @@ func Run(command string, args []string, log io.Writer) int {
 	}()
 	<-done
 	if err := server.Wait(); err != nil {
-		if exit, ok := err.(*exec.ExitError); ok {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
 			return exit.ExitCode()
 		}
 		return 1
@@ -78,20 +80,21 @@ func Run(command string, args []string, log io.Writer) int {
 	return 0
 }
 
-// pass copies lines from in to out, calling seen with each.
+// pass copies lines from in to out, calling seen with each before passing it
+// on, so a request is logged before the server can answer it.
 func pass(in io.Reader, out io.Writer, seen func([]byte)) {
 	reader := bufio.NewReaderSize(in, 1<<20)
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 {
-			if _, werr := out.Write(line); werr != nil {
-				return
-			}
 			trimmedLine := line
 			if trimmedLine[len(trimmedLine)-1] == '\n' {
 				trimmedLine = trimmedLine[:len(trimmedLine)-1]
 			}
 			seen(trimmedLine)
+			if _, werr := out.Write(line); werr != nil {
+				return
+			}
 		}
 		if err != nil {
 			return

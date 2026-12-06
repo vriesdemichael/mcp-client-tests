@@ -12,18 +12,21 @@ import (
 func TestParseReadsBothForms(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string][2]string{
-		`SCRIPT show {"kind":"pull_request","id":1}`:                      {"show", `{"kind":"pull_request","id":1}`},
-		`SCRIPT_show{"kind":"pull_request"}`:                              {"show", `{"kind":"pull_request"}`},
-		"SCRIPT_diagnose":                                                 {"diagnose", "{}"},
-		"please\nSCRIPT diagnose {} <system-reminder>x</system-reminder>": {"diagnose", "{}"},
+		`SCRIPT show {"kind":"pull_request","id":1}`: {"show", `{"kind":"pull_request","id":1}`},
+		`SCRIPT_show{"kind":"pull_request"}`:         {"show", `{"kind":"pull_request"}`},
+		"SCRIPT_diagnose":                            {"diagnose", "{}"},
+		"<current_datetime>2026-12-06T14:18:46Z</current_datetime>\n\nSCRIPT_diagnose":                  {"diagnose", "{}"},
+		"<system-reminder>x</system-reminder>\nSCRIPT diagnose {} <system-reminder>y</system-reminder>": {"diagnose", "{}"},
 	} {
 		tool, arguments, ok := Parse(text)
 		if !ok || tool != want[0] || arguments != want[1] {
 			t.Errorf("Parse(%q) = %q, %q, %v; want %q, %q", text, tool, arguments, ok, want[0], want[1])
 		}
 	}
-	if _, _, ok := Parse("no script here"); ok {
-		t.Error("Parse found a script in text without one")
+	for _, text := range []string{"no script here", "Generate a title for this prompt:\nSCRIPT_show{\"id\":1}"} {
+		if _, _, ok := Parse(text); ok {
+			t.Errorf("Parse found a script in %q", text)
+		}
 	}
 }
 

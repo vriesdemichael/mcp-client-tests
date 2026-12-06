@@ -1,0 +1,35 @@
+{
+  "client": "codex",
+  "version": "26.1201.41126",
+  "mode": "custom Responses provider, signed out, scripted model",
+  "scenarios": [
+    {
+      "name": "diagnose",
+      "surface": "chat",
+      "start": "2026-12-06T14:16:51.806688Z",
+      "end": "2026-12-06T14:17:02.940981382Z",
+      "status": "answered"
+    },
+    {
+      "name": "pull_request",
+      "surface": "chat",
+      "start": "2026-12-06T14:17:02.947877Z",
+      "end": "2026-12-06T14:17:12.551788394Z",
+      "status": "answered"
+    },
+    {
+      "name": "pull_requests",
+      "surface": "chat",
+      "start": "2026-12-06T14:17:12.561559Z",
+      "end": "2026-12-06T14:17:21.709679929Z",
+      "status": "answered"
+    },
+    {
+      "name": "diff",
+      "surface": "chat",
+      "start": "2026-12-06T14:17:21.722764Z",
+      "end": "2026-12-06T14:17:30.758803717Z",
+      "status": "answered"
+    }
+  ]
+}

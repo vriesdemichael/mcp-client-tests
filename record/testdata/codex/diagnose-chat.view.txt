@@ -1,0 +1,66 @@
+What this client can do with bb's views
+
+This page is drawn to help the agent find out about the client it runs in: it measures what this client lets a view do, so the agent can tell which parts of bb's views work here and which do not.
+
+Most checks ran when the page opened. A few wait for you under One press each: only a person's click triggers them, and the agent cannot press them for you.
+
+The agent reads the report itself: ask it to run diagnose again when you are done here, and you need not paste anything.
+
+What this means
+The host takes a view's context. Whether the model reads it is not known here, so Add to chat context promises only that it was taken.
+A result's _meta did not arrive, and it is where a view's data travels: views cannot draw from show's answer alone here. A view reads it with a call of its own, which kept its _meta here up to 4096 KiB.
+The report
+
+It holds no credential, pull request or person, and not Bitbucket's address, so it can be pasted into an issue.
+
+Copy
+One press each
+
+Press each one to test it: a client acts on these only after a click, and some open a popup. Where a press asks what you saw, answer Yes or No, since nothing else can see it. Each answer goes into the report.
+
+ui/open-link, http as Bitbucket is
+ui/open-link, https
+window.open
+Clipboard write
+ui/request-display-mode, fullscreen
+ui/request-display-mode, inline
+ui/message, a labelled test sentence
+A plain link
+What was measured
+Host
+{"name":"chatgpt","version":"26.1201.41126"}
+Host capabilities
+{"downloadFile":{},"experimental":{"openai/modelContext":{},"openai/find":{},"openai/message":{"draft":{}},"openai/skillsDeepLinks":{},"openai/messageDraft":{"targets":["visible","active"]},"openai/files":{},"openai/sharedTexture":{}},"logging":{},"openLinks":{},"serverResources":{},"serverTools":{},"message":{"text":{},"image":{},"resourceLink":{},"resource":{}},"updateModelContext":{"resource":{},"resourceLink":{},"image":{},"structuredContent":{},"text":{}},"sandbox":{"permissions":{"clipboardWrite":{}},"csp":{"baseUriDomains":[],"connectDomains":["<bitbucket>"],"frameDomains":[],"resourceDomains":["<bitbucket>"]}}}
+Display modes
+["inline","fullscreen"]
+Container
+{"maxWidth":734}
+Frame
+{"origin":"https://mcp-registration-592b1842efced18b5f6bbbcc5d135f45.web-sandbox.oaiusercontent.com","ancestors":["https://mcp-registration-592b1842efced18b5f6bbbcc5d135f45.web-sandbox.oaiusercontent.com"]}
+This page's build
+{"build":"4c6ede54c692ba25","server_build":null,"older_than_server":null}
+The tool result
+{"arrived":true,"content":true,"structured_content":false,"meta":false}
+Size of _meta
+{"view_call_largest_kib":4096}
+resources/read
+{"page":{"answered":true,"type":"text/html;profile=mcp-app","has_text":true,"has_blob":false},"image":{"answered":true,"type":"image/png","has_text":false,"has_blob":true},"text":{"answered":true,"type":"text/plain","has_text":true,"has_blob":false},"pdf":{"answered":true,"type":"application/pdf","has_text":false,"has_blob":true},"template":{"answered":true,"type":"text/plain","has_text":true,"has_blob":false}}
+tools/call
+{"answered":true,"reached_server":true}
+data: image draws
+true
+Network
+{"bitbucket_fetch":{"got_through":false,"policy_violation":null},"bitbucket_image":{"got_through":false,"policy_violation":null},"unlisted_fetch":{"got_through":false,"policy_violation":"connect-src"},"unlisted_image":{"got_through":false,"policy_violation":"img-src"}}
+Policy
+{"host_says_approved":{"baseUriDomains":[],"connectDomains":["<bitbucket>"],"frameDomains":[],"resourceDomains":["<bitbucket>"]},"got_through":[],"blocked_by_policy":["unlisted_fetch","unlisted_image"]}
+ui/update-model-context
+{"answered":true}
+Size
+{"measured":true,"follows_growth":true,"follows_shrinking":true,"scrollbar_px_after":0}
+Display mode changes
+[]
+Declared only
+{"logging":true}
+What this cannot find out
+Whether the model sees a result's _meta or structuredContent: only the model's own requests show that.
+Where a client stores a result on disk.

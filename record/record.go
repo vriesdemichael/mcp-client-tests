@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
 	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/tap"
@@ -119,7 +120,7 @@ func readLines[T any](path string, into *[]T) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 1<<20), 64<<20)
 	for scanner.Scan() {
@@ -148,9 +149,12 @@ type exchange struct {
 }
 
 // exchanges pairs each request the client sent with the server's answer.
+// A log written before the tap logged each line ahead of passing it on can
+// hold an answer before its request, so an answer waits for its request too.
 func exchanges(entries []tap.Entry) []exchange {
 	var out []exchange
 	open := map[string]int{}
+	early := map[string]message{}
 	for _, entry := range entries {
 		var m message
 		if json.Unmarshal(entry.Message, &m) != nil {
@@ -159,13 +163,21 @@ func exchanges(entries []tap.Entry) []exchange {
 		key := fmt.Sprintf("%d/%s", entry.Process, m.ID)
 		switch {
 		case entry.From == "client" && m.Method != "" && len(m.ID) > 0:
-			open[key] = len(out)
-			out = append(out, exchange{at: entry.Time, process: entry.Process, request: m})
-		case entry.From == "server" && m.Method == "":
+			e := exchange{at: entry.Time, process: entry.Process, request: m}
+			if answer, ok := early[key]; ok {
+				e.response = &answer
+				delete(early, key)
+			} else {
+				open[key] = len(out)
+			}
+			out = append(out, e)
+		case entry.From == "server" && m.Method == "" && len(m.ID) > 0:
 			if i, ok := open[key]; ok {
 				answer := m
 				out[i].response = &answer
 				delete(open, key)
+			} else {
+				early[key] = m
 			}
 		}
 	}
@@ -198,7 +210,7 @@ func Records(config Config, run Run) []Record {
 		// The client may have connected while it was being set up, before the
 		// first scenario: the last initialize before the surface ended counts.
 		end := ran[len(ran)-1].End
-		record.Checks = append(record.Checks, connectionChecks(config, within(all, time.Time{}, end))...)
+		record.Checks = append(record.Checks, connectionChecks(within(all, time.Time{}, end))...)
 		for _, scenario := range config.Scenarios {
 			for _, r := range ran {
 				if r.Name == scenario.Name {
@@ -224,7 +236,7 @@ func within(all []exchange, start, end time.Time) []exchange {
 // connectionChecks are what the client told the server about itself: in
 // initialize, or, in the stateless protocol (2026-07-28), in the _meta of
 // each request. A client may connect more than once; the last word counts.
-func connectionChecks(config Config, inSurface []exchange) []Check {
+func connectionChecks(inSurface []exchange) []Check {
 	const group = "Connection"
 	var info, capabilities map[string]any
 	var protocol any
@@ -326,7 +338,7 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	last := calls[len(calls)-1]
 
 	// What the model was given back.
-	form, note := resultForm(requests, last.response)
+	form, note := resultForm(answeredRequests(config.Server, tool, requests), last.response)
 	add("result_form", "What the model gets back", statusOf(form != ""), form, note)
 
 	// The view: its page is read, and its own calls reach the server.
@@ -359,11 +371,17 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		default:
 			add("view_drew", "View draws", Works, firstLine(strings.TrimSpace(drawn)), "")
 		}
-		modelCalled := map[string]bool{tool: true}
+		// Every tool the scenario scripts is the model's; the rest the view's.
+		modelCalled := map[string]bool{}
+		for _, message := range scenario.Messages {
+			if scripted, _, ok := scripted.Parse(message); ok {
+				modelCalled[scripted] = true
+			}
+		}
 		viewCalls, failed := map[string]int{}, 0
 		for _, e := range exchanged {
 			name := callName(e)
-			if name == "" || modelCalled[name] || e.at.Before(last.at) {
+			if name == "" || modelCalled[name] || e.at.Before(calls[0].at) {
 				continue
 			}
 			viewCalls[name]++
@@ -395,10 +413,24 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		}
 	}
 	if tool == config.PageReport {
-		if report, ok := structured["page_report"].(map[string]any); ok {
+		// The view's report as it handed it to its server in a call of its
+		// own (bb's diagnose_check, mm-mcp's view_check), or else as the
+		// next result carries it (bb's page_report).
+		var report map[string]any
+		ok := false
+		if scenario.AwaitViewCall != nil {
+			report, ok = viewReport(exchanged, *scenario.AwaitViewCall)
+		}
+		if !ok {
+			report, ok = pageReportOf(structured["page_report"])
+		}
+		switch {
+		case ok:
 			checks = append(checks, hostChecks(report)...)
-		} else if len(calls) > 1 {
-			add("page_report", "View's report reaches the server", Fails, "", "the second call carried no page_report")
+		case len(scenario.Messages) > 1:
+			add("page_report", "View's report reaches the server", Fails, "", "no report came back from the view")
+		default:
+			add("page_report", "View's report reaches the server", Untested, "", "the scenario does not ask for it back")
 		}
 	}
 	return checks
@@ -413,6 +445,31 @@ func statusOf(ok bool) Status {
 
 // resultForm says what the model was given for the server's answer: its text,
 // its structuredContent, or the whole result (code mode).
+// answeredRequests are the requests that carried a result of the tool back to
+// the model: each the first with a result after the model's call of it. A side
+// request, such as a title, is left out.
+func answeredRequests(server, tool string, requests []scripted.Request) []scripted.Request {
+	var out []scripted.Request
+	waiting := false
+	for _, r := range requests {
+		if waiting && r.Result != "" {
+			out = append(out, r)
+			waiting = false
+		}
+		// The model's call: in a request that carries the person's script, or
+		// continues one (after ToolSearch or a group, with nothing said). A
+		// side request that quotes the script, such as a title, is not one.
+		mainThread := r.Said == ""
+		if _, _, ok := scripted.Parse(r.Said); ok {
+			mainThread = true
+		}
+		if mainThread && (scripted.Bare(server, r.Call) == tool || (r.Call == "exec" && strings.Contains(r.Arguments, "mcp__"+server+"__"+tool+"("))) {
+			waiting = true
+		}
+	}
+	return out
+}
+
 func resultForm(requests []scripted.Request, response *message) (string, string) {
 	if response == nil {
 		return "", "the server did not answer"
@@ -469,10 +526,18 @@ func cutReminder(s string) string {
 
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
-	if len(line) > 80 {
-		line = line[:80]
+	return cutRunes(line, 80)
+}
+
+// cutRunes is s cut to at most n bytes, on a character's boundary.
+func cutRunes(s string, n int) string {
+	if len(s) <= n {
+		return s
 	}
-	return line
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 func normal(v any) any {

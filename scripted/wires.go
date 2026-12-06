@@ -203,7 +203,11 @@ func (m *Model) responses(w http.ResponseWriter, r *http.Request) {
 		last := items[len(items)-1]
 		if strings.HasSuffix(str(last, "type"), "_call_output") {
 			turn.AfterResult = true
+			// Codex hands back a list of text parts: keep their text.
 			record.Result = asString(last["output"])
+			if parts := text(last["output"]); parts != "" {
+				record.Result = parts
+			}
 		} else if str(last, "role") == "user" {
 			turn.Said = text(last["content"])
 		}

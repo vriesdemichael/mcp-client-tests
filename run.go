@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -117,7 +118,7 @@ func runClient(args []string) error {
 
 	run, err := record.LoadRun(logs)
 	if err != nil {
-		return fmt.Errorf("the run left no account (%v): %w", runErr, err)
+		return errors.Join(fmt.Errorf("the run left no account: %w", err), runErr)
 	}
 	for _, scenario := range skipped {
 		for _, surface := range surfaces(run.Account) {

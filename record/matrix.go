@@ -25,6 +25,15 @@ func Matrix(records []Record) string {
 			cells[record.Column()][check.ID] = check
 		}
 	}
+	// A check only a later column has, such as a timeout there, joins its
+	// group's other rows rather than opening the group a second time.
+	groupAt := map[string]int{}
+	for _, r := range rows {
+		if _, ok := groupAt[r.group]; !ok {
+			groupAt[r.group] = len(groupAt)
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return groupAt[rows[i].group] < groupAt[rows[j].group] })
 	var out strings.Builder
 	out.WriteString("| Client | Version | Surface | Mode | Run |\n|---|---|---|---|---|\n")
 	for _, record := range records {
@@ -64,7 +73,7 @@ func cell(check Check) string {
 	if check.Value != "" {
 		value := check.Value
 		if len(value) > 60 {
-			value = value[:57] + "..."
+			value = cutRunes(value, 57) + "..."
 		}
 		text += ": " + value
 	}

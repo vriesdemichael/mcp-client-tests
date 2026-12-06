@@ -82,7 +82,7 @@ func runModel(args []string) error {
 		if err != nil {
 			return err
 		}
-		defer file.Close()
+		defer func() { _ = file.Close() }()
 		model.Log = file
 	}
 	fmt.Fprintln(os.Stderr, "scripted model on http://"+*addr)
@@ -103,7 +103,7 @@ func runTap(args []string) int {
 		fmt.Fprintln(os.Stderr, "tap:", err)
 		return 1
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	return tap.Run(rest[0], rest[1:], file)
 }
 
@@ -147,7 +147,7 @@ func countDone(path string) int {
 	if err != nil {
 		return 0
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	n := 0
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 1<<20), 64<<20)
@@ -167,7 +167,7 @@ func sawCall(path, tool, argument string, since time.Time) bool {
 	if err != nil {
 		return false
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(make([]byte, 1<<20), 64<<20)
 	for scanner.Scan() {
