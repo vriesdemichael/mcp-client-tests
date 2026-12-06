@@ -154,6 +154,43 @@ try {
     return texts.filter(Boolean);
   };
 
+  // press presses a button inside a view as a person would, with a real click
+  // at the button: the button whose text is exactly button, in a frame that
+  // shows viewText when given, a frame drawn since framesBefore first. A
+  // frame from another origin is a frame of its own here, so nested views are
+  // reached too. It fails naming the button when no view has it.
+  const press = async (p, { button, view_text: viewText }, framesBefore) => {
+    const exactly = new RegExp(`^\\s*${button.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
+    let found;
+    try {
+      found = await until(`the button ${button}`, async () => {
+        const candidates = [];
+        for (const frame of p.frames()) {
+          if (frame === p.mainFrame()) continue;
+          if (viewText) {
+            const text = await frame.evaluate(() => (document.body ? document.body.innerText : "")).catch(() => "");
+            if (!text.includes(viewText)) continue;
+          }
+          const buttons = frame.locator("button, [role=button], a").filter({ hasText: exactly, visible: true });
+          if (await buttons.count().catch(() => 0)) candidates.push({ button: buttons.last(), fresh: !framesBefore.has(frame) });
+        }
+        return candidates.filter((c) => c.fresh).pop() || candidates.pop();
+      }, 30_000);
+    } catch {
+      throw new Error(`no button "${button}"${viewText ? ` in a view showing "${viewText}"` : ""}`);
+    }
+    await found.button.click({ timeout: 30_000 });
+  };
+
+  // untilShown waits until the views drawn since shownBefore show each text.
+  const untilShown = async (p, texts, shownBefore) => {
+    if (!texts || texts.length === 0) return;
+    await until(`the views to show ${texts.join(", ")}`, async () => {
+      const drawn = (await frameTexts(p)).filter((t) => !shownBefore.has(t)).join("\n");
+      return texts.every((text) => drawn.includes(text));
+    }, 30_000).catch(() => { /* the record says what was missing */ });
+  };
+
   const modelLines = () => (fs.existsSync("/out/model.jsonl") ? fs.readFileSync("/out/model.jsonl", "utf8").split("\n").length : 0);
 
   // runSurface runs every scenario in a conversation of its own on page p,
@@ -169,28 +206,46 @@ try {
 
     for (const scenario of config.scenarios) {
       const shownBefore = new Set(await frameTexts(p));
+      const framesBefore = new Set(p.frames());
       const start = new Date().toISOString();
       let status = "answered", note = "";
+      // since is when the last say or press was made: a view's call awaited
+      // after it must come later.
+      let since = start;
       try {
         await newConversation();
-        for (const [i, message] of scenario.messages.entries()) {
-          const done = doneCount();
-          const sent = new Date().toISOString();
-          await send(p, message);
-          const allow = allowOn(p);
-          await until(`the answer to ${message}`, async () => {
-            if (await allow.isVisible().catch(() => false)) await allow.click();
-            return doneCount() > done;
-          }, 90_000);
-          const awaited = scenario.await_view_call;
-          if (awaited && i < scenario.messages.length - 1) {
-            execFileSync(CT, ["wait", "-view-call", awaited.tool, "-argument", awaited.argument ?? "", "-since", sent, "-timeout", "90s"]);
+        for (const step of scenario.steps) {
+          if (step.say) {
+            const done = doneCount();
+            since = new Date().toISOString();
+            await send(p, step.say);
+            const allow = allowOn(p);
+            await until(`the answer to ${step.say}`, async () => {
+              if (await allow.isVisible().catch(() => false)) await allow.click();
+              return doneCount() > done;
+            }, 90_000);
+          } else if (step.press) {
+            since = new Date().toISOString();
+            try {
+              await press(p, step.press, framesBefore);
+            } catch (error) {
+              status = "failed";
+              throw error;
+            }
+          } else if (step.await_view_call) {
+            const awaited = step.await_view_call;
+            try {
+              execFileSync(CT, ["wait", "-view-call", awaited.tool, "-argument", awaited.argument ?? "", "-since", since, "-timeout", "90s"], { stdio: "pipe" });
+            } catch {
+              throw new Error(`the view never called ${awaited.tool}${awaited.argument ? ` with ${awaited.argument}` : ""}`);
+            }
           }
         }
+        await untilShown(p, scenario.expect_view_text, shownBefore);
         // Let the view's own checks run before the next scenario.
         await new Promise((r) => setTimeout(r, 4000));
       } catch (error) {
-        status = "timeout";
+        if (status === "answered") status = "timeout";
         note = error.message.slice(0, 300);
         failed = true;
       }
@@ -199,7 +254,7 @@ try {
       const drawn = (await frameTexts(p)).filter((t) => !shownBefore.has(t));
       fs.writeFileSync(`/out/${scenario.name}-${surface}.view.txt`, drawn.join("\n----\n"));
       account("add", "-name", scenario.name, "-surface", surface, "-start", start, "-status", status, "-note", note);
-      log(surface, scenario.name, status);
+      log(surface, scenario.name, status, note);
     }
   };
 

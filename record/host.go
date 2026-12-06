@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
+
+	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
 )
 
 // hostGroup holds the rows a view's report of its host makes.
@@ -30,6 +33,15 @@ var hostLabels = map[string]string{
 	"data_image":                  "A data: image draws",
 	"csp_blocks":                  "An unlisted address is blocked by policy",
 	"report":                      "The view's report is read",
+	// What a press on bb's diagnose page did, where one was made.
+	"press.fullscreen":        "Full screen on request",
+	"press.inline":            "Back inline",
+	"press.clipboard":         "A view writes the clipboard",
+	"press.message":           "A view's message reaches the chat",
+	"press.link_own_scheme":   "A view's link opens, Bitbucket's scheme",
+	"press.link_other_scheme": "A view's link opens, the other scheme",
+	"press.window_open":       "window.open opens a page",
+	"press.plain_link":        "A plain link opens a page",
 	// What only mm-mcp's check reports.
 	"result":          "The tool's result reaches the view whole",
 	"page_age":        "The view's page is the server's build",
@@ -163,7 +175,118 @@ func bbHostChecks(report map[string]any) []Check {
 			rows.add("csp_blocks", NotHere, "", "no policy violation reported")
 		}
 	}
+	if presses, ok := report["presses"].(map[string]any); ok && len(presses) > 0 {
+		rows.presses(presses)
+	}
 	return rows
+}
+
+// The notes on a press the page asked the person about.
+const (
+	personSaysItDid    = "the person says it did"
+	personSaysItDidNot = "the person says it did not"
+)
+
+// hostAnswers are the presses a host answers without a person, which a run
+// that presses any makes: each has a row, untested where it was not made.
+// The others have one where a person made it.
+var hostAnswers = []string{"fullscreen", "inline", "clipboard", "message"}
+
+// presses makes a row for each press the page's report holds, as the page
+// keeps it under presses, by name: what the host answered, and what the
+// person said they saw, where the page asked.
+func (rows *hostRows) presses(presses map[string]any) {
+	for _, name := range []string{"fullscreen", "inline", "clipboard", "message", "link_own_scheme", "link_other_scheme", "window_open", "plain_link"} {
+		done, pressed := presses[name].(map[string]any)
+		if !pressed {
+			if slices.Contains(hostAnswers, name) {
+				rows.add("press."+name, Untested, "", "not pressed")
+			}
+			continue
+		}
+		status, value, note := Works, "", ""
+		switch {
+		case done["is_error"] == true:
+			status, note = NotHere, "the host refused it"
+		case done["answered"] == false:
+			status, note = NotHere, "no answer"
+			if why, ok := done["error"].(string); ok && why != "" {
+				note = why
+			}
+		case name == "fullscreen" || name == "inline":
+			mode, _ := done["mode"].(string)
+			value = mode
+			if mode != name {
+				status, note = NotHere, "the host answered with another mode"
+			}
+		case name == "window_open" && done["returned_a_window"] == false:
+			status, note = NotHere, "window.open returned no window"
+		case name == "plain_link":
+			// Only the person sees whether a link opened.
+			status = Untested
+		}
+		switch done["person_says"] {
+		case true:
+			note = joinNotes(note, personSaysItDid)
+			if name == "plain_link" {
+				status = Works
+			}
+		case false:
+			note = joinNotes(note, personSaysItDidNot)
+			if name == "plain_link" {
+				status = NotHere
+			}
+		}
+		rows.add("press."+name, status, value, note)
+	}
+}
+
+// bbTestMessage begins the sentence bb's diagnose page asks the host to send.
+const bbTestMessage = "This is a test from bb's diagnose page"
+
+// viewMessageMarks are what, in the person's turn the model is given, shows
+// a view's message: bb's sentence, or a client's own words for a message a
+// view sent, where it hands the sentence on apart from the turn, as Codex
+// does in a tool output the scripted model's log does not keep.
+var viewMessageMarks = []string{
+	bbTestMessage,
+	"An MCP app initiated this message", // Codex 26.1201
+}
+
+// messageLanded says how a view's message the host took landed: sent, where
+// the model was given it in the scenario; a draft, where it was not and the
+// person says it arrived, so in their message box; or else not sent, which
+// leaves the message box or nowhere, which only the person sees.
+func messageLanded(rows []Check, requests []scripted.Request) []Check {
+	for i, row := range rows {
+		if row.ID != "host.press.message" || row.Status != Works {
+			continue
+		}
+		sent := slices.ContainsFunc(requests, func(r scripted.Request) bool {
+			return slices.ContainsFunc(viewMessageMarks, func(mark string) bool { return strings.Contains(r.Said, mark) })
+		})
+		notes := strings.Split(row.Note, "; ")
+		switch {
+		case sent:
+			rows[i].Value = "sent"
+			continue
+		case slices.Contains(notes, personSaysItDid):
+			rows[i].Value = "draft"
+		case slices.Contains(notes, personSaysItDidNot):
+			rows[i].Status, rows[i].Value = NotHere, "not sent"
+		default:
+			rows[i].Value = "not sent"
+		}
+		rows[i].Note = joinNotes("the model was given no message from the view", row.Note)
+	}
+	return rows
+}
+
+func joinNotes(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + "; " + b
 }
 
 // declares makes a row for each capability the host declares or not.

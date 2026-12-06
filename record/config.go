@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/vriesdemichael/bitbucket-data-center-cli/tools/clienttests/scripted"
 )
@@ -45,6 +46,10 @@ type Scenario struct {
 	Needs []string `json:"needs,omitempty"`
 	// Expect holds what the last call's structuredContent must hold.
 	Expect []Expectation `json:"expect,omitempty"`
+	// ExpectViewText holds text the views must show once the scenario is
+	// done, such as what a press opened. A driver that reads views waits for
+	// it before it reads them.
+	ExpectViewText []string `json:"expect_view_text,omitempty"`
 	// AwaitViewCall, when set, is a call the view makes once it has done its
 	// work, such as handing on its report: after each message but the last,
 	// the driver waits for it before it sends the next.
@@ -117,7 +122,17 @@ func (s *Scenario) normalize() error {
 			}
 		}
 	default:
-		return fmt.Errorf("scenario %s gives both steps and messages", s.Name)
+		// A config LoadConfig filled in, as run mounts it, gives both: the
+		// messages are then the steps' says.
+		var says []string
+		for _, step := range s.Steps {
+			if step.Say != "" {
+				says = append(says, step.Say)
+			}
+		}
+		if !slices.Equal(says, s.Messages) {
+			return fmt.Errorf("scenario %s gives both steps and messages", s.Name)
+		}
 	}
 	for i, step := range s.Steps {
 		set := 0

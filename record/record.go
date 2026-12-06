@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -218,9 +219,26 @@ func Records(config Config, run Run) []Record {
 				}
 			}
 		}
+		record.Checks = lastOfEach(record.Checks)
 		records = append(records, record)
 	}
 	return records
+}
+
+// lastOfEach keeps one check of each id: where two scenarios measure one row,
+// as two of a page's reports do, the later measurement, in the first's place.
+func lastOfEach(checks []Check) []Check {
+	at := map[string]int{}
+	var out []Check
+	for _, check := range checks {
+		if i, ok := at[check.ID]; ok {
+			out[i] = check
+			continue
+		}
+		at[check.ID] = len(out)
+		out = append(out, check)
+	}
+	return out
 }
 
 func within(all []exchange, start, end time.Time) []exchange {
@@ -386,7 +404,8 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		case strings.TrimSpace(drawn) == "":
 			add("view_drew", "View draws", Fails, "", "no view's text appeared")
 		default:
-			add("view_drew", "View draws", Works, firstLine(strings.TrimSpace(drawn)), "")
+			status, note := shows(drawn, scenario.ExpectViewText)
+			add("view_drew", "View draws", status, firstLine(strings.TrimSpace(drawn)), note)
 		}
 		// Every tool the scenario scripts is the model's; the rest the view's.
 		modelCalled := map[string]bool{}
@@ -436,14 +455,19 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		var report map[string]any
 		ok := false
 		if scenario.AwaitViewCall != nil {
-			report, ok = viewReport(exchanged, *scenario.AwaitViewCall)
+			// As it stood when the model asked again: the page that call
+			// draws reports too, before the scenario ends or after.
+			report, ok = viewReport(within(exchanged, ran.Start, last.at), *scenario.AwaitViewCall)
+			if !ok {
+				report, ok = viewReport(exchanged, *scenario.AwaitViewCall)
+			}
 		}
 		if !ok {
 			report, ok = pageReportOf(structured["page_report"])
 		}
 		switch {
 		case ok:
-			checks = append(checks, hostChecks(report)...)
+			checks = append(checks, messageLanded(hostChecks(report), requests)...)
 		case len(scenario.Messages) > 1:
 			add("page_report", "View's report reaches the server", Fails, "", "no report came back from the view")
 		default:
@@ -451,6 +475,26 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		}
 	}
 	return checks
+}
+
+// shows is whether the drawn text holds each text the scenario expects of
+// its views, and says which it shows or misses.
+func shows(drawn string, want []string) (Status, string) {
+	var found, missing []string
+	for _, text := range want {
+		if strings.Contains(drawn, text) {
+			found = append(found, strconv.Quote(text))
+		} else {
+			missing = append(missing, strconv.Quote(text))
+		}
+	}
+	switch {
+	case len(missing) > 0:
+		return Fails, "shows no " + strings.Join(missing, ", ")
+	case len(found) > 0:
+		return Works, "shows " + strings.Join(found, ", ")
+	}
+	return Works, ""
 }
 
 func statusOf(ok bool) Status {
