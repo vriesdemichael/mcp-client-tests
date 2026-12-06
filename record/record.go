@@ -440,13 +440,17 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 				failed++
 			}
 		}
+		// The value is which tools the view called; how often is in the note,
+		// since a view calls again as it resizes or comes into sight, which
+		// varies from run to run.
 		switch {
 		case len(viewCalls) == 0:
 			add("view_calls", "View's own calls reach the server", Untested, "", "the view made no call of its own")
 		case failed > 0:
-			add("view_calls", "View's own calls reach the server", Partly, counts(viewCalls), fmt.Sprintf("%d failed or went unanswered", failed))
+			add("view_calls", "View's own calls reach the server", Partly, toolNames(viewCalls),
+				joinNotes(callCount(viewCalls), fmt.Sprintf("%d failed or went unanswered", failed)))
 		default:
-			add("view_calls", "View's own calls reach the server", Works, counts(viewCalls), "")
+			add("view_calls", "View's own calls reach the server", Works, toolNames(viewCalls), callCount(viewCalls))
 		}
 	}
 
@@ -697,17 +701,26 @@ func compact(v any) string {
 	return string(encoded)
 }
 
-func counts(m map[string]int) string {
+// callCount says how many calls a count holds in all.
+func callCount(m map[string]int) string {
+	total := 0
+	for _, n := range m {
+		total += n
+	}
+	if total == 1 {
+		return "1 call"
+	}
+	return fmt.Sprintf("%d calls", total)
+}
+
+// toolNames are the tools a count holds, sorted.
+func toolNames(m map[string]int) string {
 	names := make([]string, 0, len(m))
 	for name := range m {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	parts := make([]string, len(names))
-	for i, name := range names {
-		parts[i] = fmt.Sprintf("%s x%d", name, m[name])
-	}
-	return strings.Join(parts, ", ")
+	return strings.Join(names, ", ")
 }
 
 // trimCodeModeHeader drops Codex's "Script completed ... Output:" lines before

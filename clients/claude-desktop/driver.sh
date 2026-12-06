@@ -93,8 +93,12 @@ send() {
   return 0
 }
 
-# finish: the scenario's views, screenshot and account.
+# finish: the scenario's views, screenshot and account, once the server's
+# traffic pauses, so the view's own calls belong to the scenario.
 finish() {
+  if ! $CT wait -quiet 2s -timeout 30s >/dev/null 2>&1 && [ "$status" = answered ]; then
+    status=timeout; note="the server's traffic did not pause"
+  fi
   ui views 20 > "/out/$scenario-$surface.view.txt"
   shot "$scenario-$surface"
   ui note "$surface $scenario: done" "$status $note"

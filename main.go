@@ -11,6 +11,7 @@
 //	clienttests model -addr A -server S -log L   (the scripted model, every wire)
 //	clienttests tap -log L -- server args...     (the server, its traffic logged)
 //	clienttests wait -log L -done N -timeout T   (until the model has answered N results)
+//	clienttests wait -quiet D | -method M        (until the server's traffic pauses for D; until it answers M)
 //	clienttests serve                            (the server under test, under the tap, as the config says)
 //	clienttests scenarios                        (the scenarios' messages, one a line, for shell drivers)
 //	clienttests account init|add ...             (the driver's account of what ran when)
@@ -123,11 +124,25 @@ func runWait(args []string) error {
 	tapLog := flags.String("tap", "/out/tap.jsonl", "the tap's log")
 	call := flags.String("view-call", "", "wait instead for a tools/call of this tool in the tap's log")
 	argument := flags.String("argument", "", "with -view-call: the argument the call must carry")
-	since := flags.String("since", "", "with -view-call: only a call after this time, RFC 3339")
+	since := flags.String("since", "", "with -view-call or -method: only after this time, RFC 3339")
+	quiet := flags.Duration("quiet", 0, "wait instead until the tap's log has not grown for this long")
+	method := flags.String("method", "", "wait instead until the server answered a request of this method")
 	_ = flags.Parse(args)
 	deadline := time.Now().Add(*timeout)
+	after, _ := time.Parse(time.RFC3339Nano, *since)
+	if *quiet > 0 {
+		return waitQuiet(*tapLog, *quiet, deadline, *timeout)
+	}
+	if *method != "" {
+		for !answered(*tapLog, *method, after) {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("timed out after %s waiting for the server to answer %s", *timeout, *method)
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		return nil
+	}
 	if *call != "" {
-		after, _ := time.Parse(time.RFC3339Nano, *since)
 		for !sawCall(*tapLog, *call, *argument, after) {
 			if time.Now().After(deadline) {
 				return fmt.Errorf("timed out after %s waiting for the view's call of %s", *timeout, *call)
@@ -192,6 +207,65 @@ func sawCall(path, tool, argument string, since time.Time) bool {
 			continue
 		}
 		if _, ok := message.Params.Arguments[argument]; argument == "" || ok {
+			return true
+		}
+	}
+	return false
+}
+
+// waitQuiet returns once the tap's log has not grown for quiet: the server's
+// traffic has paused, so a view's own calls after a step are in the log. A
+// log that keeps growing past the deadline is an error.
+func waitQuiet(path string, quiet time.Duration, deadline time.Time, timeout time.Duration) error {
+	size, changed := int64(-1), time.Now()
+	for {
+		now := time.Now()
+		if info, err := os.Stat(path); err == nil && info.Size() != size {
+			size, changed = info.Size(), now
+		}
+		if now.Sub(changed) >= quiet {
+			return nil
+		}
+		if now.After(deadline) {
+			return fmt.Errorf("the server's traffic did not pause for %s within %s", quiet, timeout)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// answered reports whether the tap logged a server process answering a
+// request of method made after since: the same process's answer to the same
+// id, since a client may start several processes, each counting ids anew.
+func answered(path, method string, since time.Time) bool {
+	file, err := os.Open(path) //nolint:gosec // the run's own log
+	if err != nil {
+		return false
+	}
+	defer func() { _ = file.Close() }()
+	type key struct {
+		process int
+		id      string
+	}
+	asked := map[key]bool{}
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 1<<20), 64<<20)
+	for scanner.Scan() {
+		var entry tap.Entry
+		if json.Unmarshal(scanner.Bytes(), &entry) != nil || entry.Time.Before(since) {
+			continue
+		}
+		var message struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if json.Unmarshal(entry.Message, &message) != nil || len(message.ID) == 0 {
+			continue
+		}
+		at := key{entry.Process, string(message.ID)}
+		switch {
+		case entry.From == "client" && message.Method == method:
+			asked[at] = true
+		case entry.From == "server" && message.Method == "" && asked[at]:
 			return true
 		}
 	}

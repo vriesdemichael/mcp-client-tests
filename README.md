@@ -51,6 +51,19 @@ and presses that open the machine's browser. A pinned client still downloads
 parts of itself and reads vendor flags at run time; `runtime.json` names what
 it got.
 
+## What it asks of a server
+
+- an MCP server on stdio, one linux/amd64 file that runs without a runtime
+  installed, configured by environment variables (a credential is a token);
+- views as MCP Apps: `_meta.ui.resourceUri` on the tool, the page a `ui://`
+  resource;
+- a name that clients keep as written in their tool prefixes, such as `bb`;
+- `structuredContent` in the results a scenario's `expect` reads;
+- for host rows, a page that reports on its host in a shape a reader in
+  `record/` knows (bb's `diagnose`, mm-mcp's `check_views`);
+- a backend the consumer starts and seeds on the host, giving the same
+  answers every run.
+
 ## Running
 
 bb: `task stack:up`, then `task test:clients` (every client, the matrix in
@@ -127,5 +140,7 @@ A directory under `clients/` with a Dockerfile (taking its pin as an `ARG`
 named in `.github/tool-versions.env`) and a driver that starts
 `clienttests model`, configures the client to start `clienttests serve` as the
 MCP server, runs each scenario of `/opt/clienttests/clienttests.json` in a
-conversation of its own, waits with `clienttests wait`, and keeps its account
+conversation of its own, waits on events with `clienttests wait` (the model's
+answer, a view's call, the server answering a method, the server's traffic
+pausing; never a fixed time), and keeps its account
 with `clienttests account`; and an entry in `clients` in `run.go`.

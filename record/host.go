@@ -24,6 +24,7 @@ var hostLabels = map[string]string{
 	"declares.message":            "Declares: send a message",
 	"declares.updateModelContext": "Declares: update the model's context",
 	"declares.downloadFile":       "Declares: download a file",
+	"declares.logging":            "Declares: a view's log messages",
 	"fullscreen":                  "Offers full screen",
 	"container":                   "Room for an inline view",
 	"tools_call":                  "A view's tool call reaches the server",
@@ -58,7 +59,7 @@ var hostLabels = map[string]string{
 
 // declaredCapabilities are the host capabilities a row each says the host
 // declares or not.
-var declaredCapabilities = []string{"serverTools", "serverResources", "openLinks", "message", "updateModelContext", "downloadFile"}
+var declaredCapabilities = []string{"serverTools", "serverResources", "openLinks", "message", "updateModelContext", "downloadFile", "logging"}
 
 // hostRows collects a reader's rows, each labelled from hostLabels.
 type hostRows []Check

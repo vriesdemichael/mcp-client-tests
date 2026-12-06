@@ -158,6 +158,7 @@ func (h diagnoseHost) checks() []wantCheck {
 		{id: "host.declares.message", status: Works, value: h.message},
 		{id: "host.declares.updateModelContext", status: Works, value: h.updateModelContext},
 		download,
+		{id: "host.declares.logging", status: Works, value: "{}"},
 		fullscreen,
 		{id: "host.container", status: Works, value: h.container},
 		{id: "host.tools_call", status: Works},
@@ -220,7 +221,7 @@ func TestRecordsOfCodex(t *testing.T) {
 			{id: "diagnose.result_form", status: Works, value: "whole result", note: wholeWithBoth},
 			{id: "diagnose.view_read", status: Works, value: "ui://bb/diagnose"},
 			{id: "diagnose.view_drew", status: Works, value: "What this client can do with bb's views"},
-			{id: "diagnose.view_calls", status: Works, value: "diagnose_check x7"},
+			{id: "diagnose.view_calls", status: Works, value: "diagnose_check", note: "7 calls"},
 		},
 		diagnoseHost{
 			info:               "chatgpt 26.1201.41126",
@@ -270,7 +271,7 @@ func TestRecordsOfClaudeDesktop(t *testing.T) {
 				{id: "diagnose.view_drew", status: Untested, note: notReadable},
 				// Seven calls a page, two pages; in Chat, the first call's answer
 				// was logged before the call and still pairs with it.
-				{id: "diagnose.view_calls", status: Works, value: "diagnose_check x14"},
+				{id: "diagnose.view_calls", status: Works, value: "diagnose_check", note: "14 calls"},
 			},
 			host.checks(),
 			show("pull_request", pullRequestRead),
@@ -682,7 +683,7 @@ func TestMatrixOfTheFixtures(t *testing.T) {
 		"| Client starts the server | works: claude-desktop-3p 18.35363.2 | works: claude-desktop-3p 18.35363.2 | works: codex-mcp-client 0.174.0-alpha.17 |",
 		`| Offers full screen | works: ["inline","fullscreen"] | not here: ["inline"] | works: ["inline","fullscreen"] |`,
 		"| View draws | untested (" + notReadable + ") | untested (" + notReadable + ") | works: What this client can do with bb's views |",
-		"| View's own calls reach the server | works: diagnose_check x14 | works: diagnose_check x14 | works: diagnose_check x7 |",
+		"| View's own calls reach the server | works: diagnose_check (14 calls) | works: diagnose_check (14 calls) | works: diagnose_check (7 calls) |",
 	} {
 		if !got[line] {
 			t.Errorf("no line %s in\n%s", line, matrix)

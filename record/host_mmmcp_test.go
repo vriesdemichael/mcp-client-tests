@@ -247,6 +247,7 @@ func TestMMMCPReportOfVSCode(t *testing.T) {
 		"host.declares.serverTools":        {Works, `{"listChanged":true}`, ""},
 		"host.declares.message":            {NotHere, "", ""},
 		"host.declares.downloadFile":       {Works, "{}", ""},
+		"host.declares.logging":            {Works, "{}", ""},
 		"host.declares.updateModelContext": {Works, "", ""},
 		"host.fullscreen":                  {Works, `["inline","fullscreen"]`, ""},
 		"host.container":                   {Works, `{"maxHeight":675,"width":249}`, ""},
@@ -452,7 +453,7 @@ func TestBothReadersShareTheRowsForTheSameFacts(t *testing.T) {
 	bb, mm := hostRowsByID(hostChecks(decodedReport(t, bbClaudeDesktop))), hostRowsByID(hostChecks(decodedReport(t, mmMCPFullHost)))
 	for _, id := range []string{
 		"host.info", "host.declares.serverTools", "host.declares.serverResources", "host.declares.openLinks", "host.declares.message",
-		"host.declares.updateModelContext", "host.declares.downloadFile", "host.fullscreen", "host.tools_call", "host.resources_read",
+		"host.declares.updateModelContext", "host.declares.downloadFile", "host.declares.logging", "host.fullscreen", "host.tools_call", "host.resources_read",
 		"host.model_context", "host.data_image", "host.csp_blocks",
 	} {
 		b, inBB := bb[id]

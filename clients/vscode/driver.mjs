@@ -199,11 +199,22 @@ try {
   // the model's call (measured 2026-12-06, in bb and mm-mcp): a scripted model
   // answers at once and can win that race, which a real model, thinking for
   // seconds, does not. The first chat after VS Code starts never draws one.
+  // quiet waits until the server's traffic pauses for two seconds: a
+  // conversation's server has listed its tools and read the page, or a view
+  // has made its own calls.
+  const quiet = (what) => {
+    try {
+      execFileSync(CT, ["wait", "-quiet", "2s", "-timeout", "30s"], { stdio: "pipe" });
+    } catch {
+      throw new Error(`the server's traffic did not pause after ${what}`);
+    }
+  };
+
   const warmUp = async (surface, p) => {
     const before = modelLines();
     await send(p, "Hello");
     await until(`the warm-up answer in ${surface}`, () => modelLines() > before, 60_000);
-    await new Promise((r) => setTimeout(r, 2000));
+    quiet(`the warm-up in ${surface}`);
   };
 
   // runSurface runs every scenario in a conversation of its own on page p,
@@ -250,8 +261,9 @@ try {
           }
         }
         await untilShown(p, scenario.expect_view_text, shownBefore);
-        // Let the view's own checks run before the next scenario.
-        await new Promise((r) => setTimeout(r, 4000));
+        // The view's own calls belong to this scenario: it ends once the
+        // server's traffic pauses.
+        quiet(scenario.name);
       } catch (error) {
         if (status === "answered") status = "timeout";
         note = error.message.slice(0, 300);

@@ -307,8 +307,10 @@ default_tools_approval_mode = "approve"
             composer = page.locator("[contenteditable=true], textarea").first
             until("the composer", composer.is_visible, 60)
             # A prompt sent before the MCP server is ready fails with "is not a
-            # function": wait for the app to say the server is ready.
-            page.wait_for_timeout(8000)
+            # function": wait for the server the app starts to list its tools.
+            listed = subprocess.run([CT, "wait", "-method", "tools/list", "-timeout", "90s"], capture_output=True)
+            if listed.returncode != 0:
+                raise RuntimeError("the app never listed the server's tools")
             page.screenshot(path="/out/00-home.png")
 
             first = True
@@ -363,7 +365,11 @@ default_tools_approval_mode = "approve"
                                   lambda: all(text in "\n".join(t for t in view_texts() if t not in before_views) for text in expected), 30, 1)
                         except TimeoutError:
                             pass  # the record says what was missing
-                    page.wait_for_timeout(4000)
+                    # The view's own calls belong to this scenario: it ends
+                    # once the server's traffic pauses.
+                    paused = subprocess.run([CT, "wait", "-quiet", "2s", "-timeout", "30s"], capture_output=True)
+                    if paused.returncode != 0:
+                        raise RuntimeError("the server's traffic did not pause")
                 except Exception as error:  # noqa: BLE001 - recorded, not raised
                     if status == "answered":
                         status = "timeout"
