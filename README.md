@@ -1,20 +1,21 @@
 # clienttests
 
 Runs an MCP server's views in real AI clients, each in a Linux container, with
-a scripted model in place of inference, and writes what it measured as
-records and a compatibility matrix. No account, no subscription, no secret:
-every client reaches the scripted model through a setting its vendor
-documents.
+a scripted model in place of inference; writes what it measured as records
+and a compatibility matrix, and compares them with what is expected. No
+account, no subscription, no secret: every client reaches the scripted model
+through a setting its vendor documents.
 
 | Client | How it reaches the scripted model | Driven by | Reads the view |
 |---|---|---|---|
 | VS Code, the chat view and the Agents Window | a development extension offering a chat model (`vscode.lm`) | Playwright over CDP | yes, its frames |
-| Claude Desktop, Chat and Code tab | "Claude Desktop on 3P" gateway mode, `/etc/claude-desktop/managed-settings.json` | xdotool: the app refuses a debugging port | no |
+| Claude Desktop, Chat and the Code tab | "Claude Desktop on 3P" gateway mode, `/etc/claude-desktop/managed-settings.json` | its accessibility tree (AT-SPI, `--force-renderer-accessibility`): the app refuses a debugging port | yes, through the tree |
 | Codex (ChatGPT desktop app) | a custom model provider with `requires_openai_auth = false` | Playwright and raw CDP | yes, its webview target |
+| Claude Code's CLI | `ANTHROPIC_BASE_URL` and a placeholder key | `claude -p`, `--resume` | draws no view |
 
 ## What a run checks
 
-Three logs, none from the page's DOM, so every client is checked the same way:
+Logs, read the same way for every client:
 
 - the **scripted model's** (`model.jsonl`): which tools the model was offered,
   what it called, and what it got back;
@@ -22,63 +23,87 @@ Three logs, none from the page's DOM, so every client is checked the same way:
   each call, each read of a view's page, and the view's own calls, seen from
   the server's side without changing the server;
 - the **driver's** account (`driver.json`): which scenario ran when, in which
-  surface. Where the driver can read a view, it adds the text it drew
-  (`<scenario>-<surface>.view.txt`).
+  surface; the text each view drew (`<scenario>-<surface>.view.txt`); what the
+  client downloaded at run time (`runtime.json`).
 
 From those, `record` writes per scenario: the model is offered the tool and its
 call reaches the server, what the model gets back (text, structuredContent,
 both, or the whole result in Codex's code mode), the client reads the view's
-page, the view draws (where readable), the view's own calls reach the server,
-and what the scenario expects of the result. A tool named as `page_report` (bb's
-`diagnose`, mm-mcp's `check_views`) hands on the view's own report of its host:
-the capabilities it declares, display modes, calls, reads, `_meta` size and
-policy, which become rows too.
+page, the view draws and shows what the scenario expects, the view's own calls
+reach the server, and what the scenario expects of the result. A tool named as
+`page_report` (bb's `diagnose`, mm-mcp's `check_views`) hands on the view's own
+report of its host, read from the view's report call: the capabilities it
+declares, display modes, calls, reads, `_meta` size, policy, and what each
+press did. A client that never reads a view's page has its view rows as not
+here.
+
+`verify` compares each client surface's record with
+`tests/clients/expected/<client>-<surface>.json` and fails on any difference: a
+status, a value, a client version, a missing or a new check. `verify -accept`
+writes those files, for a change of behaviour that is meant. `stability`
+compares repeated runs and names the checks that differ; those are compared
+by status alone (`"match": "status"`).
 
 What it does not check: what a real model chooses, the signed-in modes of
-Claude Desktop and Codex, Windows and macOS, how a view looks, or presses only
-a person makes. A pinned client still downloads parts of itself and reads
-vendor flags at run time, so the record names the version it ran.
+Claude Desktop and Codex, Windows and macOS, how a view looks to the pixel,
+and presses that open the machine's browser. A pinned client still downloads
+parts of itself and reads vendor flags at run time; `runtime.json` names what
+it got.
 
 ## Running
 
-bb: `task test:clients` (all three and the matrix) or
-`task test:client CLIENT=vscode`, with `task stack:up` first;
-`scripts/clienttests.sh` seeds the pull request the `show` scenarios open.
-Results go to `.tmp/clienttests/<client>/out`, the matrix to
-`.tmp/clienttests/matrix.md`.
+bb: `task stack:up`, then `task test:clients` (every client, the matrix in
+`.tmp/clienttests/matrix.md`) or `task test:client CLIENT=vscode`, then
+`go run ./tools/clienttests verify`. `scripts/clienttests.sh` seeds the pull
+request the `show` scenarios open and points bb at the stack.
 
 The command itself:
 
 ```
-go run ./tools/clienttests run -config C -client vscode|claude-desktop|codex -server-binary B [-env E] [-have bitbucket]
-go run ./tools/clienttests matrix -out matrix.md .tmp/clienttests
+go run ./tools/clienttests run -config C -client vscode|claude-desktop|codex|claude-code -server-binary B [-env E] [-have bitbucket] [-var NAME=value]
+go run ./tools/clienttests matrix -out matrix.md <run folders>
+go run ./tools/clienttests verify [-accept] [-json] [-expected DIR] <run folders>
+go run ./tools/clienttests stability <run folder> <run folder>...
+go run ./tools/clienttests pins check|latest|bump|set
 ```
 
 `-server-binary` is the server built for linux/amd64, `-env` a file of its
 environment inside the container (`KEY=value` lines), `-have` what the run
-provides that scenarios may `need`; scenarios needing more are recorded as
-untested. Claude Desktop runs with `seccomp=unconfined`, and Claude Desktop and
-Codex need internet access: their view frames are served from the vendors'
-domains.
+provides that scenarios may `need` (a scenario needing more is untested), and
+`-var` fills `${NAME}` in the scenarios, such as an id the seeding made. The
+client versions come from `.github/tool-versions.env` (`-pins`), as build
+arguments. Claude Desktop runs with `seccomp=unconfined`; Claude Desktop and
+Codex need internet access, their view frames being served from the vendors'
+domains. `DRIVE=calibrate` makes the Claude Desktop driver walk its steps
+without failing and keep a screenshot and the accessibility tree of each in
+`out/calibrate/`, from which an agent repairs its layout file
+(`clients/claude-desktop/layout-<version>.json`) when a release moves things.
 
 ## The config
 
 A server's repository gives the harness `clienttests.json` (bb's is
 `tests/clients/clienttests.json`): the name clients give the server, the
 arguments that start it, the tool that hands on a page report, and the
-scenarios. Each scenario is one conversation of scripted messages:
+scenarios. A scenario is one conversation of steps:
 
 ```json
-{ "name": "pull_request", "title": "show: a pull request's card", "needs": ["bitbucket"],
-  "messages": ["SCRIPT_show{\"kind\":\"pull_request\",\"project\":\"VIEW\",\"repo\":\"ledger\",\"id\":1}"],
-  "expect": [{ "label": "show says it was shown", "path": "shown", "equals": true }] }
+{ "name": "pull_request_diff_press", "title": "show, then Diff pressed on the card", "needs": ["bitbucket"],
+  "steps": [
+    { "say": "SCRIPT_show{\"kind\":\"pull_request\",\"project\":\"VIEW\",\"repo\":\"ledger\",\"id\":1}" },
+    { "press": { "button": "Diff", "view_text": "Round amounts to cents" } },
+    { "await_view_call": { "tool": "refresh_view", "argument": "kind" } } ],
+  "expect_view_text": ["money.py"],
+  "expect": [{ "label": "show says it was shown", "path": "shown", "equals": true, "without_views": false }] }
 ```
 
-A message `SCRIPT <tool> <json>` (or `SCRIPT_<tool>{json}`, for typing that
-drops spaces) makes the model call that tool; a tool's result is answered with
-`Done.`; anything else with text, so a client's side requests (titles,
-suggestions) never call a tool. `await_view_call` makes the driver wait for a
-view's own call before the next message.
+A `say` of `SCRIPT <tool> <json>` (or `SCRIPT_<tool>{json}`, for typing that
+drops spaces) makes the model call that tool; `SCRIPT_a|b` names alternatives,
+the first offered called. A tool's result is answered with `Done.`; a message
+that is not a script with text, so a client's side requests (titles,
+suggestions) never call a tool. `press` presses a button in a view by its
+text; `await_view_call` waits for a call the view makes. `messages` is the
+short form of a scenario that only says. `client_tool` marks a scenario whose
+last tool is the client's own (Claude's `read_widget_context`).
 
 ## Layout
 
@@ -86,18 +111,19 @@ view's own call before the next message.
   OpenAI Responses, following each client's way of offering tools
   (ToolSearch, VS Code's `activate_` groups, Codex's code mode);
 - `tap/`: the stdio logger;
-- `record/`: records and the matrix;
+- `record/`: records, the matrix, `verify` and `stability`, and the readers of
+  bb's and mm-mcp's view reports;
 - `clients/<client>/`: each client's image and driver;
-- `main.go`, `run.go`, `container.go`: the command, the host side and the
-  container side.
+- `main.go`, `run.go`, `container.go`, `verify.go`, `pins.go`: the command,
+  the host side, the container side, the verdict and the pins.
 
 It imports nothing of bb, so it can move to a repository of its own and serve
-mm-mcp as well; mm-mcp's `check_views` hands on its report in its own shape,
-for which `record/host.go` would need a reader.
+mm-mcp as well (`research/mcp-client-testing/mm-mcp-trial.md`).
 
 ## Adding a client
 
-A directory under `clients/` with a Dockerfile and a driver that starts
+A directory under `clients/` with a Dockerfile (taking its pin as an `ARG`
+named in `.github/tool-versions.env`) and a driver that starts
 `clienttests model`, configures the client to start `clienttests serve` as the
 MCP server, runs each scenario of `/opt/clienttests/clienttests.json` in a
 conversation of its own, waits with `clienttests wait`, and keeps its account
