@@ -39,19 +39,9 @@ func runVerify(args []string) error {
 	if *accept {
 		return acceptAll(*dir, found)
 	}
-	var differences []record.Difference
-	for _, f := range found {
-		expected, ok, err := record.LoadExpected(*dir, f.Record.Client, f.Record.Surface)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			differences = append(differences, record.Difference{Client: f.Record.Client, Surface: f.Record.Surface,
-				Expected: "an expected file " + filepath.Join(*dir, record.ExpectedName(f.Record.Client, f.Record.Surface)),
-				Got:      "none", Evidence: f.Dir})
-			continue
-		}
-		differences = append(differences, record.Verify(expected, f.Record, f.Dir)...)
+	differences, err := judge(*dir, found)
+	if err != nil {
+		return err
 	}
 	summary := record.Summary(differences, len(found))
 	if *asJSON {
@@ -76,6 +66,26 @@ func runVerify(args []string) error {
 		return errDiffers
 	}
 	return nil
+}
+
+// judge compares each record with the expected file of its client surface
+// in dir; a surface with no expected file is a difference too.
+func judge(dir string, found []record.FoundRecord) ([]record.Difference, error) {
+	var differences []record.Difference
+	for _, f := range found {
+		expected, ok, err := record.LoadExpected(dir, f.Record.Client, f.Record.Surface)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			differences = append(differences, record.Difference{Client: f.Record.Client, Surface: f.Record.Surface,
+				Expected: "an expected file " + filepath.Join(dir, record.ExpectedName(f.Record.Client, f.Record.Surface)),
+				Got:      "none", Evidence: f.Dir})
+			continue
+		}
+		differences = append(differences, record.Verify(expected, f.Record, f.Dir)...)
+	}
+	return differences, nil
 }
 
 func acceptAll(dir string, found []record.FoundRecord) error {

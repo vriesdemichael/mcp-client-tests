@@ -75,49 +75,32 @@ func runFetch(args []string) error {
 		return usage
 	}
 	client := flags.Arg(0)
-	pin, known := clientPinOf(client)
-	unpack, unpackable := unpackers[client]
-	if !known || !unpackable {
-		return fmt.Errorf("unknown client %q", client)
-	}
-	if *version == "" {
-		content, err := os.ReadFile(*pinsPath)
-		if err != nil {
-			return fmt.Errorf("reading the pins: %w", err)
-		}
-		if *version = parsePins(content)[pin.Variable]; *version == "" {
-			return fmt.Errorf("%s pins no %s", *pinsPath, pin.Variable)
-		}
-	}
-	if !validVersion.MatchString(*version) {
-		return fmt.Errorf("%q is not a version", *version)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 	if *depends {
+		pin, known := clientPinOf(client)
+		if !known {
+			return fmt.Errorf("unknown client %q", client)
+		}
+		pinned, err := pinnedVersion(*version, *pinsPath, pin)
+		if err != nil {
+			return err
+		}
 		if pin.Depends == nil {
 			return fmt.Errorf("%s's publisher does not say what it depends on", client)
 		}
-		depends, err := pin.Depends(ctx, httpGet, *version)
+		depends, err := pin.Depends(ctx, httpGet, pinned)
 		if err != nil {
 			return err
 		}
 		fmt.Println(depends)
 		return nil
 	}
-	fetched := fetcher{
-		cache: *cache,
-		resolve: func(ctx context.Context, version string) ([]published, error) {
-			return pin.Files(ctx, httpGet, version)
-		},
-		download: httpDownload,
-		unpack:   unpack,
-		log:      os.Stderr,
-	}
-	dir, err := fetched.fetch(ctx, client, *version)
+	dir, fetchedVersion, err := fetchClient(ctx, client, *version, *cache, *pinsPath)
 	if err != nil {
 		return err
 	}
+	*version = fetchedVersion
 	if !*drive {
 		fmt.Println(dir)
 		return nil
@@ -128,6 +111,48 @@ func runFetch(args []string) error {
 	}
 	env := append(os.Environ(), "CLIENTTESTS_CLIENT_DIR="+dir, "CLIENTTESTS_CLIENT_VERSION="+*version)
 	return syscall.Exec(shell, []string{"sh", filepath.Join(harnessDir, client, "entrypoint.sh")}, env)
+}
+
+// fetchClient fetches client at version, or at the pins file's when version
+// is empty, into cache, and says where it is and which version it is.
+func fetchClient(ctx context.Context, client, version, cache, pinsPath string) (string, string, error) {
+	pin, known := clientPinOf(client)
+	unpack, unpackable := unpackers[client]
+	if !known || !unpackable {
+		return "", "", fmt.Errorf("unknown client %q", client)
+	}
+	version, err := pinnedVersion(version, pinsPath, pin)
+	if err != nil {
+		return "", "", err
+	}
+	fetched := fetcher{
+		cache: cache,
+		resolve: func(ctx context.Context, version string) ([]published, error) {
+			return pin.Files(ctx, httpGet, version)
+		},
+		download: httpDownload,
+		unpack:   unpack,
+		log:      os.Stderr,
+	}
+	dir, err := fetched.fetch(ctx, client, version)
+	return dir, version, err
+}
+
+// pinnedVersion is version, or the pins file's for the client when empty.
+func pinnedVersion(version, pinsPath string, pin clientPin) (string, error) {
+	if version == "" {
+		content, err := os.ReadFile(pinsPath)
+		if err != nil {
+			return "", fmt.Errorf("reading the pins: %w", err)
+		}
+		if version = parsePins(content)[pin.Variable]; version == "" {
+			return "", fmt.Errorf("%s pins no %s", pinsPath, pin.Variable)
+		}
+	}
+	if !validVersion.MatchString(version) {
+		return "", fmt.Errorf("%q is not a version", version)
+	}
+	return version, nil
 }
 
 // A fetcher fetches one client's versions into a cache.

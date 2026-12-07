@@ -1,0 +1,87 @@
+# A run of the harness (ADR-004): one client's container and the server's
+# container behind the relay (ADR-003), with whatever backend the consumer
+# adds, on one network. Everything a run asks of the machine is in this file;
+# the consumer's own file beside it gives the server's image, mounts and
+# environment, and its backend.
+#
+# The project directory is the consumer's folder, which holds:
+#
+#   clienttests.json   the server's name and the scenarios
+#   mcp.json           the server, as one entry in the common mcp.json shape
+#   expected/          the expected results, one file a client surface
+#   compose.yaml       the consumer's services: at least the server's image
+#   clienttests.env    optional: CLIENTTESTS_HAVE and CLIENTTESTS_VAR_NAME=value
+#
+# A client's container sees clienttests.json and expected/ alone. The
+# server's container sees the whole folder: what only the server needs, such
+# as a backend's credentials, belongs there or in the server's environment.
+#
+# Run one client per project, so parallel runs share nothing:
+#
+#   docker compose --project-directory <folder> -p clienttests-vscode \
+#     -f compose.yaml -f <folder>/compose.yaml up --exit-code-from vscode vscode
+#
+# The client's exit code is the verdict. Its logs, screenshots, records.json
+# and matrix.md are in <folder>/out/<client>. The client itself is kept in the
+# project's volume between runs.
+
+x-client: &client
+  image: ${CLIENTTESTS_IMAGE:?name the harness image}
+  # Fetch the client, drive it, and judge the run.
+  entrypoint: ["clienttests", "client"]
+  init: true
+  # Chromium, which every client but Claude Code's CLI is built on, keeps
+  # its shared memory in /dev/shm.
+  shm_size: 1g
+  depends_on: [server]
+  environment:
+    CLIENTTESTS_RELAY: server:7000
+    # A driver's mode, such as DRIVE=calibrate.
+    DRIVE: ${DRIVE:-}
+  env_file:
+    - path: ./clienttests.env
+      required: false
+
+services:
+  vscode:
+    <<: *client
+    command: [vscode]
+    volumes: [cache:/cache, ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/vscode:/out]
+
+  codex:
+    <<: *client
+    command: [codex]
+    volumes: [cache:/cache, ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/codex:/out]
+
+  claude-desktop:
+    <<: *client
+    command: [claude-desktop]
+    volumes: [cache:/cache, ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/claude-desktop:/out]
+    # The app starts only inside its own sandbox, which needs the system
+    # calls Docker's default profiles refuse.
+    security_opt: [seccomp=unconfined, apparmor=unconfined]
+
+  claude-code:
+    <<: *client
+    command: [claude-code]
+    volumes: [cache:/cache, ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/claude-code:/out]
+
+  # The server under test, in the image the consumer's file gives, started
+  # by the relay once for each connection a client makes. The relay is the
+  # harness's binary, mounted from the harness image.
+  server:
+    entrypoint: ["/clienttests/clienttests", "host", "-mcp", "/consumer/mcp.json", "-listen", ":7000"]
+    command: []
+    init: true
+    volumes:
+      - type: image
+        source: ${CLIENTTESTS_IMAGE:?name the harness image}
+        target: /clienttests
+        image:
+          subpath: usr/local/bin
+      - .:/consumer:ro
+
+# The clients, kept between runs of the project, so a client is downloaded
+# once for each project name.
+volumes:
+  cache:

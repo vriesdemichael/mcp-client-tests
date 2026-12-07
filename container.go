@@ -31,9 +31,15 @@ func runServe(args []string) int {
 	flags := flag.NewFlagSet("serve", flag.ExitOnError)
 	logPath := flags.String("log", outDir+"/tap.jsonl", "file to append the server's traffic to")
 	_ = flags.Parse(args)
+	file, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // the run's own log
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "serve:", err)
+		return 1
+	}
+	defer func() { _ = file.Close() }()
 	// The server runs in a container of its own: pass the client to it.
 	if address := relayAddress(); address != "" {
-		return relayClient(address, os.Stdin, os.Stdout, relayDialFor)
+		return relayClient(address, os.Stdin, os.Stdout, relayDialFor, tap.NewLog(file), os.Getpid())
 	}
 	config, err := record.LoadConfig(configFile)
 	if err != nil {
@@ -44,12 +50,6 @@ func runServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "serve:", err)
 		return 1
 	}
-	file, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // the run's own log
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "serve:", err)
-		return 1
-	}
-	defer func() { _ = file.Close() }()
 	return tap.Run(serverBin, config.Args, file)
 }
 

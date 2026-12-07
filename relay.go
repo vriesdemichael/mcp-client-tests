@@ -4,7 +4,9 @@ package main
 // is given `clienttests serve` as its MCP server. With a relay address, serve
 // connects to `clienttests host` in the server's container, which starts the
 // server from its mcp.json entry once per connection, as a client starts one
-// per conversation, and logs every message both ways.
+// per conversation. Serve logs every message both ways in the client's
+// container, beside the rest of the run's logs, so the server's container
+// shares no folder with it.
 
 import (
 	"encoding/json"
@@ -142,7 +144,7 @@ func runHost(args []string) int {
 	flags := flag.NewFlagSet("host", flag.ExitOnError)
 	config := flags.String("mcp", mcpFile, "the mcp.json naming the server")
 	listen := flags.String("listen", ":7000", "the address the client's container connects to")
-	logPath := flags.String("log", outDir+"/tap.jsonl", "file to append the server's traffic to")
+	logPath := flags.String("log", "", "file to append the server's traffic to as well; the client's end logs it in any case")
 	_ = flags.Parse(args)
 	name, server, err := loadMCPServer(*config)
 	if err != nil {
@@ -154,19 +156,23 @@ func runHost(args []string) int {
 		fmt.Fprintf(os.Stderr, "host: %s: %v\n", name, err)
 		return 1
 	}
-	file, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // the run's own log
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "host:", err)
-		return 1
+	var log *tap.Log
+	if *logPath != "" {
+		file, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // the run's own log
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "host:", err)
+			return 1
+		}
+		defer func() { _ = file.Close() }()
+		log = tap.NewLog(file)
 	}
-	defer func() { _ = file.Close() }()
 	listener, err := net.Listen("tcp", *listen)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "host:", err)
 		return 1
 	}
 	fmt.Fprintf(os.Stderr, "host: %s listens on %s\n", name, listener.Addr())
-	if err := tap.Listen(listener, start, tap.NewLog(file)); err != nil {
+	if err := tap.Listen(listener, start, log); err != nil {
 		fmt.Fprintln(os.Stderr, "host:", err)
 		return 1
 	}
@@ -188,8 +194,9 @@ func relayAddress() string {
 }
 
 // relayClient is serve's end of the relay: it passes in to the relay and the
-// relay's answers to out until the server's end closes.
-func relayClient(address string, in io.Reader, out io.Writer, waitFor time.Duration) int {
+// relay's answers to out until the server's end closes, logging both ways as
+// process, one serve process for each server process.
+func relayClient(address string, in io.Reader, out io.Writer, waitFor time.Duration, log *tap.Log, process int) int {
 	conn, err := dialWhenListening(address, waitFor)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "serve:", err)
@@ -197,16 +204,13 @@ func relayClient(address string, in io.Reader, out io.Writer, waitFor time.Durat
 	}
 	defer func() { _ = conn.Close() }()
 	go func() {
-		_, _ = io.Copy(conn, in)
+		log.Pass(process, "client", in, conn)
 		// The end of the client's input ends the server's, which ends it.
 		if tcp, ok := conn.(*net.TCPConn); ok {
 			_ = tcp.CloseWrite()
 		}
 	}()
-	if _, err := io.Copy(out, conn); err != nil {
-		fmt.Fprintln(os.Stderr, "serve:", err)
-		return 1
-	}
+	log.Pass(process, "server", conn, out)
 	return 0
 }
 
