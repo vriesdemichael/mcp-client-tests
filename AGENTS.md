@@ -48,10 +48,14 @@ CI runs these on every pull request and on main (`.github/workflows/ci.yml`). Wo
 
 | Path | Holds |
 |---|---|
-| `main.go`, `run.go`, `container.go`, `verify.go`, `pins.go` | the command, the host side of a run, the container side, the verdict and the pins |
+| `compose.yaml` | the Compose project a run is, which a consumer's own file completes |
+| `image/` | the one image |
+| `main.go`, `verify.go`, `pins.go`, `fetch.go` | the command, the verdict, the pins, and fetching a client from its vendor |
+| `client.go`, `container.go`, `relay.go` | a client's service, the helpers its driver calls, and the relay with the server's end |
+| `run.go` | a run from this source on the host, for working on the harness |
 | `scripted/` | the scripted model, on OpenAI Chat Completions, OpenAI Responses and Anthropic Messages |
 | `tap/` | the logger between a client and the server |
 | `record/` | records, the matrix, `verify`, `stability`, and the readers of view reports |
-| `clients/<client>/` | each client's driver, its image, and its layout files |
+| `clients/<client>/` | each client's driver and entrypoint, and Claude Desktop's layout files |
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |

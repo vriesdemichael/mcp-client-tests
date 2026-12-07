@@ -1,6 +1,6 @@
 # ADR-006: Drivers wait on events, never on a fixed time
 
-A driver waits for something to happen: the model's answer, a call the view makes, the server answering a method, the server's traffic pausing after a step so a view's own calls fall inside the scenario. Every wait has a deadline, and a deadline passed fails the step, naming what never happened.
+A driver waits for something to happen: the model's answer, a call the view makes, the server answering a method, the server's traffic pausing after a step so a view's own calls fall inside the scenario. Every wait has a deadline, and a deadline passed fails the step, naming what never happened. An input a client is known to lose may be sent again a few times before the step fails; each such input is listed among the assumptions.
 
 A fixed wait stays only where a client's interface offers nothing to wait on, before a step and never between a view and what is recorded of it, and it is listed among the assumptions (ADR-010).
 
