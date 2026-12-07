@@ -294,9 +294,9 @@ func waitQuiet(path string, quiet time.Duration, deadline time.Time, timeout tim
 	}
 }
 
-// answered reports whether the tap logged a server process answering a
-// request of method made after since: the same process's answer to the same
-// id, since a client may start several processes, each counting ids anew.
+// answered reports whether the tap logged the server answering a request of
+// method made after since: the answer to the same id in the same scope, a
+// server process or an MCP session, since each counts its ids anew.
 func answered(path, method string, since time.Time) bool {
 	file, err := os.Open(path) //nolint:gosec // the run's own log
 	if err != nil {
@@ -304,8 +304,8 @@ func answered(path, method string, since time.Time) bool {
 	}
 	defer func() { _ = file.Close() }()
 	type key struct {
-		process int
-		id      string
+		scope string
+		id    string
 	}
 	asked := map[key]bool{}
 	scanner := bufio.NewScanner(file)
@@ -322,7 +322,7 @@ func answered(path, method string, since time.Time) bool {
 		if json.Unmarshal(entry.Message, &message) != nil || len(message.ID) == 0 {
 			continue
 		}
-		at := key{entry.Process, string(message.ID)}
+		at := key{entry.Scope(), string(message.ID)}
 		switch {
 		case entry.From == "client" && message.Method == method:
 			asked[at] = true

@@ -2,6 +2,7 @@ package record
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/vriesdemichael/mcp-client-tests/scripted"
+	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
 // The runs in testdata are real: bb's four scenarios against a local test
@@ -739,7 +741,7 @@ func TestViewsDeclaredByAnyProcessOfTheSurface(t *testing.T) {
 		if views {
 			capabilities["extensions"] = map[string]any{"io.modelcontextprotocol/ui": map[string]any{"mimeTypes": []any{"text/html;profile=mcp-app"}}}
 		}
-		return exchange{process: process, request: message{Method: "tools/list", Params: map[string]any{"_meta": map[string]any{
+		return exchange{conn: fmt.Sprintf("process %d", process), request: message{Method: "tools/list", Params: map[string]any{"_meta": map[string]any{
 			"io.modelcontextprotocol/clientInfo":         map[string]any{"name": "codex-mcp-client", "version": "0.174.0"},
 			"io.modelcontextprotocol/clientCapabilities": capabilities,
 			"io.modelcontextprotocol/protocolVersion":    "2026-07-28",
@@ -760,7 +762,7 @@ func TestViewsDeclaredByAnyProcessOfTheSurface(t *testing.T) {
 	if views.Status != NotHere {
 		t.Errorf("no process told of views: %+v", views)
 	}
-	initialize := byID(connectionChecks([]exchange{{process: 1, request: message{Method: "initialize", Params: map[string]any{}}}}))["connection.initialize"]
+	initialize := byID(connectionChecks([]exchange{{conn: "process 1", request: message{Method: "initialize", Params: map[string]any{}}}}))["connection.initialize"]
 	if initialize.Status != Untested {
 		t.Errorf("an initialize that names no client: %+v", initialize)
 	}
@@ -773,13 +775,13 @@ func TestSurfaceExchangesAreTheProcessesTheSurfaceUsed(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 12, 7, 11, 0, 0, 0, time.UTC)
 	at := func(seconds int, process int) exchange {
-		return exchange{at: start.Add(time.Duration(seconds) * time.Second), process: process}
+		return exchange{at: start.Add(time.Duration(seconds) * time.Second), conn: fmt.Sprintf("process %d", process)}
 	}
-	processes := func(exchanges []exchange) []int {
-		var out []int
+	processes := func(exchanges []exchange) []string {
+		var out []string
 		for _, e := range exchanges {
-			if !slices.Contains(out, e.process) {
-				out = append(out, e.process)
+			if !slices.Contains(out, e.conn) {
+				out = append(out, e.conn)
 			}
 		}
 		return out
@@ -787,14 +789,60 @@ func TestSurfaceExchangesAreTheProcessesTheSurfaceUsed(t *testing.T) {
 	// Two surfaces, the first ending at 60 s: process 1 served the first
 	// alone, process 2 both (started before either), process 3 the second.
 	all := []exchange{at(5, 2), at(10, 1), at(50, 1), at(55, 2), at(70, 3), at(80, 2)}
-	if got := processes(surfaceExchanges(all, time.Time{}, start.Add(60*time.Second))); !slices.Equal(got, []int{2, 1}) {
+	if got := processes(surfaceExchanges(all, time.Time{}, start.Add(60*time.Second))); !slices.Equal(got, []string{"process 2", "process 1"}) {
 		t.Errorf("the first surface used %v", got)
 	}
 	second := surfaceExchanges(all, start.Add(60*time.Second), start.Add(90*time.Second))
-	if got := processes(second); !slices.Equal(got, []int{2, 3}) {
+	if got := processes(second); !slices.Equal(got, []string{"process 2", "process 3"}) {
 		t.Errorf("the second surface used %v, want 2 and 3", got)
 	}
 	if second[0].at != start.Add(5*time.Second) {
 		t.Errorf("the shared process's set-up before the first surface was left out: %v", second[0].at)
+	}
+}
+
+// An HTTP server counts request ids anew in each MCP session, as a stdio
+// server does in each process, so an answer is paired within its session.
+// A request the server answered outside any session is paired within the
+// HTTP request that carried both.
+func TestExchangesPairAnHTTPServersAnswersPerSession(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 7, 11, 0, 0, 0, time.UTC)
+	entry := func(seconds int, session string, request int, from, message string) tap.Entry {
+		return tap.Entry{Time: start.Add(time.Duration(seconds) * time.Second), Session: session, Request: request, From: from, Message: json.RawMessage(message)}
+	}
+	all := exchanges([]tap.Entry{
+		entry(1, "", 1, "client", `{"jsonrpc":"2.0","id":1,"method":"server/discover"}`),
+		entry(1, "", 2, "client", `{"jsonrpc":"2.0","id":1,"method":"server/discover"}`),
+		entry(2, "", 2, "server", `{"jsonrpc":"2.0","id":1,"result":{"second":true}}`),
+		entry(2, "", 1, "server", `{"jsonrpc":"2.0","id":1,"result":{"first":true}}`),
+		entry(3, "a", 3, "client", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"show"}}`),
+		entry(3, "b", 4, "client", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list"}}`),
+		entry(4, "b", 4, "server", `{"jsonrpc":"2.0","id":2,"result":{"structuredContent":{"from":"b"}}}`),
+		entry(5, "a", 3, "server", `{"jsonrpc":"2.0","id":2,"result":{"structuredContent":{"from":"a"}}}`),
+	})
+	if len(all) != 4 {
+		t.Fatalf("%d exchanges, want 4", len(all))
+	}
+	answered := func(e exchange) string {
+		if e.response == nil {
+			return "none"
+		}
+		encoded, _ := json.Marshal(e.response.Result)
+		return string(encoded)
+	}
+	want := []struct{ conn, answer string }{
+		{"http", `{"first":true}`},
+		{"http", `{"second":true}`},
+		{"session a", `{"structuredContent":{"from":"a"}}`},
+		{"session b", `{"structuredContent":{"from":"b"}}`},
+	}
+	for i, w := range want {
+		if all[i].conn != w.conn || answered(all[i]) != w.answer {
+			t.Errorf("exchange %d (%s) is in %q and answered %s, want %q and %s", i, all[i].request.Method, all[i].conn, answered(all[i]), w.conn, w.answer)
+		}
+	}
+	if note := connections([]string{"session a"}); note != "MCP sessions" {
+		t.Errorf("sessions are called %q", note)
 	}
 }

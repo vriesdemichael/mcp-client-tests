@@ -149,15 +149,19 @@ type message struct {
 }
 
 type exchange struct {
-	at       time.Time
-	process  int
+	at time.Time
+	// conn is the connection the request travelled in (tap.Entry.Connection).
+	conn     string
 	request  message
 	response *message
 }
 
-// exchanges pairs each request the client sent with the server's answer.
-// A log written before the tap logged each line ahead of passing it on can
-// hold an answer before its request, so an answer waits for its request too.
+// exchanges pairs each request the client sent with the server's answer: the
+// server's message with the same id in the same scope, which is the server
+// process for a stdio server and the MCP session for an HTTP server, since
+// each counts its ids anew (tap.Entry.Scope). A log written before the tap
+// logged each line ahead of passing it on can hold an answer before its
+// request, so an answer waits for its request too.
 func exchanges(entries []tap.Entry) []exchange {
 	var out []exchange
 	open := map[string]int{}
@@ -167,10 +171,10 @@ func exchanges(entries []tap.Entry) []exchange {
 		if json.Unmarshal(entry.Message, &m) != nil {
 			continue
 		}
-		key := fmt.Sprintf("%d/%s", entry.Process, m.ID)
+		key := entry.Scope() + "/" + string(m.ID)
 		switch {
 		case entry.From == "client" && m.Method != "" && len(m.ID) > 0:
-			e := exchange{at: entry.Time, process: entry.Process, request: m}
+			e := exchange{at: entry.Time, conn: entry.Connection(), request: m}
 			if answer, ok := early[key]; ok {
 				e.response = &answer
 				delete(early, key)
@@ -259,20 +263,21 @@ func within(all []exchange, start, end time.Time) []exchange {
 	return out
 }
 
-// surfaceExchanges are the exchanges up to end of the server processes a
-// surface used: those with traffic after the previous surface ended. A
-// process may serve several surfaces, as Claude Desktop's does, but one only
-// an earlier surface used says nothing of this one.
+// surfaceExchanges are the exchanges up to end of the connections a surface
+// used: the server processes, or the MCP sessions of an HTTP server, with
+// traffic after the previous surface ended. A connection may serve several
+// surfaces, as Claude Desktop's does, but one only an earlier surface used
+// says nothing of this one.
 func surfaceExchanges(all []exchange, after, end time.Time) []exchange {
-	used := map[int]bool{}
+	used := map[string]bool{}
 	for _, e := range all {
 		if e.at.After(after) && !e.at.After(end) {
-			used[e.process] = true
+			used[e.conn] = true
 		}
 	}
 	var out []exchange
 	for _, e := range within(all, time.Time{}, end) {
-		if used[e.process] {
+		if used[e.conn] {
 			out = append(out, e)
 		}
 	}
@@ -284,16 +289,16 @@ func surfaceExchanges(all []exchange, after, end time.Time) []exchange {
 // each request. A client may connect more than once; the last word counts.
 func connectionChecks(inSurface []exchange) []Check {
 	const group = "Connection"
-	// What each server process was told, the last word of each; a client
-	// may start a process for work of its own that declares less, such as
-	// Codex after a view's call, so views count as declared when any process
-	// in the surface was told of them.
+	// What each connection was told, the last word of each; a client may
+	// start a server process for work of its own that declares less, such as
+	// Codex after a view's call, so views count as declared when any
+	// connection in the surface was told of them.
 	type declaration struct {
 		info, capabilities map[string]any
 		protocol           any
 	}
-	var order []int
-	told := map[int]declaration{}
+	var order []string
+	told := map[string]declaration{}
 	for _, e := range inSurface {
 		params := e.request.Params
 		var d declaration
@@ -314,10 +319,10 @@ func connectionChecks(inSurface []exchange) []Check {
 		if d.info == nil {
 			continue
 		}
-		if _, seen := told[e.process]; !seen {
-			order = append(order, e.process)
+		if _, seen := told[e.conn]; !seen {
+			order = append(order, e.conn)
 		}
-		told[e.process] = d
+		told[e.conn] = d
 	}
 	if len(order) == 0 {
 		return []Check{{ID: "connection.initialize", Label: "Client starts the server", Group: group, Status: Untested,
@@ -330,17 +335,17 @@ func connectionChecks(inSurface []exchange) []Check {
 	}
 	chosen := told[order[len(order)-1]]
 	declaring := 0
-	for _, process := range order {
-		if _, ok := viewsOf(told[process]); ok {
+	for _, conn := range order {
+		if _, ok := viewsOf(told[conn]); ok {
 			declaring++
-			chosen = told[process]
+			chosen = told[conn]
 		}
 	}
 	views := Check{ID: "connection.declares_views", Label: "Declares MCP Apps views", Group: group, Status: NotHere}
 	if declared, ok := viewsOf(chosen); ok {
 		views.Status, views.Value = Works, compact(declared)
 		if declaring < len(order) {
-			views.Note = fmt.Sprintf("%d of %d server processes were told of them", declaring, len(order))
+			views.Note = fmt.Sprintf("%d of %d %s were told of them", declaring, len(order), connections(order))
 		}
 	}
 	return []Check{
@@ -349,6 +354,15 @@ func connectionChecks(inSurface []exchange) []Check {
 		{ID: "connection.protocol", Label: "Protocol version", Group: group, Status: Works, Value: fmt.Sprint(chosen.protocol)},
 		views,
 	}
+}
+
+// connections is what the connections in order are: server processes, or an
+// HTTP server's MCP sessions.
+func connections(order []string) string {
+	if strings.HasPrefix(order[0], "process ") {
+		return "server processes"
+	}
+	return "MCP sessions"
 }
 
 // scenarioChecks follow one scenario through the model's log and the tap's.

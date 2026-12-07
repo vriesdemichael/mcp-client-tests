@@ -14,8 +14,10 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"sync"
@@ -29,13 +31,50 @@ const MaxKept = 256 << 10
 // Entry is one logged message.
 type Entry struct {
 	Time time.Time `json:"time"`
-	// Process is the server process's id: a client may start several.
+	// Process is the server process's id for a stdio server: a client may
+	// start several. It is 0 for an HTTP server.
 	Process int `json:"process"`
+	// Session is the MCP session that a message to or from an HTTP server
+	// belongs to: the Mcp-Session-Id header of its HTTP request, or, for a
+	// request that carried none, such as initialize, the one that the
+	// server's answer gave. It is empty for a stdio server, and for an HTTP
+	// server that gives no session ids.
+	Session string `json:"session,omitempty"`
+	// Request is the proxy's number for the HTTP request that a message to
+	// or from an HTTP server travelled in, counted from 1. It is 0 for a
+	// stdio server.
+	Request int `json:"request,omitempty"`
 	// From is "client" or "server".
 	From string `json:"from"`
 	Size int    `json:"size"`
 	// Message is the JSON-RPC message, with a large _meta replaced by its size.
 	Message json.RawMessage `json:"message"`
+}
+
+// Connection names what a message travelled in, as a client sees it: a
+// server process for a stdio server, or an MCP session for an HTTP server.
+// An HTTP server that gives no session ids tells its clients apart by
+// nothing, so all its traffic is one connection.
+func (e Entry) Connection() string {
+	switch {
+	case e.Request == 0:
+		return fmt.Sprintf("process %d", e.Process)
+	case e.Session != "":
+		return "session " + e.Session
+	default:
+		return "http"
+	}
+}
+
+// Scope names where a request's id is unique, so that its answer is the
+// server's message with the same id in the same scope. The scope is the
+// connection, or, for an HTTP server that gives no session ids, the HTTP
+// request that carried both the request and its answer.
+func (e Entry) Scope() string {
+	if e.Request > 0 && e.Session == "" {
+		return fmt.Sprintf("request %d", e.Request)
+	}
+	return e.Connection()
 }
 
 // Log writes entries as JSON lines, one at a time, for any number of
@@ -56,10 +95,23 @@ func (l *Log) Pass(process int, from string, in io.Reader, out io.Writer) {
 }
 
 func (l *Log) write(process int, from string, line []byte) {
+	l.add(Entry{Process: process, From: from}, line)
+}
+
+// HTTP logs one message to or from an HTTP server, as said by from
+// ("client" or "server"), which travelled in the HTTP request numbered
+// request, in session (empty when the server gives no session ids). A nil
+// log logs nothing.
+func (l *Log) HTTP(session string, request int, from string, message []byte) {
+	l.add(Entry{Session: session, Request: request, From: from}, message)
+}
+
+// add logs entry with message as its message, at the time it is called.
+func (l *Log) add(entry Entry, message []byte) {
 	if l == nil {
 		return
 	}
-	entry := Entry{Time: time.Now().UTC(), Process: process, From: from, Size: len(line), Message: trimmed(line)}
+	entry.Time, entry.Size, entry.Message = time.Now().UTC(), len(message), trimmed(message)
 	encoded, err := json.Marshal(entry)
 	if err != nil {
 		return
@@ -119,10 +171,22 @@ func Session(server *exec.Cmd, in io.Reader, out io.Writer, log *Log) int {
 	return 0
 }
 
+// TransportPath is where the relay's end in the server's container says
+// which transport it serves, "stdio" or "http", to an HTTP GET. A client's
+// container asks before it configures the client.
+const TransportPath = "/.clienttests/transport"
+
+// transportProbe is how the GET for TransportPath starts on the wire. An
+// MCP message starts with "{", so a connection that starts with "G" is not
+// a client of the server.
+const transportProbe = "GET " + TransportPath
+
 // Listen accepts connections on listener until it is closed, and for each
 // starts a server process from start, connected to it through Session, so a
-// client gets a process of its own each time it connects. When the server
-// exits, its connection is closed, which ends the client's end. A nil log
+// client gets a process of its own each time it connects. The process starts
+// when the client sends its first byte. When the server exits, its
+// connection is closed, which ends the client's end. A connection that asks
+// for TransportPath is answered "stdio" and starts no process. A nil log
 // logs nothing: the client's end logs the traffic too.
 func Listen(listener net.Listener, start func() *exec.Cmd, log *Log) error {
 	for {
@@ -135,7 +199,23 @@ func Listen(listener net.Listener, start func() *exec.Cmd, log *Log) error {
 		}
 		go func() {
 			defer func() { _ = conn.Close() }()
-			Session(start(), conn, conn, log)
+			in := bufio.NewReader(conn)
+			first, err := in.Peek(1)
+			if err != nil {
+				return
+			}
+			if first[0] == transportProbe[0] {
+				if asked, _ := in.Peek(len(transportProbe)); string(asked) == transportProbe {
+					// The whole request is read first: a connection closed
+					// with unread input is reset, and the answer lost.
+					if _, err := http.ReadRequest(in); err != nil {
+						return
+					}
+					_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nstdio")
+					return
+				}
+			}
+			Session(start(), in, conn, log)
 		}()
 	}
 }
