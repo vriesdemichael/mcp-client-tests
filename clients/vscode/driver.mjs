@@ -118,7 +118,13 @@ fs.writeFileSync(path.join(user, "settings.json"), JSON.stringify({
   "editor.accessibilitySupport": "on",
   "chat.mcp.discovery.enabled": { "claude-desktop": false, "copilot": false, "windsurf": false, "cursor-global": false, "cursor-workspace": false },
 }));
-fs.writeFileSync(path.join(user, "mcp.json"), JSON.stringify({ servers: { [config.server]: { type: "stdio", command: CT, args: ["serve"] } } }));
+// The server under test: `clienttests serve` for a stdio server, or the
+// harness's proxy for an HTTP one, as /opt/clienttests/server.json says.
+const served = fs.existsSync("/opt/clienttests/server.json")
+  ? JSON.parse(fs.readFileSync("/opt/clienttests/server.json", "utf8")) : { type: "stdio" };
+fs.writeFileSync(path.join(user, "mcp.json"), JSON.stringify({ servers: { [config.server]: served.type === "http"
+  ? { type: "http", url: served.url }
+  : { type: "stdio", command: CT, args: ["serve"] } } }));
 const vscodeLog = fs.openSync("/out/vscode.log", "w");
 const code = spawn(path.join(VSCODE, "code"), [
   "--no-sandbox", "--disable-gpu", "--password-store=basic", `--remote-debugging-port=${PORT}`,

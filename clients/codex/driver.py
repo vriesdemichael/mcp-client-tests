@@ -348,6 +348,15 @@ def runtime_record(version):
 
 def main():
     os.makedirs(f"{HOME}/.codex", exist_ok=True)
+    # The server under test: `clienttests serve` for a stdio server, or the
+    # harness's proxy for an HTTP one, as /opt/clienttests/server.json says.
+    served = {"type": "stdio"}
+    if os.path.exists("/opt/clienttests/server.json"):
+        served = json.load(open("/opt/clienttests/server.json"))
+    if served["type"] == "http":
+        server = f'url = "{served["url"]}"'
+    else:
+        server = f'command = "{CT}"\nargs = ["serve"]'
     with open(f"{HOME}/.codex/config.toml", "w") as config:
         config.write(f'''model = "gpt-6-sol"
 model_provider = "scripted"
@@ -362,8 +371,7 @@ env_key = "SCRIPTED_KEY"
 requires_openai_auth = false
 
 [mcp_servers.{SERVER}]
-command = "{CT}"
-args = ["serve"]
+{server}
 default_tools_approval_mode = "approve"
 ''')
     env = dict(os.environ, HOME=HOME, SCRIPTED_KEY="placeholder", DISPLAY=":99")

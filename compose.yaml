@@ -9,7 +9,8 @@
 #   clienttests.json   the server's name and the scenarios
 #   mcp.json           the server, as one entry in the common mcp.json shape
 #   expected/          the expected results, one file a client surface
-#   compose.yaml       the consumer's services: at least the server's image
+#   compose.yaml       the consumer's services: a stdio server's image, or the
+#                      service an HTTP server's URL names
 #   clienttests.env    optional: CLIENTTESTS_HAVE and CLIENTTESTS_VAR_NAME=value
 #
 # A client's container sees clienttests.json and expected/ alone. The
@@ -68,11 +69,15 @@ services:
     command: [claude-code]
     volumes: ["${CLIENTTESTS_CACHE:-cache}:/cache", ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/claude-code:/out]
 
-  # The server under test, in the image the consumer's file gives, started
-  # by the relay once for each connection a client makes. The relay is the
-  # harness's binary, mounted from the harness image, which is built for
-  # linux/amd64: the server's image runs on that platform too.
+  # A stdio server under test, in the image the consumer's file gives,
+  # started by the relay once for each connection a client makes. The relay
+  # is the harness's binary, mounted from the harness image, which is built
+  # for linux/amd64: the server's image runs on that platform too. For an
+  # HTTP server, mcp.json gives its URL, and this container is the proxy in
+  # front of it: the consumer's file may leave out the image, and the
+  # harness image serves.
   server:
+    image: ${CLIENTTESTS_IMAGE:?name the harness image}
     entrypoint: ["/clienttests/clienttests", "host", "-mcp", "/consumer/mcp.json", "-listen", ":7000"]
     command: []
     platform: linux/amd64
