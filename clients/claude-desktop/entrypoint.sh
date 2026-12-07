@@ -9,6 +9,11 @@ install -d -o root -g root -m 755 /etc/claude-desktop
 node -e '
 const config = require("/opt/clienttests/clienttests.json");
 const tools = [...new Set(config.scenarios.flatMap((s) => s.messages.map((m) => (/SCRIPT[ _]([\w.-]+)/.exec(m) || [])[1]).filter(Boolean)))];
+// The server under test: `clienttests serve` for a stdio server, or the
+// harness proxy for an HTTP one, as /opt/clienttests/server.json says.
+const served = require("fs").existsSync("/opt/clienttests/server.json") ? require("/opt/clienttests/server.json") : { type: "stdio" };
+const server = served.type === "http" ? { transport: "http", url: served.url }
+  : { transport: "stdio", command: "/usr/local/bin/clienttests", args: ["serve"] };
 console.log(JSON.stringify({
   inferenceProvider: "gateway",
   inferenceGatewayBaseUrl: "http://127.0.0.1:18080",
@@ -17,7 +22,7 @@ console.log(JSON.stringify({
   deploymentMode: "3p",
   disableNonessentialTelemetry: true,
   disableEssentialTelemetry: true,
-  managedMcpServers: [{ name: config.server, transport: "stdio", command: "/usr/local/bin/clienttests", args: ["serve"],
+  managedMcpServers: [{ name: config.server, ...server,
     toolPolicy: Object.fromEntries(tools.map((t) => [t, "allow"])) }],
 }, null, 2));' > /etc/claude-desktop/managed-settings.json
 chmod 644 /etc/claude-desktop/managed-settings.json

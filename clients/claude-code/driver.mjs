@@ -48,7 +48,13 @@ const configDir = path.join(home, "config");
 const workdir = path.join(home, "work");
 fs.mkdirSync(workdir);
 const mcpConfig = path.join(home, "mcp.json");
-fs.writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { [SERVER]: { type: "stdio", command: CT, args: ["serve"] } } }));
+// The server under test: `clienttests serve` for a stdio server, or the
+// harness's proxy for an HTTP one, as /opt/clienttests/server.json says.
+const served = fs.existsSync("/opt/clienttests/server.json")
+  ? JSON.parse(fs.readFileSync("/opt/clienttests/server.json", "utf8")) : { type: "stdio" };
+fs.writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { [SERVER]: served.type === "http"
+  ? { type: "http", url: served.url }
+  : { type: "stdio", command: CT, args: ["serve"] } } }));
 const env = {
   ...process.env,
   CLAUDE_CONFIG_DIR: configDir,
