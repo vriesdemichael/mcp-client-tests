@@ -46,6 +46,7 @@ type mcpServer struct {
 	Args    []string          `json:"args,omitempty"`
 	Env     map[string]string `json:"env,omitempty"`
 	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 // loadMCPServer reads the one server an mcp.json names, under mcpServers
@@ -104,9 +105,6 @@ func expandEnv(value string, lookup func(string) (string, bool)) (string, error)
 // serverCommand is how host starts the server for each connection: the
 // entry's command, arguments and environment over the container's own.
 func serverCommand(server mcpServer, environ []string, lookup func(string) (string, bool)) (func() *exec.Cmd, error) {
-	if server.URL != "" || server.Type == "http" || server.Type == "sse" {
-		return nil, errors.New("an HTTP server is reached by URL through the harness's proxy, which is not built yet; give a stdio server's command")
-	}
 	if server.Command == "" {
 		return nil, errors.New("the entry has no command")
 	}
@@ -151,7 +149,18 @@ func runHost(args []string) int {
 		fmt.Fprintln(os.Stderr, "host:", err)
 		return 1
 	}
-	start, err := serverCommand(server, os.Environ(), os.LookupEnv)
+	overHTTP, err := servesHTTP(server)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "host: %s: %v\n", name, err)
+		return 1
+	}
+	var start func() *exec.Cmd
+	var target *httpTarget
+	if overHTTP {
+		target, err = targetOf(server, os.LookupEnv)
+	} else {
+		start, err = serverCommand(server, os.Environ(), os.LookupEnv)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "host: %s: %v\n", name, err)
 		return 1
@@ -171,8 +180,14 @@ func runHost(args []string) int {
 		fmt.Fprintln(os.Stderr, "host:", err)
 		return 1
 	}
-	fmt.Fprintf(os.Stderr, "host: %s listens on %s\n", name, listener.Addr())
-	if err := tap.Listen(listener, start, log); err != nil {
+	if overHTTP {
+		fmt.Fprintf(os.Stderr, "host: %s at %s, through the proxy on %s\n", name, target.url.Redacted(), listener.Addr())
+		err = serveHostProxy(listener, target, log)
+	} else {
+		fmt.Fprintf(os.Stderr, "host: %s listens on %s\n", name, listener.Addr())
+		err = tap.Listen(listener, start, log)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "host:", err)
 		return 1
 	}

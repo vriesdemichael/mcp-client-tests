@@ -16,6 +16,7 @@ COPY *.go ./
 COPY record ./record
 COPY scripted ./scripted
 COPY tap ./tap
+COPY proxy ./proxy
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /clienttests .
 
 # What the clients need of the system: the Depends of each pinned client's

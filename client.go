@@ -63,6 +63,13 @@ func runClientService(args []string) int {
 	if err := emptyFolder(outDir); err != nil {
 		return fail(err)
 	}
+	// The client reaches a stdio server through serve, and an HTTP server
+	// through the proxy that this process runs for the whole run.
+	stopProxy, err := connectServer(os.Getenv(relayEnv), clientProxyAddress, mounted, filepath.Join(outDir, "tap.jsonl"))
+	if err != nil {
+		return fail(err)
+	}
+	defer stopProxy()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	dir, fetched, err := fetchClient(ctx, client, *version, *cache, *pinsPath)
 	cancel()

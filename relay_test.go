@@ -233,9 +233,6 @@ func TestServerCommandFillsTheEnvironment(t *testing.T) {
 	if _, err := serverCommand(mcpServer{Command: "acme", Env: map[string]string{"TOKEN": "${MISSING}"}}, nil, lookup); err == nil || !strings.Contains(err.Error(), "MISSING is not set") {
 		t.Errorf("a missing variable: %v", err)
 	}
-	if _, err := serverCommand(mcpServer{URL: "http://acme/mcp"}, nil, lookup); err == nil || !strings.Contains(err.Error(), "proxy") {
-		t.Errorf("an HTTP server: %v", err)
-	}
 	if _, err := serverCommand(mcpServer{}, nil, lookup); err == nil {
 		t.Error("an entry without a command was taken")
 	}
