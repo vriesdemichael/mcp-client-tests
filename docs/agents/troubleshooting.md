@@ -1,0 +1,89 @@
+# Troubleshooting
+
+This page lists the messages that a run prints when something goes wrong, in the order a run meets them: setting up, fetching the client, starting the server, driving the client, and judging the run. Each entry says what the message means and what to do.
+
+Always look at the evidence before you change anything. The run's folder, `out/<client>/`, holds the screenshots, the text each view drew, and the logs ([running.md](running.md#the-runs-folder)). The server's own errors are in the server container's log, which `docker compose ... logs server` shows.
+
+## Setting up
+
+These lines start with `client:` and stop the run before the client starts.
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `<path>: a config needs a server name and scenarios` | `clienttests.json` has no `server` field, or no scenarios. | Add them ([scenarios.md](scenarios.md)). |
+| `scenario <name> gives both steps and messages` | A scenario has both `steps` and `messages`. | Keep one of the two. |
+| `scenario <name>, step <n>: a step is one of say, press or await_view_call` | A step has none of the three, or more than one. | Give each step exactly one. |
+| `scenario <name> says nothing` | A scenario has no `say` step and no message. | Every scenario sends at least one message. |
+| `scenario <name> holds ${NAME}, which no -var fills` | A variable is used and `CLIENTTESTS_VAR_NAME` is not set. | Set it in `clienttests.env` ([consumer-folder.md](consumer-folder.md#clienttestsenv)), or add a `needs` that skips the scenario when its data is missing. |
+| `-var NAME: a value may not hold quotes, backslashes or control characters` | A variable's value would break the JSON it lands in. | Use a value without those characters, such as an id. |
+| `CLIENTTESTS_RELAY names no relay: ...` | The client's container was started without the harness's `compose.yaml`. | Run with both Compose files, the harness's first ([running.md](running.md#run-one-client)). |
+
+## Fetching the client
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `<url> does not match its checksum: it hashes to <x>, the checksum is <y>` | The vendor's file is not the one that the harness pinned. The harness refuses it. | Nothing in the consumer causes this. Update the harness, or report it to the harness. |
+| `<url> answered 404 Not Found` | The vendor no longer offers the pinned version. | Update the harness to a release that pins a version the vendor still offers. |
+| `downloading <url>: ...` | The download failed. | Check the machine's internet access and any proxy. |
+
+## Starting the server
+
+These come from the relay. The first three appear in the server container's log, and the client then fails to connect. The last one appears in the client's output.
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `<path> names <n> servers [<names>] under mcpServers or servers; the harness tests one` | `mcp.json` names more than one server. | Keep the one under test. |
+| `the entry has no command` | The entry in `mcp.json` gives no `command`. | Give the server's program ([consumer-folder.md](consumer-folder.md#mcpjson)). |
+| `env <NAME>: <VAR> is not set` or `args: <VAR> is not set` | `mcp.json` uses `${VAR}`, and the server's container has no such variable. | Set it in the server's `environment` or `env_file` in your `compose.yaml`. |
+| `nothing listened at the relay's address <address> within <time>` | The client's side could not reach the server's container. | Check that the server's container started: `docker compose ... ps` and its log. Its image must run on `linux/amd64`. |
+
+When the server starts and then fails, the client usually shows a connection error, and `connection.initialize` is `untested` with the note `the client never said who it is`. The server container's log holds the server's error output.
+
+## Driving the client
+
+A driver that fails ends the run with `clienttests: the <client> driver ended with <code>; its log and screenshots are in the run's folder`. A step that fails does not stop the run. The scenario gets the status `timeout` or `failed` in `driver.json`, with a note, and its check "Conversation finishes" is `fails` with that note.
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `layout drift at: <step>` | The client's window changed, so the driver could not find something in it. The driver wrote `drift-*` files with a screenshot and the accessibility tree. | This comes from the client, never from your server. Update the harness, or report it with the `drift-*` files ([clients.md](clients.md#layout-files)). |
+| `the view never called <tool> with <argument> within <time>` | An `await_view_call` step waited, and the view did not make that call. | Look at the scenario's screenshot and `.view.txt`. If the view drew, check that it calls `<tool>` with the argument `<argument>`. If it did not draw, see "View draws" below. |
+| `the view called <tool>, but the server's traffic did not pause for <time> within <time>` | The view made the call, but kept calling the server without a pause. | The view calls in a loop. Look at the scenario's lines in `tap.jsonl` to see which calls repeat. |
+| `the server's traffic did not pause` | After the scenario, the server's traffic did not stop. | The same as above: a view or the client keeps calling. |
+| `no answer to <message>` | The model's answer to a message never came. | Look at `model.jsonl`: whether the client asked the model at all, and whether the tool call reached the server in `tap.jsonl`. A tool that never answers holds the conversation. |
+| `timed out after <time> waiting for <n> answered results (have <m>)` | The driver waited for the model to answer a tool's result, and it did not come. | Check that the server answered the call (`tap.jsonl`). A server that answers with an error is still an answer. |
+
+## Judging the run
+
+| Message | Meaning | What to do |
+|---|---|---|
+| `clienttests: the run recorded no client surface: no scenario ran` | The driver ran no scenario. Either it failed early, or every scenario was skipped for its `needs`. A skipped scenario is recorded only in the client surfaces where the driver ran another scenario. | Look at the client's output and the driver's log. Check that `CLIENTTESTS_HAVE` provides what at least one scenario needs. |
+| `expected an expected file ..., got none` | The client surface has no expected file yet. | Look at the run, then accept it ([running.md](running.md#accepting-a-change)). |
+| `expected a record of the surface (...), got none: the driver ran no scenario there` | The driver did not reach a client surface that `expected/` holds. | Look at the screenshots of that surface. A driver that stops early, such as for layout drift, leaves later surfaces unrecorded. |
+| `[client version]: expected <a>, got <b>` | The client's version differs from the expected file's. | The harness was updated and moved the client's pin. Read the harness's release note, run every client, and accept the new results with the reason. |
+| `<id> [<label>]: expected ..., got ...` | A check measured something else than the expected file holds. | Read the check's meaning in [records.md](records.md), then the evidence. |
+
+## Common check failures
+
+### View draws: `fails (no view's text appeared)`
+
+The client read the view's page, but no text appeared in the view.
+
+1. Open the scenario's screenshot. A blank frame usually means the page threw an error before it drew.
+2. Check that the page works without network access to anything but its own resources, because the client's content security policy blocks addresses the page does not declare.
+3. Check that the page draws from the tool's result as the host hands it over, and not from something only one client gives.
+
+### View draws: `fails (shows no "<text>")`
+
+The view drew, but not the text that `expect_view_text` names. Read the scenario's `.view.txt` file to see what it drew instead.
+
+### Model's call reaches the server: `fails (the model never called it)`
+
+The model did not call the tool. Check the scenario's script: the tool's name must be the server's name for it, without a prefix, and the client must offer it. "Model is offered the tool" says whether the client offered it.
+
+### What the model gets back: `fails (the server answered with an error: ...)`
+
+The server answered the call with an error result. The note holds the error's text, and the server container's log may hold more.
+
+### A check that differs only sometimes
+
+Run the client twice and compare the runs with `stability` ([running.md](running.md#a-value-that-varies-between-runs)). A value that varies is compared by status. A status that varies is a bug to fix, usually a view or a server that depends on timing.

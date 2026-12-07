@@ -1,0 +1,156 @@
+# Running clients and reading the result
+
+A run tests one client. It is a Docker Compose project made of the harness's `compose.yaml` and the consumer's own `compose.yaml` ([consumer-folder.md](consumer-folder.md)).
+
+## Run one client
+
+```sh
+export CLIENTTESTS_IMAGE=<the harness's image>
+docker compose --project-directory tests/clients -p clienttests-vscode \
+  -f <harness>/compose.yaml -f tests/clients/compose.yaml \
+  up --exit-code-from vscode vscode
+```
+
+- `--project-directory` is the consumer folder.
+- `-p` names the project. Give each client a project of its own, such as `clienttests-<client>`. The client cache is a volume of the project, so the client is downloaded once for each project name.
+- The two `-f` files are the harness's file first and the consumer's file second.
+- `up ... vscode` starts the client's service and, through its dependencies, the server and any backend.
+- `--exit-code-from vscode` makes the command's exit code the client's verdict: 0 when every client surface measured what is expected, and not 0 otherwise.
+
+The client is one of `vscode`, `codex`, `claude-desktop` and `claude-code`. Replace it in the three places: the project name, `--exit-code-from`, and the service.
+
+After the run, remove the project's containers with the same files and project name:
+
+```sh
+docker compose --project-directory tests/clients -p clienttests-vscode \
+  -f <harness>/compose.yaml -f tests/clients/compose.yaml down
+```
+
+`down` keeps the cache volume. `down -v` removes it, and the next run downloads the client again.
+
+## Run several clients
+
+Run each client in its own project. Projects share nothing, so they can run at the same time:
+
+```sh
+for client in vscode codex claude-desktop claude-code; do
+  docker compose --project-directory tests/clients -p "clienttests-$client" \
+    -f <harness>/compose.yaml -f tests/clients/compose.yaml \
+    up --exit-code-from "$client" "$client" > "$client.log" 2>&1 &
+done
+wait
+```
+
+Each project starts its own server container, so a backend that runs as a service starts once for each project too. A backend on the host is shared by all of them.
+
+## The verdict
+
+The last lines of the client's output give the verdict.
+
+When every client surface is as expected:
+
+```
+clienttests verify: 2 client surfaces as expected
+```
+
+When something differs:
+
+```
+clienttests verify: 1 difference(s) in vscode (chat)
+  vscode (chat) note_card.view_drew [View draws]: expected works: Buy milk, got fails (no view's text appeared)
+A difference is a change of behaviour: fix it, or, when it is meant, accept the run's records.json with clienttests verify -accept and say why in the change.
+```
+
+Each difference names the client surface, the check's id and label, what the expected file holds, and what the run measured, with the check's note in parentheses. [records.md](records.md#differences) lists every kind of difference.
+
+Two other lines can come before the verdict:
+
+- `clienttests: the vscode driver ended with 1; its log and screenshots are in the run's folder`. The driver failed, so the run fails even when the records match.
+- `clienttests: the run recorded no client surface: no scenario ran`. Nothing was recorded, so nothing could be judged.
+
+A run can also stop before it drives the client, with a line that starts with `client:`. [troubleshooting.md](troubleshooting.md) lists those messages.
+
+## The run's folder
+
+Each run writes to `out/<client>/` in the consumer folder. The client's container empties the folder when it starts, so the folder holds one run. Copy it elsewhere to keep it. Its files are written by root.
+
+| File | Written for | What it holds |
+|---|---|---|
+| `records.json` | every client | the records of the run, one for each client surface ([records.md](records.md#recordsjson)) |
+| `matrix.md` | every client | the records as tables, one column for each client surface |
+| `driver.json` | every client | the driver's account: the client, its version and mode, and each scenario with its client surface, start, end and status (`answered`, `timeout`, `skipped` or `failed`), with a note |
+| `model.jsonl` | every client | the scripted model's log: one line for each request, with the tools offered, what was said, the call made and the result given back |
+| `model.err` | every client | the scripted model's own errors |
+| `tap.jsonl` | every client | every message between the client and the server, in both directions, one line each, with the time, the direction and the server process |
+| `<scenario>-<surface>.png` | VS Code, Codex, Claude Desktop | a screenshot at the end of the scenario |
+| `<scenario>-<surface>.view.txt` | VS Code, Codex, Claude Desktop | the text that the views drew in the scenario |
+| `runtime.json` | Codex, Claude Desktop, Claude Code | what the client fetched or ran besides its pinned build, such as Claude Desktop's Claude Code engine |
+| `composer.jsonl` | Claude Desktop | text that a view left waiting in the message box |
+| `<scenario>-<n>.jsonl`, `<scenario>.transcript.jsonl` | Claude Code | each session's output and transcript |
+| `vscode.log`, `app.log`, `app-main.log`, `app.out` | VS Code, Codex, Claude Desktop | the client's own log |
+| other `.png` files, such as `00-home.png` | VS Code, Codex, Claude Desktop | screenshots of the client as it started |
+| `drift-*` | VS Code, Codex, Claude Desktop | a screenshot and the accessibility tree at the step where the driver could not find what it looks for ([clients.md](clients.md#layout-files)) |
+| `calibrate/` | VS Code, Codex, Claude Desktop | with `DRIVE=calibrate`, a screenshot and the accessibility tree of every step |
+
+When a check fails, start with the screenshot and the `.view.txt` file of its scenario, then the scenario's lines in `tap.jsonl` and `model.jsonl`.
+
+## The harness's commands
+
+The harness's image holds the `clienttests` command. Run it with the consumer folder mounted:
+
+```sh
+docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" <command> <arguments>
+```
+
+| Command | What it does |
+|---|---|
+| `verify -expected expected out/vscode out/codex` | Compares every `records.json` under the given folders with its expected file, and prints the verdict and the folder that holds each difference's evidence. Exits with 1 when something differs. |
+| `verify -json -expected expected out/vscode` | The same, printed as JSON: `{"pass": ..., "summary": ..., "differences": [...]}`. |
+| `verify -accept -expected expected out/vscode` | Writes the expected files from the run's records ([Accepting a change](#accepting-a-change)). |
+| `stability <run folder> <run folder>...` | Compares repeated runs, and names every check that did not measure the same in all of them. Exits with 1 when one did not. |
+| `stability -mark expected <run folder> <run folder>...` | The same, and marks those checks in the expected files to be compared by status ([A value that varies between runs](#a-value-that-varies-between-runs)). |
+| `matrix -out matrix.md out` | Writes one matrix of every `records.json` under the given folders, so all clients appear side by side. |
+
+Always pass `-expected`, because its default is not the consumer folder's layout.
+
+## Accepting a change
+
+When a run differs because the server's behaviour changed on purpose, accept the run:
+
+```sh
+docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
+```
+
+This writes `expected/<client>-<surface>.json` for each client surface in the run. A check that the earlier file compared by status stays compared by status.
+
+Then:
+
+1. Read the diff of the expected files. Every changed line must be a change that you meant.
+2. Commit the expected files in the same pull request as the change that caused them.
+3. Say in the pull request which checks changed and why.
+
+Never accept a run to make a failure go away. A difference that you did not mean is a bug, in the server or in the scenario.
+
+A new client version changes the `version` of every expected file of that client. That happens when the harness is updated, and the harness's release note says which checks change ([ADR-008](../adr/008-a-release-is-a-tested-set-of-client-versions.md)).
+
+## A value that varies between runs
+
+Some values differ from one run to the next even when nothing changed, such as a size that depends on when the view measured itself. Such a check fails runs at random. Find these checks by running the same client twice and comparing:
+
+```sh
+# after the first run
+cp -r tests/clients/out/vscode .tmp/round1
+# after the second run
+cp -r tests/clients/out/vscode .tmp/round2
+```
+
+Then compare the two rounds, from a folder that holds both, and mark the varying checks:
+
+```sh
+docker run --rm -v "$PWD:/work" -w /work --entrypoint clienttests "$CLIENTTESTS_IMAGE" \
+  stability -mark tests/clients/expected .tmp/round1 .tmp/round2
+```
+
+`-mark` gives each varying check `"match": "status"` in its expected file, so later runs compare only its status. A check whose status varied, not only its value, is not marked, and the command names it. Such a check needs a fix, because its status is the measurement. A check that appears in one run and not in the other varies too.
