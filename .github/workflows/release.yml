@@ -1,0 +1,167 @@
+name: Release
+
+# A release (ADR-008), made when a person pushes a version tag vX.Y.Z to a
+# commit on main. It publishes the one image (ADR-002) as
+# ghcr.io/<owner>/<repo>:<tag>, and a GitHub release whose text is the
+# tag's hand-written note (docs/releases/<tag>.md) with the client versions,
+# and whose assets are compose.yaml with the image named by its digest
+# (ADR-004) and the pins, tool-versions.env. docs/agents/releases.md says how
+# to make one.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  check:
+    name: Check the tag, the note and the pins
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every branch, so the tag's commit can be found on main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: The tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$TAG names $GITHUB_SHA, which is not on main. A release is made from a commit on main."
+            exit 1
+          fi
+
+      - name: The tag has no release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release for $TAG exists. A published release is never made again; tag a new version."
+            exit 1
+          fi
+
+      # Fails for a tag that is not vX.Y.Z, and for a tag without its note.
+      - name: The release note
+        run: go run . release notes -tag "$TAG"
+
+      - name: The pinned clients are where their publishers say, with the pinned checksums
+        run: go run . pins check
+
+  image:
+    name: Build, check and publish the image
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # From scratch, with the base images as they are now. The labels link
+      # the package to this repository on GHCR and say what it was built from.
+      - name: Build the image
+        run: |
+          docker build --pull --no-cache -f image/Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.url=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$TAG" \
+            --label "org.opencontainers.image.created=$(git log -1 --format=%cI)" \
+            --label "org.opencontainers.image.title=mcp-client-tests" \
+            --label "org.opencontainers.image.description=Runs an MCP server's views in real AI clients, with a scripted model in place of inference." \
+            --label "org.opencontainers.image.licenses=Apache-2.0" \
+            -t "$IMAGE:$TAG" .
+
+      # Every client a run can name, as compose.yaml lists them, downloaded
+      # from its vendor by the image about to be published and checked against
+      # the pinned checksums. A pin that its vendor no longer serves fails the
+      # release here, before anything is published.
+      - name: Fetch every client with the image
+        run: |
+          clients=$(CLIENTTESTS_IMAGE="$IMAGE:$TAG" docker compose -f compose.yaml config --no-consistency --services | grep -vx server)
+          for client in $clients; do
+            echo "::group::$client"
+            docker run --rm --entrypoint clienttests "$IMAGE:$TAG" fetch "$client"
+            echo "::endgroup::"
+          done
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # The digest is read back from the registry, so the Compose file names
+      # what GHCR holds under the tag.
+      - name: Push the image
+        id: push
+        run: |
+          docker push "$IMAGE:$TAG"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{.Manifest.Digest}}')
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The registry gave no digest for $IMAGE:$TAG: $digest"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published $IMAGE:$TAG@$digest" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+
+  release:
+    name: Publish the GitHub release
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Write the release's files
+        run: |
+          pinned="$IMAGE:$TAG@$DIGEST"
+          mkdir dist
+          .github/release-compose.sh "$pinned" dist/compose.yaml
+          go run . release notes -tag "$TAG" -image "$pinned" > dist/notes.md
+          cp .github/tool-versions.env dist/tool-versions.env
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+            --notes-file dist/notes.md dist/compose.yaml dist/tool-versions.env
