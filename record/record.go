@@ -262,37 +262,69 @@ func within(all []exchange, start, end time.Time) []exchange {
 // each request. A client may connect more than once; the last word counts.
 func connectionChecks(inSurface []exchange) []Check {
 	const group = "Connection"
-	var info, capabilities map[string]any
-	var protocol any
+	// What each server process was told, the last word of each; a client
+	// may start a process for work of its own that declares less, such as
+	// Codex after a view's call, so views count as declared when any process
+	// in the surface was told of them.
+	type declaration struct {
+		info, capabilities map[string]any
+		protocol           any
+	}
+	var order []int
+	told := map[int]declaration{}
 	for _, e := range inSurface {
 		params := e.request.Params
+		var d declaration
 		if e.request.Method == "initialize" {
-			info, _ = params["clientInfo"].(map[string]any)
-			capabilities, _ = params["capabilities"].(map[string]any)
-			protocol = params["protocolVersion"]
+			d.info, _ = params["clientInfo"].(map[string]any)
+			d.capabilities, _ = params["capabilities"].(map[string]any)
+			d.protocol = params["protocolVersion"]
+		} else {
+			meta, _ := params["_meta"].(map[string]any)
+			stated, ok := meta["io.modelcontextprotocol/clientInfo"].(map[string]any)
+			if !ok {
+				continue
+			}
+			d.info = stated
+			d.capabilities, _ = meta["io.modelcontextprotocol/clientCapabilities"].(map[string]any)
+			d.protocol = meta["io.modelcontextprotocol/protocolVersion"]
+		}
+		if d.info == nil {
 			continue
 		}
-		meta, _ := params["_meta"].(map[string]any)
-		if stated, ok := meta["io.modelcontextprotocol/clientInfo"].(map[string]any); ok {
-			info = stated
-			capabilities, _ = meta["io.modelcontextprotocol/clientCapabilities"].(map[string]any)
-			protocol = meta["io.modelcontextprotocol/protocolVersion"]
+		if _, seen := told[e.process]; !seen {
+			order = append(order, e.process)
 		}
+		told[e.process] = d
 	}
-	if info == nil {
+	if len(order) == 0 {
 		return []Check{{ID: "connection.initialize", Label: "Client starts the server", Group: group, Status: Untested,
 			Note: "the client never said who it is"}}
 	}
-	extensions, _ := capabilities["extensions"].(map[string]any)
-	declared, declares := extensions["io.modelcontextprotocol/ui"]
+	viewsOf := func(d declaration) (any, bool) {
+		extensions, _ := d.capabilities["extensions"].(map[string]any)
+		declared, ok := extensions["io.modelcontextprotocol/ui"]
+		return declared, ok
+	}
+	chosen := told[order[len(order)-1]]
+	declaring := 0
+	for _, process := range order {
+		if _, ok := viewsOf(told[process]); ok {
+			declaring++
+			chosen = told[process]
+		}
+	}
 	views := Check{ID: "connection.declares_views", Label: "Declares MCP Apps views", Group: group, Status: NotHere}
-	if declares {
+	if declared, ok := viewsOf(chosen); ok {
 		views.Status, views.Value = Works, compact(declared)
+		if declaring < len(order) {
+			views.Note = fmt.Sprintf("%d of %d server processes were told of them", declaring, len(order))
+		}
 	}
 	return []Check{
 		{ID: "connection.initialize", Label: "Client starts the server", Group: group, Status: Works,
-			Value: fmt.Sprintf("%v %v", info["name"], info["version"])},
-		{ID: "connection.protocol", Label: "Protocol version", Group: group, Status: Works, Value: fmt.Sprint(protocol)},
+			Value: fmt.Sprintf("%v %v", chosen.info["name"], chosen.info["version"])},
+		{ID: "connection.protocol", Label: "Protocol version", Group: group, Status: Works, Value: fmt.Sprint(chosen.protocol)},
 		views,
 	}
 }
