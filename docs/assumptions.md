@@ -11,15 +11,15 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Assumption | Status |
 |---|---|
 | One server per run, given as one `mcp.json` entry: a command for stdio, or a URL for HTTP. | limit |
-| The `mcp.json` names exactly one server, under `mcpServers` or `servers`. `${NAME}` and `${env:NAME}` in its arguments and environment come from the server container's environment, and one that is not set is an error. | limit |
-| A server is reached on stdio only: an entry with a URL is refused until the harness's HTTP proxy exists. | to lift |
-| A stdio server runs in a Linux container the consumer chooses, on linux/amd64, the platform of the relay mounted into it; its native modules are built there, not on a Windows or macOS host. | limit |
+| The `mcp.json` names exactly one server, under `mcpServers` or `servers`. `${NAME}` and `${env:NAME}` in its arguments and environment are filled from the server container's environment, and a variable that is not set is an error. | limit |
+| A server is reached over stdio only. An entry with a URL is refused until the harness's HTTP proxy exists. | to lift |
+| A stdio server runs in a Linux container that the consumer chooses, on linux/amd64, because the relay mounted into that container is built for linux/amd64. The server's native modules are built there, not on a Windows or macOS host. | limit |
 | A stdio server gets one process per connection, and processes share nothing a scenario relies on. | limit |
-| The relay listens on port 7000 of the server's container without authentication: anything on the project's network can start the server. | limit |
-| The server's container sees the whole consumer folder; a client's container sees `clienttests.json` and `expected/` alone. | limit |
+| The relay listens on port 7000 of the server's container without authentication, so anything on the project's network can start the server. | limit |
+| The server's container sees the whole consumer folder. A client's container sees only `clienttests.json` and `expected/`. | limit |
 | An HTTP server is one instance for the whole run. The record pairs requests with answers per server process, so HTTP needs pairing per session. | to lift |
 | The server is configured by its environment; a credential is a token there. No interactive sign-in or OAuth flow runs. | limit |
-| The backend runs as services in the same Compose project, or on the host, seeded so that it answers the same way every run. | limit |
+| The backend runs as services in the same Compose project or on the host, and is seeded so that it answers the same way in every run. | limit |
 
 ## Views and tools
 
@@ -32,7 +32,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Host rows, the matrix's rows about what a client offers a view, come from a view that reports on its host and are read by the report's shape. Two shapes are known: bb's `diagnose` and mm-mcp's `check_views`. One documented shape would serve any server. | to lift |
 | A button or link that a scenario presses in a view has an accessible name. Codex's driver takes the name from `aria-labelledby`, `aria-label` or the text, and does not run the browser's full name computation. | limit |
 | After a view's awaited call, the next step waits until the server's traffic has paused for a second. A view that keeps calling until the step's deadline fails the step. | limit |
-| Claude Desktop's driver presses a button only once it has a press action, or is on screen with a size, in the latest view that has it so. | limit |
+| Claude Desktop's driver presses a button only once the button can be pressed: it has a press action, or it is on screen and has a size. The driver presses it in the latest view where it can be pressed. | limit |
 | Claude Desktop's driver waits for a scenario's views to draw only when the app read a page from the server (`resources/read`) during that scenario. The scripted model reads no resource, so any read is a view's. | limit |
 
 ## The clients
@@ -44,17 +44,17 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Clients are their Linux amd64 builds. | limit |
 | Whether the clients run on Apple Silicon, where Docker emulates amd64. | unknown |
 | The vendors keep the pinned versions downloadable; a preview build may be withdrawn. | unknown |
-| A run checks a pinned client against the checksums pinned with it; a version that is not the pin, as the drift check tries, against the checksum its publisher gives. | limit |
-| A `.deb` whose index no longer lists its version is fetched from where Debian's pool layout puts it. Whether OpenAI keeps past releases there is not known: its index lists only the newest. | unknown |
-| A cached client folder, once checked, is trusted by later runs and not hashed again. | limit |
-| The image installs each pinned client's Debian `Depends`, not its `Recommends`, apart from git. VS Code's come from Microsoft's `.deb` of the same release, a separate build from the archive that runs. An index that no longer lists the pin gives the newest version's. | limit |
-| A client's package scripts do not run (`dpkg-deb -x`): no AppArmor profile, apt source or desktop integration; `chrome-sandbox` keeps the setuid bit the `.deb` ships. | limit |
-| Claude Code's two npm packages are laid out as `npm install -g` lays them, by the harness and without their install scripts: the binary from the Linux package takes the place of the package's `bin/claude.exe`, as its install script does. | limit |
-| Each client keeps the desktop services and fonts its own image had: Codex no keyring; VS Code Playwright's fonts and no session bus; Claude Desktop a keyring and portal, with DejaVu. | limit |
-| VS Code runs with screen reader optimized mode on (`editor.accessibilitySupport`), without which its chat input has no name; what that mode changes in VS Code is measured with it. | limit |
-| VS Code's Agents Window is measured with its side panel closed: whether it opens at start depends on timing, and open it takes a view's room. | limit |
-| VS Code loses an Enter pressed while it lays out its window: when the message does not show in the conversation within 5 s, the driver presses Enter again, three times at most. | limit |
-| Codex starts server processes without the MCP Apps extension for work of its own; views count as declared when any process of the surface was told of them. | limit |
+| A run checks a pinned client against the checksums pinned with that version. A version that is not the pin, such as one the drift check tries, is checked against the checksum its publisher gives. | limit |
+| When a publisher's index no longer lists a `.deb`'s version, the run fetches the `.deb` from the path that Debian's pool layout gives. Whether OpenAI keeps past releases there is not known, because its index lists only the newest release. | unknown |
+| Once a cached client folder has been checked, later runs trust it and do not hash it again. | limit |
+| The image installs each pinned client's Debian `Depends`, but not its `Recommends`, except git. VS Code's dependencies come from Microsoft's `.deb` of the same release, which is a separate build from the archive that runs. When an index no longer lists the pinned version, the image takes the dependencies of the newest version. | limit |
+| A client's package scripts do not run, because the `.deb` is unpacked with `dpkg-deb -x`. So there is no AppArmor profile, apt source or desktop integration, and `chrome-sandbox` keeps the setuid bit that the `.deb` ships with. | limit |
+| The harness lays out Claude Code's two npm packages as `npm install -g` would, without running their install scripts. Like the install script, it puts the binary from the Linux package in place of the package's `bin/claude.exe`. | limit |
+| Each client runs with the desktop services and fonts it is tested with: Codex without a keyring; VS Code with Playwright's fonts and no session bus; Claude Desktop with a keyring, a portal and the DejaVu fonts. | limit |
+| VS Code runs with screen reader optimized mode turned on (`editor.accessibilitySupport`), because without it the chat input has no accessible name. Everything measured in VS Code is measured in that mode. | limit |
+| VS Code's Agents Window is measured with its side panel closed. Whether the panel is open at start depends on timing, and an open panel takes room from a view. | limit |
+| VS Code can lose an Enter that is pressed while it lays out its window. When the message does not show in the conversation within 5 s, the driver presses Enter again, at most three times. | limit |
+| Codex starts some server processes for its own work without the MCP Apps extension. Views count as declared when any server process of the surface was told about them. | limit |
 | The vendors' terms allow automated use in a consumer's CI. | unknown |
 | A view's frame in Claude Desktop and Codex is served from the vendor's domain, so a run needs the internet. | limit |
 | Codex and Claude Desktop download parts of themselves at run time, which their pins do not fix: Codex's runtime bundle as "latest", and Claude Desktop's Claude Code engine. The run records what it got in `runtime.json`. | limit |
@@ -64,10 +64,10 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 
 | Assumption | Status |
 |---|---|
-| Docker Engine 28 or later with Linux containers, and Compose: the server's container mounts the relay from the harness image. | limit |
+| Docker Engine 28 or later with Linux containers, and Compose. Engine 28 is needed because the server's container mounts the relay from the harness image. | limit |
 | Claude Desktop needs `seccomp=unconfined` and `apparmor=unconfined`. Whether rootless Docker and Kubernetes-based runners allow them is not known. | unknown |
-| At this release's pins the image is about 1.9 GB, and each client's first download 190 to 470 MiB and 15 to 45 s. | limit |
-| The client cache is a volume of the Compose project: each project name downloads its client once, and parallel projects share no cache. | limit |
-| Base images and Ubuntu packages are not pinned by digest, and a local tag hashes only the repository's files, so a later local build can differ. | to lift |
+| With this release's pins the image is about 1.9 GB, and each client's first download is 190 to 470 MiB and takes 15 to 45 s. | limit |
+| The client cache is a volume of the Compose project, so each project name downloads its client once, and parallel projects share no cache. | limit |
+| Base images and Ubuntu packages are not pinned by digest, and a local image tag hashes only the repository's files, so a later local build can differ. | to lift |
 | A run's folder is emptied when the client's container starts, and its files are written as root. Claude Desktop's and Claude Code's drivers run as a user of their own and make the folder writable by everyone. On Linux the host's folder is owned by root, and for those two clients anyone can write to it. | to lift |
 | A few waits on a client's interface are fixed, before a step: Codex's start, its first-run questions and a new chat. | to lift |
