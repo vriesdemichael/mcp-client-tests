@@ -45,10 +45,11 @@ def account(*args):
 
 
 def done_count():
-    try:
-        return open("/out/model.jsonl").read().count('"text":"Done."')
-    except FileNotFoundError:
-        return 0
+    """How many results the model answered with Done: the binary reads its
+    log (ADR-009)."""
+    counted = subprocess.run([CT, "wait", "-log", "/out/model.jsonl", "-done", "0", "-timeout", "0s"],
+                             capture_output=True, text=True, check=True)
+    return int(counted.stdout.strip())
 
 
 # What the driver finds in the app's own window is in this release's layout
@@ -464,7 +465,10 @@ default_tools_approval_mode = "approve"
                                 page.keyboard.type(message)
                                 page.keyboard.press("Enter")
                             step(page, "send a message", type_message)
-                            until(f"the answer to {message}", lambda: done_count() > before, 90)
+                            answered = subprocess.run([CT, "wait", "-log", "/out/model.jsonl", "-done", str(before + 1), "-timeout", "90s"],
+                                                      capture_output=True)
+                            if answered.returncode != 0:
+                                raise TimeoutError(f"timed out waiting for the answer to {message}")
                         elif scripted.get("press"):
                             since = now()
                             try:

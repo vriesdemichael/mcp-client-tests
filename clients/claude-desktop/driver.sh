@@ -51,7 +51,9 @@ $CT scenarios > /tmp/scenarios.tsv
 
 ui() { python3 -W ignore $HERE/ui.py "$@" </dev/null; }
 shot() { import -window root "/out/$1.png" 2>/dev/null; }
-done_count() { n=$(grep -c '"text":"Done."' /out/model.jsonl 2>/dev/null); echo "${n:-0}"; }
+# How many results the model answered with Done: the binary reads its log
+# (ADR-009).
+done_count() { $CT wait -log /out/model.jsonl -done 0 -timeout 0s; }
 now() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }
 
 # runtime: what the app downloaded as it ran, which its pin does not fix.
