@@ -1,0 +1,8 @@
+# The consumer's half of a run: the example server's service. The harness's
+# compose.yaml gives the rest: the platform (linux/amd64), the folder mounted
+# at /consumer, and the entrypoint, which is the relay that starts the
+# command in mcp.json once for each connection a client makes.
+services:
+  server:
+    build: .
+    image: clienttests-example-server

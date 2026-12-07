@@ -1,0 +1,57 @@
+{
+  "server": "example",
+  "scenarios": [
+    {
+      "name": "add",
+      "title": "add: a tool without a view",
+      "messages": [
+        "SCRIPT_add{\"a\":2,\"b\":3}"
+      ],
+      "expect": [
+        { "label": "add gives the sum", "path": "sum", "equals": 5 }
+      ]
+    },
+    {
+      "name": "greet",
+      "title": "greet: the greeting card",
+      "messages": [
+        "SCRIPT_greet{\"name\":\"Ada\"}"
+      ],
+      "expect_view_text": [
+        "Hello, Ada!"
+      ],
+      "expect": [
+        { "label": "greet gives the greeting", "path": "greeting", "equals": "Hello, Ada!" }
+      ]
+    },
+    {
+      "name": "greet_press",
+      "title": "greet, then Greet again pressed on the card",
+      "steps": [
+        { "say": "SCRIPT_greet{\"name\":\"Grace\"}" },
+        { "press": { "button": "Greet again", "view_text": "Hello, Grace!" } },
+        { "await_view_call": { "tool": "greet_again", "argument": "name" } }
+      ],
+      "expect_view_text": [
+        "Hello again, Grace!"
+      ],
+      "expect": [
+        { "label": "greet gives the greeting", "path": "greeting", "equals": "Hello, Grace!" }
+      ]
+    },
+    {
+      "name": "widget_context",
+      "title": "read_widget_context: the model reads what the card told it",
+      "client_tool": true,
+      "steps": [
+        { "say": "SCRIPT_greet{\"name\":\"Lin\"}" },
+        { "press": { "button": "Greet again", "view_text": "Hello, Lin!" } },
+        { "await_view_call": { "tool": "greet_again", "argument": "name" } },
+        { "say": "SCRIPT_mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context{\"tool_name\":\"mcp__example__greet\"}" }
+      ],
+      "expect_view_text": [
+        "Hello again, Lin!"
+      ]
+    }
+  ]
+}
