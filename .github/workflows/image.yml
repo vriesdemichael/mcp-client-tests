@@ -1,0 +1,69 @@
+name: Image
+
+# The one image (ADR-002) built as a release builds it, without pushing it,
+# on every pull request that changes the Dockerfile or anything it copies,
+# so a broken build shows on the pull request and not at a release. The paths
+# are what image/Dockerfile copies and .dockerignore lets through, and the
+# release's own files.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - image/**
+      - clients/**
+      - record/**
+      - scripted/**
+      - tap/**
+      - "*.go"
+      - go.mod
+      - go.sum
+      - .dockerignore
+      - .github/tool-versions.env
+      - compose.yaml
+      - .github/workflows/image.yml
+      - .github/workflows/release.yml
+      - .github/release-compose.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    name: Build the image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build the image
+        run: docker build --pull -f image/Dockerfile -t "$IMAGE:pr" .
+
+      # The release's later steps, without publishing: the clients it would
+      # fetch, and its Compose file with this build's id in place of the
+      # digest the registry gives.
+      - name: The clients a release fetches
+        run: |
+          clients=$(CLIENTTESTS_IMAGE="$IMAGE:pr" docker compose -f compose.yaml config --no-consistency --services | grep -vx server)
+          echo "A release fetches: $clients"
+          test -n "$clients"
+
+      - name: A release's Compose file
+        run: |
+          id=$(docker image inspect --format '{{.Id}}' "$IMAGE:pr")
+          .github/release-compose.sh "$IMAGE:pr@$id" "$RUNNER_TEMP/compose.yaml"
