@@ -97,6 +97,14 @@ in `<folder>/out/<client>`. A client's container sees `clienttests.json` and
 server needs, such as a backend's credentials, belongs there or in the
 server's environment.
 
+A difference that is meant is accepted from the image, which writes the
+run's results over the expected files:
+
+```
+docker run --rm -v "<folder>:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
+```
+
 `CLIENTTESTS_HAVE` lists what the run provides that scenarios may `need` (a
 scenario needing more is untested), and `CLIENTTESTS_VAR_NAME=value` fills
 `${NAME}` in the scenarios, such as an id the seeding made.
