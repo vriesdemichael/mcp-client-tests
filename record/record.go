@@ -211,13 +211,15 @@ func Records(config Config, run Run) []Record {
 		surfaces[ran.Surface] = append(surfaces[ran.Surface], ran)
 	}
 	var records []Record
+	var previousEnd time.Time
 	for _, surface := range order {
 		ran := surfaces[surface]
 		record := Record{Client: run.Account.Client, Version: run.Account.Version, Surface: surface, Mode: run.Account.Mode, Date: ran[0].Start.UTC()}
 		// The client may have connected while it was being set up, before the
 		// first scenario: the last initialize before the surface ended counts.
 		end := ran[len(ran)-1].End
-		record.Checks = append(record.Checks, connectionChecks(within(all, time.Time{}, end))...)
+		record.Checks = append(record.Checks, connectionChecks(surfaceExchanges(all, previousEnd, end))...)
+		previousEnd = end
 		for _, scenario := range config.Scenarios {
 			for _, r := range ran {
 				if r.Name == scenario.Name {
@@ -251,6 +253,26 @@ func within(all []exchange, start, end time.Time) []exchange {
 	var out []exchange
 	for _, e := range all {
 		if !e.at.Before(start) && !e.at.After(end) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// surfaceExchanges are the exchanges up to end of the server processes a
+// surface used: those with traffic after the previous surface ended. A
+// process may serve several surfaces, as Claude Desktop's does, but one only
+// an earlier surface used says nothing of this one.
+func surfaceExchanges(all []exchange, after, end time.Time) []exchange {
+	used := map[int]bool{}
+	for _, e := range all {
+		if e.at.After(after) && !e.at.After(end) {
+			used[e.process] = true
+		}
+	}
+	var out []exchange
+	for _, e := range within(all, time.Time{}, end) {
+		if used[e.process] {
 			out = append(out, e)
 		}
 	}
