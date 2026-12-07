@@ -1,8 +1,8 @@
 # ADR-004: A run is a Compose project, and the GitHub Action wraps it
 
-A run is a Docker Compose project on one network: the client, the consumer's server and backend, and the verdict, one client per project so parallel runs share nothing. Everything a run asks of the machine is in the Compose file the release ships: the sandbox setting a client needs, the mounts, the cache volume, the environment. The consumer adds its server and backend in a file of its own beside it.
+A run is a Docker Compose project on one network. It holds the client, the consumer's server and backend, and the verdict, which is the comparison of the run with the consumer's expected results (ADR-005). Each project runs one client, so parallel runs share nothing, not even the client cache. Everything a run asks of the machine is in the Compose file the release ships: the sandbox setting a client needs, the mounts, the cache volume and the environment. The consumer adds its server and backend in a Compose file of its own beside it.
 
-Any machine or CI with Docker Compose runs it the same way. The GitHub Action fetches the release's Compose file, restores the client cache, runs a project per client, and publishes the matrix to the job summary and, on failure, the logs and screenshots; it decides nothing a local run would decide differently.
+Any machine or CI with Docker Compose runs it the same way. The GitHub Action fetches the release's Compose file, restores the client cache, and runs one project per client. It publishes the matrix, the table of what each client did, to the job summary, and on a failure it publishes the logs and screenshots. It decides nothing that a local run would decide differently.
 
 ## Not chosen
 

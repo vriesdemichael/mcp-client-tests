@@ -10,18 +10,18 @@ mcp-client-tests runs an MCP server's views in real AI clients, in containers, w
 - **Find what you press by role and name**, never by a screen position ([ADR-007](docs/adr/007-drivers-find-what-they-press-by-role-and-name.md)).
 - **A difference from an expected file is fixed, or accepted with the reason in the change.** Never accept anew to make a run pass, and compare a varying check by status rather than accepting it each time ([ADR-005](docs/adr/005-a-run-is-judged-against-expected-results.md)).
 - **A driver only drives**; the record and the verdict stay in the binary ([ADR-009](docs/adr/009-go-for-the-harness-the-drivers-where-automation-is-strongest.md)).
-- **An assumption added, lifted or found out changes `docs/assumptions.md`** in the same pull request ([ADR-010](docs/adr/010-every-assumption-is-written-down.md)).
+- **An assumption that a change adds, lifts, discovers or settles is updated in `docs/assumptions.md`** in the same pull request ([ADR-010](docs/adr/010-every-assumption-is-written-down.md)).
 
 ## Reviewing a pull request against the decision records
 
-No pull request merges, an agent's or a person's, before it is reviewed against the decision records:
+No pull request merges, whether an agent or a person wrote it, before it is reviewed against the decision records. The agent that made the change may write the review.
 
 1. Read every record whose subject the change touches. When unsure which, read them all; they are short.
-2. Check that the change keeps to each rule. A change that departs from a record either changes that record in the same pull request, saying why the rule no longer holds, or it does not merge.
-3. Check `docs/assumptions.md`: an assumption the change adds, lifts or finds out is there.
-4. Write the review on the pull request: the records checked, what each found, and what must change before it merges.
+2. Check that the change keeps to each rule. The review judges what the change adds or alters. Code that the change does not touch may not keep to a newer record yet, and that is not a finding for this change. When the change departs from a record, fix the change. Update the record instead only when its rule is wrong. The updated record states the rule that holds now and why it holds, and the pull request says why the old rule no longer holds. A change that does neither does not merge.
+3. Check `docs/assumptions.md`: every assumption the change adds, lifts, discovers or settles is there.
+4. Write the review as a comment on the pull request: the records checked, what each one found, and what must change before the pull request merges.
 
-A finding is resolved by a change or by a record that now says otherwise, never by being read past.
+A finding is resolved by a change, or by a record that now says otherwise, never by being read past.
 
 ## Decision records
 
@@ -36,7 +36,7 @@ A record in `docs/adr/` states a rule as it holds. It is `NNN-slug.md`, opens wi
 ## Commands
 
 ```bash
-go test ./...
+go test -race ./...
 go vet ./...
 golangci-lint run ./...
 gofmt -l .
