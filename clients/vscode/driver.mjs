@@ -16,7 +16,7 @@ const VSCODE = process.env.CLIENTTESTS_CLIENT_DIR;
 const version = JSON.parse(fs.readFileSync(path.join(VSCODE, "resources/app/package.json"), "utf8")).version;
 const account = (...args) => execFileSync(CT, ["account", ...args]);
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
-// How many results the model answered with Done, and how many requests it
+// How many turns the model ended (Done, or no tool offered), and how many requests it
 // had: the binary reads its log (ADR-009).
 const modelCount = (what) => Number(execFileSync(CT, ["wait", "-log", "/out/model.jsonl", what, "0", "-timeout", "0s"], { encoding: "utf8" }).trim());
 const doneCount = () => modelCount("-done");

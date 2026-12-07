@@ -18,7 +18,7 @@
 //
 //	clienttests model -addr A -server S -log L   (the scripted model, every wire)
 //	clienttests tap -log L -- server args...     (the server, its traffic logged)
-//	clienttests wait -log L -done N -timeout T   (until the model has answered N results)
+//	clienttests wait -log L -done N -timeout T   (until the model has ended N turns)
 //	clienttests wait -quiet D | -method M        (until the server's traffic pauses for D; until it answers M)
 //	clienttests serve                            (the server under test, under the tap, as the config says; or the client's end of the relay)
 //	clienttests scenarios                        (the scenarios' messages, one a line, for shell drivers)
@@ -130,12 +130,12 @@ func runTap(args []string) int {
 	return tap.Run(rest[0], rest[1:], file)
 }
 
-// runWait waits until the model has answered done tool results with Done,
+// runWait waits until the model has ended done turns (scripted.EndsTurn),
 // for drivers that cannot read the page.
 func runWait(args []string) error {
 	flags := flag.NewFlagSet("wait", flag.ExitOnError)
 	logPath := flags.String("log", "", "the scripted model's log")
-	done := flags.Int("done", 1, "how many results answered with Done to wait for")
+	done := flags.Int("done", 1, "how many turns the model ended to wait for: results answered with Done, or scripts whose tool is not offered")
 	timeout := flags.Duration("timeout", 90*time.Second, "how long to wait")
 	tapLog := flags.String("tap", "/out/tap.jsonl", "the tap's log")
 	call := flags.String("view-call", "", "wait instead for a tools/call of this tool in the tap's log")
@@ -199,7 +199,7 @@ func runWait(args []string) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out after %s waiting for %d answered results (have %d)", *timeout, *done, countDone(*logPath))
+			return fmt.Errorf("timed out after %s waiting for the model to end %d turns (it ended %d)", *timeout, *done, countDone(*logPath))
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -235,7 +235,7 @@ func countDone(path string) int {
 	scanner.Buffer(make([]byte, 1<<20), 64<<20)
 	for scanner.Scan() {
 		var r scripted.Request
-		if json.Unmarshal(scanner.Bytes(), &r) == nil && r.Text == scripted.Done {
+		if json.Unmarshal(scanner.Bytes(), &r) == nil && scripted.EndsTurn(r.Text) {
 			n++
 		}
 	}

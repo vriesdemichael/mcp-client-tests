@@ -51,7 +51,7 @@ $CT scenarios > /tmp/scenarios.tsv
 
 ui() { python3 -W ignore $HERE/ui.py "$@" </dev/null; }
 shot() { import -window root "/out/$1.png" 2>/dev/null; }
-# How many results the model answered with Done: the binary reads its log
+# How many turns the model ended (Done, or no tool offered): the binary reads its log
 # (ADR-009).
 done_count() { $CT wait -log /out/model.jsonl -done 0 -timeout 0s; }
 now() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }
@@ -85,7 +85,7 @@ sequence() {
 }
 
 # send SURFACE MESSAGE: types the message, approves the call if the app asks,
-# and waits for the model's Done. 1 when the answer does not come.
+# and waits for the model to end its turn. 1 when the answer does not come.
 send() {
   before=$(done_count)
   drift=$(ui say "$1" "$2") || abandon "$1" "$drift (see /out/drift-composer-$1.png)"

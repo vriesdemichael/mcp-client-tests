@@ -194,3 +194,19 @@ func TestWaitForRequestsToTheModel(t *testing.T) {
 		t.Errorf("a third request that came: %v", err)
 	}
 }
+
+// A script whose tool the client does not offer, such as Claude's
+// read_widget_context in VS Code, ends the model's turn as Done does, so the
+// driver goes on rather than waiting until its deadline.
+func TestCountDoneCountsTurnsTheModelEnded(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "model.jsonl")
+	lines := `{"text":"A scripted conversation"}` + "\n" + `{"text":"Done."}` + "\n" +
+		`{"text":"no tool offered is mcp__cowork__read_widget_context; offered: example-greet"}` + "\n"
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n := countDone(path); n != 2 {
+		t.Errorf("counted %d ended turns, want 2", n)
+	}
+}
