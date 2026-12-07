@@ -68,10 +68,12 @@ services:
 
   # The server under test, in the image the consumer's file gives, started
   # by the relay once for each connection a client makes. The relay is the
-  # harness's binary, mounted from the harness image.
+  # harness's binary, mounted from the harness image, which is built for
+  # linux/amd64: the server's image runs on that platform too.
   server:
     entrypoint: ["/clienttests/clienttests", "host", "-mcp", "/consumer/mcp.json", "-listen", ":7000"]
     command: []
+    platform: linux/amd64
     init: true
     volumes:
       - type: image

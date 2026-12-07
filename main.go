@@ -46,7 +46,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: clienttests run|record|matrix|model|tap|wait|serve|scenarios|account ...")
+		fmt.Fprintln(os.Stderr, "usage: clienttests client|fetch|host|serve|verify|stability|matrix|pins|run|record|model|tap|wait|scenarios|account ...")
 		os.Exit(2)
 	}
 	var err error

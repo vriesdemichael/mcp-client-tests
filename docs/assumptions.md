@@ -13,13 +13,13 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | One server per run, given as one `mcp.json` entry: a command for stdio, or a URL for HTTP. | limit |
 | The `mcp.json` names exactly one server, under `mcpServers` or `servers`. `${NAME}` and `${env:NAME}` in its arguments and environment come from the server container's environment, and one that is not set is an error. | limit |
 | A server is reached on stdio only: an entry with a URL is refused until the harness's HTTP proxy exists. | to lift |
-| A stdio server runs in a Linux container the consumer chooses; its native modules are built there, not on a Windows or macOS host. | limit |
+| A stdio server runs in a Linux container the consumer chooses, on linux/amd64, the platform of the relay mounted into it; its native modules are built there, not on a Windows or macOS host. | limit |
 | A stdio server gets one process per connection, and processes share nothing a scenario relies on. | limit |
 | The relay listens on port 7000 of the server's container without authentication: anything on the project's network can start the server. | limit |
 | The server's container sees the whole consumer folder; a client's container sees `clienttests.json` and `expected/` alone. | limit |
 | An HTTP server is one instance for the whole run. The record pairs requests with answers per server process, so HTTP needs pairing per session. | to lift |
 | The server is configured by its environment; a credential is a token there. No interactive sign-in or OAuth flow runs. | limit |
-| The backend runs as services in the same Compose project, seeded so that it answers the same way every run. | limit |
+| The backend runs as services in the same Compose project, or on the host, seeded so that it answers the same way every run. | limit |
 
 ## Views and tools
 
@@ -48,6 +48,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | A cached client folder, once checked, is trusted by later runs and not hashed again. | limit |
 | The image installs each pinned client's Debian `Depends`, not its `Recommends`, apart from git. VS Code's come from Microsoft's `.deb` of the same release, a separate build from the archive that runs. An index that no longer lists the pin gives the newest version's. | limit |
 | A client's package scripts do not run (`dpkg-deb -x`): no AppArmor profile, apt source or desktop integration; `chrome-sandbox` keeps the setuid bit the `.deb` ships. | limit |
+| Claude Code's two npm packages are laid out as `npm install -g` lays them, by the harness and without their install scripts: the binary from the Linux package takes the place of the package's `bin/claude.exe`, as its install script does. | limit |
 | Each client keeps the desktop services and fonts its own image had: Codex no keyring; VS Code Playwright's fonts and no session bus; Claude Desktop a keyring and portal, with DejaVu. | limit |
 | VS Code runs with screen reader optimized mode on (`editor.accessibilitySupport`), without which its chat input has no name; what that mode changes in VS Code is measured with it. | limit |
 | VS Code's Agents Window is measured with its side panel closed: whether it opens at start depends on timing, and open it takes a view's room. | limit |
@@ -67,6 +68,6 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | At this release's pins the image is about 1.9 GB, and each client's first download 190 to 470 MiB and 15 to 45 s. | limit |
 | The client cache is a volume of the Compose project: each project name downloads its client once, and parallel projects share no cache. | limit |
 | Base images and Ubuntu packages are not pinned by digest, and a local tag hashes only the repository's files, so a later local build can differ. | to lift |
-| A run's folder is emptied when the client's container starts, and its files are written as root: on Linux they are root's on the host. | to lift |
+| A run's folder is emptied when the client's container starts, and its files are written as root. Claude Desktop's and Claude Code's drivers run as a user of their own and make the folder writable by everyone. On Linux the host's folder is owned by root, and for those two clients anyone can write to it. | to lift |
 | A few waits on a client's interface are fixed, before a step: Codex's start, its first-run questions and a new chat. | to lift |
 | Claude Desktop's driver records a scenario as drawing no view when none appeared within 5 s of the answer. This fixed wait sits between a view and what is recorded of it, which ADR-006 rules out. | to lift |
