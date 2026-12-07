@@ -3,7 +3,7 @@
 // scripted model, and runs each scenario in a chat of its own, approving each
 // call. It decides nothing: it writes /out/driver.json, the account of what
 // ran when, and the harness reads the logs.
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
@@ -20,6 +20,16 @@ const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a
 // had: the binary reads its log (ADR-009).
 const modelCount = (what) => Number(execFileSync(CT, ["wait", "-log", "/out/model.jsonl", what, "0", "-timeout", "0s"], { encoding: "utf8" }).trim());
 const doneCount = () => modelCount("-done");
+// waitFor runs `clienttests wait` with args and fails with what it said. It
+// does not block the driver while the binary waits: Playwright holds each new
+// frame of the window until the driver answers for it, so a view that opens
+// during a blocking wait would not run until the wait ends.
+const waitFor = (args) => new Promise((resolve, reject) => {
+  execFile(CT, ["wait", ...args], (error, _stdout, stderr) => {
+    if (error) reject(new Error(String(stderr || error.message).trim().replace(/^clienttests: /, "")));
+    else resolve();
+  });
+});
 
 // What the driver finds in VS Code's own windows is in this release's layout
 // file, by ARIA role and accessible name; a release without one tries the
@@ -300,9 +310,9 @@ try {
   // quiet waits until the server's traffic pauses for two seconds: a
   // conversation's server has listed its tools and read the page, or a view
   // has made its own calls.
-  const quiet = (what) => {
+  const quiet = async (what) => {
     try {
-      execFileSync(CT, ["wait", "-quiet", "2s", "-timeout", "30s"], { stdio: "pipe" });
+      await waitFor(["-quiet", "2s", "-timeout", "30s"]);
     } catch {
       throw new Error(`the server's traffic did not pause after ${what}`);
     }
@@ -312,7 +322,7 @@ try {
     const before = modelLines();
     await send(p, "Hello");
     await until(`the warm-up answer in ${surface}`, () => modelLines() > before, 60_000);
-    quiet(`the warm-up in ${surface}`);
+    await quiet(`the warm-up in ${surface}`);
   };
 
   // runSurface runs every scenario in a conversation of its own on page p,
@@ -354,17 +364,13 @@ try {
             }
           } else if (scripted.await_view_call) {
             const awaited = scripted.await_view_call;
-            try {
-              execFileSync(CT, ["wait", "-view-call", awaited.tool, "-argument", awaited.argument ?? "", "-since", since, "-timeout", "90s"], { stdio: "pipe" });
-            } catch (error) {
-              throw new Error(String(error.stderr ?? error.message).trim().replace(/^clienttests: /, ""));
-            }
+            await waitFor(["-view-call", awaited.tool, "-argument", awaited.argument ?? "", "-since", since, "-timeout", "90s"]);
           }
         }
         await untilShown(p, scenario.expect_view_text, shownBefore);
         // The view's own calls belong to this scenario: it ends once the
         // server's traffic pauses.
-        quiet(scenario.name);
+        await quiet(scenario.name);
       } catch (error) {
         if (error instanceof LayoutDrift) throw error; // stops the run, naming the step
         if (status === "answered") status = "timeout";
