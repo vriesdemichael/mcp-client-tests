@@ -1,0 +1,204 @@
+name: MCP client tests
+description: >-
+  Runs an MCP server's views in real AI clients, one Docker Compose project
+  per client, and fails when a client's run differs from the expected results.
+author: vriesdemichael
+
+inputs:
+  folder:
+    description: >-
+      The consumer folder, relative to the workspace: clienttests.json,
+      mcp.json, compose.yaml, expected/ and, optionally, clienttests.env.
+    required: true
+  clients:
+    description: The clients to run, separated by spaces or commas.
+    default: vscode codex claude-desktop claude-code
+  image:
+    description: >-
+      The harness image. When the action is used at a release tag, such as
+      vriesdemichael/mcp-client-tests@v1.2.3, it defaults to that release's
+      image, ghcr.io/vriesdemichael/mcp-client-tests:v1.2.3. At any other ref
+      it is required.
+
+outputs:
+  failed:
+    description: The clients whose verdict failed, separated by spaces; empty when every client passed.
+    value: ${{ steps.verdict.outputs.failed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve the image, the folder and the clients
+      id: setup
+      shell: bash
+      env:
+        INPUT_FOLDER: ${{ inputs.folder }}
+        INPUT_CLIENTS: ${{ inputs.clients }}
+        INPUT_IMAGE: ${{ inputs.image }}
+        ACTION_REF: ${{ github.action_ref }}
+        CACHE_ROOT: ${{ runner.temp }}/clienttests-cache
+      run: |
+        set -euo pipefail
+        image=$INPUT_IMAGE
+        if [ -z "$image" ]; then
+          if [[ "$ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            image=ghcr.io/vriesdemichael/mcp-client-tests:$ACTION_REF
+          else
+            echo "::error::The image input is required: the action runs at '${ACTION_REF:-a local path}', which is not a release tag with an image of its own."
+            exit 1
+          fi
+        fi
+        if [ ! -d "$INPUT_FOLDER" ]; then
+          echo "::error::The folder '$INPUT_FOLDER' does not exist in the workspace."
+          exit 1
+        fi
+        folder=$(cd "$INPUT_FOLDER" && pwd)
+        clients=$(echo "$INPUT_CLIENTS" | tr ',' ' ' | xargs)
+        if [ -z "$clients" ]; then
+          echo "::error::The clients input names no client."
+          exit 1
+        fi
+        docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+        # The key of the client cache is the version each client is pinned
+        # to in the image, so a release that moves a pin downloads anew.
+        pins=$(docker run --rm --entrypoint cat "$image" /harness/tool-versions.env)
+        key=clienttests
+        for client in $clients; do
+          case $client in
+            vscode) variable=VSCODE_VERSION ;;
+            codex) variable=CHATGPT_DESKTOP_VERSION ;;
+            claude-desktop) variable=CLAUDE_DESKTOP_VERSION ;;
+            claude-code) variable=CLAUDE_CODE_VERSION ;;
+            *) echo "::error::Unknown client '$client'; the clients are vscode, codex, claude-desktop and claude-code."; exit 1 ;;
+          esac
+          version=$(echo "$pins" | sed -n "s/^$variable=//p")
+          key="$key-$client-$version"
+          mkdir -p "$CACHE_ROOT/$client"
+        done
+        mkdir -p "$folder/expected"
+        {
+          echo "image=$image"
+          echo "folder=$folder"
+          echo "clients=$clients"
+          echo "cache-key=$key"
+          echo "artifact=clienttests-${GITHUB_JOB}-$(echo "$clients" | tr ' ' '-')"
+        } >> "$GITHUB_OUTPUT"
+        echo "image $image; clients $clients; cache key $key"
+
+    - name: Restore the clients from the cache
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/clienttests-cache
+        key: ${{ steps.setup.outputs.cache-key }}
+
+    # The clients run at the same time, a Compose project each. The projects
+    # share nothing, so a run takes about as long as its slowest client
+    # rather than the sum of all four.
+    - name: Run the clients
+      id: run
+      shell: bash
+      env:
+        CLIENTTESTS_IMAGE: ${{ steps.setup.outputs.image }}
+        FOLDER: ${{ steps.setup.outputs.folder }}
+        CLIENTS: ${{ steps.setup.outputs.clients }}
+        CACHE_ROOT: ${{ runner.temp }}/clienttests-cache
+      run: |
+        set -uo pipefail
+        logs=$FOLDER/out/logs
+        mkdir -p "$logs"
+        for client in $CLIENTS; do
+          (
+            compose() {
+              CLIENTTESTS_CACHE=$CACHE_ROOT/$client docker compose --project-directory "$FOLDER" -p "clienttests-$client" \
+                -f "$GITHUB_ACTION_PATH/compose.yaml" -f "$FOLDER/compose.yaml" "$@"
+            }
+            start=$(date +%s)
+            compose up --no-color --exit-code-from "$client" "$client" > "$logs/$client.log" 2>&1
+            code=$?
+            compose down -t 5 >> "$logs/$client.log" 2>&1
+            echo "$code $(( $(date +%s) - start ))" > "$logs/$client.exit"
+            echo "$client ended with $code after $(( $(date +%s) - start )) s"
+          ) &
+        done
+        wait
+        for client in $CLIENTS; do
+          echo "::group::$client"
+          cat "$logs/$client.log"
+          echo "::endgroup::"
+        done
+
+    - name: Write the matrix to the job summary
+      id: verdict
+      if: always() && steps.run.outcome != 'skipped'
+      shell: bash
+      env:
+        CLIENTTESTS_IMAGE: ${{ steps.setup.outputs.image }}
+        FOLDER: ${{ steps.setup.outputs.folder }}
+        CLIENTS: ${{ steps.setup.outputs.clients }}
+      run: |
+        set -uo pipefail
+        logs=$FOLDER/out/logs
+        failed=""
+        {
+          echo "## MCP client tests"
+          echo
+          echo "| Client | Verdict | Time |"
+          echo "|---|---|---|"
+          for client in $CLIENTS; do
+            read -r code seconds < "$logs/$client.exit" 2>/dev/null || { code=none; seconds=0; }
+            if [ "$code" = 0 ]; then verdict=passed; else verdict="failed ($code)"; failed="$failed $client"; fi
+            echo "| $client | $verdict | ${seconds} s |"
+          done
+          for client in $failed; do
+            echo
+            echo "<details><summary>Why $client failed</summary>"
+            echo
+            echo '```'
+            # The verdict's lines in the client's log, without Compose's
+            # prefix: the differences, a driver that failed, or an error.
+            sed 's/^[^|]*| //' "$logs/$client.log" \
+              | sed -n '/^clienttests verify:/,/^A difference is/p; /^clienttests: /p; /^client: /p' | head -80
+            echo '```'
+            echo "</details>"
+          done
+          echo
+          if docker run --rm -v "$FOLDER/out:/out" --entrypoint clienttests "$CLIENTTESTS_IMAGE" matrix -out /out/matrix.md /out; then
+            sed '1s/^# /### /' "$FOLDER/out/matrix.md"
+          else
+            echo "No client recorded anything, so there is no matrix."
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+        failed=$(echo $failed)
+        {
+          echo "failed=$failed"
+          # The folders to upload: each failed client's, and the Compose logs.
+          echo "paths<<EOF"
+          for client in $failed; do echo "$FOLDER/out/$client"; done
+          echo "$logs"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Save the clients to the cache
+      if: always() && steps.restore.outputs.cache-hit != 'true' && steps.run.outcome != 'skipped'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/clienttests-cache
+        key: ${{ steps.setup.outputs.cache-key }}
+
+    - name: Upload the logs and screenshots of the clients that failed
+      if: always() && steps.verdict.outputs.failed != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.setup.outputs.artifact }}
+        path: ${{ steps.verdict.outputs.paths }}
+        if-no-files-found: warn
+
+    - name: Fail when a client's verdict failed
+      if: always() && steps.verdict.outputs.failed != ''
+      shell: bash
+      env:
+        FAILED: ${{ steps.verdict.outputs.failed }}
+      run: |
+        echo "::error::The verdict failed for: $FAILED. The job summary says what differed; the artifact holds each client's logs and screenshots."
+        exit 1
