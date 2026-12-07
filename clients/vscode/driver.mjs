@@ -373,9 +373,10 @@ try {
         await quiet(scenario.name);
       } catch (error) {
         if (error instanceof LayoutDrift) throw error; // stops the run, naming the step
+        // A scenario that fails is a measurement: the account says so, and
+        // the verdict compares it with what is expected (ADR-005, ADR-009).
         if (status === "answered") status = "timeout";
         note = error.message.slice(0, 300);
-        failed = true;
       }
       await p.screenshot({ path: `/out/${scenario.name}-${surface}.png` }).catch(() => {});
       // What the views drew in this scenario: frames whose text is new.
