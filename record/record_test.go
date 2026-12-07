@@ -846,3 +846,26 @@ func TestExchangesPairAnHTTPServersAnswersPerSession(t *testing.T) {
 		t.Errorf("sessions are called %q", note)
 	}
 }
+
+// A client asks server/discover which versions the server speaks, and falls
+// back to initialize when the server lacks the one it asked with. The
+// question is not the version it then speaks, even when it comes last, as
+// it does in one connection with a server that gives no session ids.
+func TestServerDiscoverIsNotTheVersionTheClientSpeaks(t *testing.T) {
+	t.Parallel()
+	discover := exchange{conn: "http", request: message{Method: "server/discover", Params: map[string]any{"_meta": map[string]any{
+		"io.modelcontextprotocol/clientInfo":      map[string]any{"name": "claude-code", "version": "2.1.337"},
+		"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+	}}}}
+	initialize := exchange{conn: "http", request: message{Method: "initialize", Params: map[string]any{
+		"clientInfo": map[string]any{"name": "claude-code", "version": "2.1.337"}, "protocolVersion": "2025-11-25",
+	}}}
+	for _, check := range connectionChecks([]exchange{discover, initialize, discover}) {
+		if check.ID == "connection.protocol" && check.Value != "2025-11-25" {
+			t.Errorf("the protocol is %q, want the one initialize spoke, 2025-11-25", check.Value)
+		}
+	}
+	if checks := connectionChecks([]exchange{discover}); checks[0].Status != Untested {
+		t.Errorf("a client that only asked server/discover: %+v", checks)
+	}
+}

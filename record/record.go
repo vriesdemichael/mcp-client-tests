@@ -302,11 +302,20 @@ func connectionChecks(inSurface []exchange) []Check {
 	for _, e := range inSurface {
 		params := e.request.Params
 		var d declaration
-		if e.request.Method == "initialize" {
+		switch e.request.Method {
+		case "server/discover":
+			// A client asks which versions the server speaks before it
+			// chooses one, and falls back to initialize when the server
+			// lacks the one it asked with: the question is not the version
+			// the client then speaks. Over HTTP it travels outside any
+			// session, and for a server without sessions it would otherwise
+			// be the last word.
+			continue
+		case "initialize":
 			d.info, _ = params["clientInfo"].(map[string]any)
 			d.capabilities, _ = params["capabilities"].(map[string]any)
 			d.protocol = params["protocolVersion"]
-		} else {
+		default:
 			meta, _ := params["_meta"].(map[string]any)
 			stated, ok := meta["io.modelcontextprotocol/clientInfo"].(map[string]any)
 			if !ok {
