@@ -180,11 +180,10 @@ func Decide(server string, turn Turn) Answer {
 			}
 		}
 	}
-	names := make([]string, len(turn.Tools))
-	for i, tool := range turn.Tools {
-		names[i] = tool.Name
-	}
-	return Answer{Text: fmt.Sprintf(NotOffered+"%s; offered: %s", named, strings.Join(names, ", "))}
+	// One short line: a long answer scrolls the conversation, and VS Code
+	// unloads a view that scrolls out of its chat view. The tools offered are
+	// in the model's log.
+	return Answer{Text: NotOffered + named + "."}
 }
 
 // alternatives splits a script's tool into the names it may go by.
