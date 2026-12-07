@@ -121,9 +121,11 @@ The connection is the unit that stands for a stdio server's process everywhere i
 
 - **Pairing** (`exchanges` in `record/record.go`, and `wait -method`): a request and its answer have the same id in the same scope.
 - **A surface's connection checks** (`surfaceExchanges`): a client surface reads the connections that had traffic during the surface, up to the surface's end, including what those connections said before the surface began. A connection that only an earlier surface used is left out. So the one session in which Claude Desktop serves both its Chat and its Code tab counts for both, while a session that a client opened and closed during an earlier surface says nothing about a later one.
-- **What the client declared** (`connectionChecks`): the last `initialize`, or the last request whose `_meta` names the client, of each connection. Views count as declared when any connection in the surface was told of them, and the check's note then says how many of how many MCP sessions were.
+- **What the client declared** (`connectionChecks`): the last `initialize`, or the last request whose `_meta` names the client, of each connection. A `server/discover` does not count, because the client asks with it which versions the server speaks before it chooses one. Views count as declared when any connection in the surface was told of them, and the check's note then says how many of how many MCP sessions were.
 
-A server that gives no session ids tells its clients apart by nothing, so all its traffic is one connection. A surface then reads everything the client sent that server up to the surface's end, and an answer is paired within the HTTP request that carried both. The same holds for requests that a client sends outside any session, such as the `server/discover` that Claude Code and the MCP Go SDK send before they initialize.
+A server that gives no session ids tells its clients apart by nothing, so all its traffic is one connection. A surface then reads everything the client sent that server up to the surface's end, and an answer is paired within the HTTP request that carried both. The same holds for requests that a client sends outside any session, such as the `server/discover` that Claude Code, Claude Desktop, VS Code and the MCP Go SDK send before they initialize.
+
+A server without session ids may also speak the stateless protocol (2026-07-28), in which a client sends no `initialize` and names itself in each request's `_meta`. The MCP Go SDK's server does so when it gives no session ids, and Claude Code, Claude Desktop and VS Code then speak it, so the `connection.protocol` check says `2026-07-28` where the same server with sessions gives `2025-11-25`.
 
 ## What each client is configured with
 
