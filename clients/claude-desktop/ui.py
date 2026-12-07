@@ -337,14 +337,13 @@ def view_text(view):
 
 def read_views(timeout):
     """The views' text once each has drawn some, or what there is when the
-    time is up; when no view appeared at all in a few seconds, none."""
+    time is up; with no time, what there is now."""
     start = time.time()
     while True:
         texts = [view_text(v) for v in views()]
         if texts and all(texts):
             return texts
-        waited = time.time() - start
-        if waited >= timeout or (not texts and waited >= 5):
+        if time.time() - start >= timeout:
             return texts
         time.sleep(1)
 
