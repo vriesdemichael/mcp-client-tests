@@ -140,8 +140,8 @@ run_surface() {
         ui note "$surface $scenario: press $first" "$status"
         ;;
       await)
-        $CT wait -view-call "$first" -argument "$second" -since "$since" -timeout 90s >/dev/null 2>&1 \
-          || { status=timeout; note="the view never called $first"; }
+        said=$($CT wait -view-call "$first" -argument "$second" -since "$since" -timeout 90s 2>&1 >/dev/null) \
+          || { status=timeout; note=${said#clienttests: }; }
         ;;
     esac
   done < /tmp/scenarios.tsv

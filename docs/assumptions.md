@@ -31,7 +31,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | A scenario's `expect` checks read the result's `structuredContent`, so a server that answers in text alone gets no `expect` checks. The other checks, such as what the model is offered and what a view draws and calls, still run. | limit |
 | Host rows, the matrix's rows about what a client offers a view, come from a view that reports on its host and are read by the report's shape. Two shapes are known: bb's `diagnose` and mm-mcp's `check_views`. One documented shape would serve any server. | to lift |
 | Claude Desktop's driver finds a button a scenario presses by its accessible name; VS Code's and Codex's drivers find it by its visible text, so a button named only by `aria-label` is not found there. | to lift |
-| After a view's awaited call, the next step waits until the server's traffic has paused for a second: a view that never pauses gets the next press during its own calls. | limit |
+| After a view's awaited call, the next step waits until the server's traffic has paused for a second. A view that keeps calling until the step's deadline fails the step. | limit |
 | Claude Desktop's driver presses a button only once it has a press action, or is on screen with a size, in the latest view that has it so. | limit |
 
 ## The clients

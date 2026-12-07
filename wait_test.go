@@ -127,3 +127,39 @@ func TestWaitForAViewCallSettles(t *testing.T) {
 		t.Errorf("the wait ended after %s, before the view's measurements did", took)
 	}
 }
+
+// A view whose traffic never pauses fails the wait: the step names it
+// (ADR-006), and the next press is not made during the view's calls.
+func TestWaitForAViewCallFailsWhenItNeverSettles(t *testing.T) {
+	t.Parallel()
+	start := time.Now().UTC()
+	path := filepath.Join(t.TempDir(), "tap.jsonl")
+	report := tapLine(t, start, 1, "client", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"diagnose_check","arguments":{"report":{}}}}`)
+	if err := os.WriteFile(path, []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(50 * time.Millisecond):
+				file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+				if err != nil {
+					return
+				}
+				_, _ = file.WriteString(tapLine(t, time.Now().UTC(), 1, "client", `{"jsonrpc":"2.0","method":"notifications/progress"}`))
+				_ = file.Close()
+			}
+		}
+	}()
+	err := runWait([]string{"-tap", path, "-view-call", "diagnose_check", "-argument", "report",
+		"-since", start.Add(-time.Second).Format(time.RFC3339Nano), "-settle", "300ms", "-timeout", "1s"})
+	close(stop)
+	<-stopped
+	if err == nil || !strings.Contains(err.Error(), "diagnose_check") {
+		t.Errorf("a view that never paused gave %v", err)
+	}
+}
