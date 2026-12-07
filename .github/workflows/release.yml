@@ -58,6 +58,13 @@ jobs:
             exit 1
           fi
 
+      # The tests of the tagged commit, again, so a release never rests on a
+      # run of CI that failed or never finished.
+      - name: Test
+        run: |
+          go vet ./...
+          go test -race ./...
+
       # Fails for a tag that is not vX.Y.Z, and for a tag without its note.
       - name: The release note
         run: go run . release notes -tag "$TAG"
