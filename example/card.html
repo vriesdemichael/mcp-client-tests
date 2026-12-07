@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greeting card</title>
+<style>
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; }
+  main { padding: 12px 16px; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  p { margin: 0 0 8px; }
+  button { font: inherit; padding: 4px 12px; }
+</style>
+</head>
+<body>
+<main id="card">
+  <h1>Example greeting card</h1>
+  <p id="greeting">Waiting for the greeting.</p>
+  <p id="again"></p>
+</main>
+<script>
+// The view's side of MCP Apps: JSON-RPC 2.0 over postMessage with the client
+// (the host) that draws this page. The page asks the host to initialize it,
+// receives greet's result as a notification, and calls greet_again through
+// the host when its button is pressed.
+
+let nextID = 1;
+const pending = new Map();
+const post = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+
+// request sends a request to the host and resolves to its result.
+function request(method, params) {
+  const id = nextID++;
+  post({ id, method, params });
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+}
+
+let name = "";
+const card = document.getElementById("card");
+const greeting = document.getElementById("greeting");
+const again = document.getElementById("again");
+
+// tellModel replaces what the model reads of this view on its next turn.
+function tellModel(text) {
+  request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => {});
+}
+
+// showGreeting draws greet's result, with the button that greets again.
+function showGreeting(text) {
+  greeting.textContent = text;
+  if (!document.getElementById("greet-again")) {
+    const button = document.createElement("button");
+    button.id = "greet-again";
+    button.textContent = "Greet again";
+    button.addEventListener("click", greetAgain);
+    card.appendChild(button);
+  }
+  tellModel("The greeting card shows: " + text);
+}
+
+// greetAgain is the button's press: a call of greet_again, which the host
+// passes on to the server, and its greeting drawn below the first.
+async function greetAgain() {
+  try {
+    const result = await request("tools/call", { name: "greet_again", arguments: { name } });
+    const text = result.structuredContent ? result.structuredContent.greeting : "";
+    again.textContent = text;
+    tellModel("The greeting card shows: " + greeting.textContent + " " + text);
+  } catch (error) {
+    again.textContent = "greet_again failed: " + error.message;
+  }
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const message = event.data;
+  if (!message || message.jsonrpc !== "2.0") return;
+  // An answer to one of the page's requests.
+  if (message.method === undefined) {
+    const waiting = pending.get(message.id);
+    if (!waiting) return;
+    pending.delete(message.id);
+    if (message.error) waiting.reject(new Error(message.error.message));
+    else waiting.resolve(message.result || {});
+    return;
+  }
+  // A request from the host: the page answers the ones it knows.
+  if (message.id !== undefined) {
+    if (message.method === "ping" || message.method === "ui/resource-teardown") post({ id: message.id, result: {} });
+    else post({ id: message.id, error: { code: -32601, message: "Method not found" } });
+    return;
+  }
+  // A notification from the host.
+  const params = message.params || {};
+  if (message.method === "ui/notifications/tool-result") {
+    const result = params.structuredContent || {};
+    if (result.greeting) {
+      name = result.name;
+      showGreeting(result.greeting);
+    }
+  }
+});
+
+// The host sizes the page's frame to what the page reports.
+new ResizeObserver(() => {
+  post({ method: "ui/notifications/size-changed", params: {
+    width: Math.ceil(document.documentElement.clientWidth),
+    height: Math.ceil(card.getBoundingClientRect().height),
+  } });
+}).observe(card);
+
+request("ui/initialize", {
+  appInfo: { name: "example-greeting-card", version: "1.0.0" },
+  appCapabilities: {},
+  protocolVersion: "2026-01-26",
+}).then(() => post({ method: "ui/notifications/initialized", params: {} }));
+</script>
+</body>
+</html>

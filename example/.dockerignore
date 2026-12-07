@@ -1,0 +1,7 @@
+# The server's image needs its Go source and its page alone (Dockerfile).
+*
+!go.mod
+!go.sum
+!*.go
+!card.html
+*_test.go
