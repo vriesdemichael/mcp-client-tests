@@ -222,17 +222,17 @@ func pinnedFiles(ctx context.Context, get getter, pin clientPin, version string,
 			return nil, false, fmt.Errorf("%w; the pin has %d checksums for the pool's %d files", err, len(checksums), len(urls))
 		}
 		files = make([]published, 0, len(urls))
-		for i, url := range urls {
-			files = append(files, published{URL: url, Checksum: checksums[i]})
+		for i, checksum := range checksums {
+			files = append(files, published{URL: urls[i], Checksum: checksum})
 		}
 		return files, true, nil
 	}
 	if len(files) != len(checksums) {
 		return nil, false, fmt.Errorf("the publisher ships %d files of %s, and the pin has %d checksums", len(files), version, len(checksums))
 	}
-	for i, file := range files {
-		if file.Checksum != checksums[i] {
-			return nil, false, fmt.Errorf("the publisher gives %s for %s, the pin %s: the file changed since it was pinned", file.Checksum, file.URL, checksums[i])
+	for i, pinned := range checksums {
+		if file := files[i]; file.Checksum != pinned {
+			return nil, false, fmt.Errorf("the publisher gives %s for %s, the pin %s: the file changed since it was pinned", file.Checksum, file.URL, pinned)
 		}
 	}
 	return files, false, nil
