@@ -108,7 +108,10 @@ jobs:
       # release here, before anything is published.
       - name: Fetch every client with the image
         run: |
-          clients=$(CLIENTTESTS_IMAGE="$IMAGE:$TAG" docker compose -f compose.yaml config --no-consistency --services | grep -vx server)
+          # The consumer's file gives the server's image; a stand-in takes its place.
+          clients=$(echo '{"services": {"server": {"image": "consumer-server"}}}' \
+            | CLIENTTESTS_IMAGE="$IMAGE:$TAG" docker compose -f compose.yaml -f - config --services | grep -vx server)
+          test -n "$clients"
           for client in $clients; do
             echo "::group::$client"
             docker run --rm --entrypoint clienttests "$IMAGE:$TAG" fetch "$client"

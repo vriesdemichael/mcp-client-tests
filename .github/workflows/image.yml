@@ -59,8 +59,11 @@ jobs:
       # digest the registry gives.
       - name: The clients a release fetches
         run: |
-          clients=$(CLIENTTESTS_IMAGE="$IMAGE:pr" docker compose -f compose.yaml config --no-consistency --services | grep -vx server)
-          echo "A release fetches: $clients"
+          docker compose version
+          # The consumer's file gives the server's image; a stand-in takes its place.
+          clients=$(echo '{"services": {"server": {"image": "consumer-server"}}}' \
+            | CLIENTTESTS_IMAGE="$IMAGE:pr" docker compose -f compose.yaml -f - config --services | grep -vx server)
+          echo "A release fetches: ${clients//$'\n'/ }"
           test -n "$clients"
 
       - name: A release's Compose file
