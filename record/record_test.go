@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -762,5 +763,38 @@ func TestViewsDeclaredByAnyProcessOfTheSurface(t *testing.T) {
 	initialize := byID(connectionChecks([]exchange{{process: 1, request: message{Method: "initialize", Params: map[string]any{}}}}))["connection.initialize"]
 	if initialize.Status != Untested {
 		t.Errorf("an initialize that names no client: %+v", initialize)
+	}
+}
+
+// A surface's connection is the processes it used: one an earlier surface
+// alone used does not declare views for it, and one that serves both, set
+// up before the first, does.
+func TestSurfaceExchangesAreTheProcessesTheSurfaceUsed(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 12, 7, 11, 0, 0, 0, time.UTC)
+	at := func(seconds int, process int) exchange {
+		return exchange{at: start.Add(time.Duration(seconds) * time.Second), process: process}
+	}
+	processes := func(exchanges []exchange) []int {
+		var out []int
+		for _, e := range exchanges {
+			if !slices.Contains(out, e.process) {
+				out = append(out, e.process)
+			}
+		}
+		return out
+	}
+	// Two surfaces, the first ending at 60 s: process 1 served the first
+	// alone, process 2 both (started before either), process 3 the second.
+	all := []exchange{at(5, 2), at(10, 1), at(50, 1), at(55, 2), at(70, 3), at(80, 2)}
+	if got := processes(surfaceExchanges(all, time.Time{}, start.Add(60*time.Second))); !slices.Equal(got, []int{2, 1}) {
+		t.Errorf("the first surface used %v", got)
+	}
+	second := surfaceExchanges(all, start.Add(60*time.Second), start.Add(90*time.Second))
+	if got := processes(second); !slices.Equal(got, []int{2, 3}) {
+		t.Errorf("the second surface used %v, want 2 and 3", got)
+	}
+	if second[0].at != start.Add(5*time.Second) {
+		t.Errorf("the shared process's set-up before the first surface was left out: %v", second[0].at)
 	}
 }
