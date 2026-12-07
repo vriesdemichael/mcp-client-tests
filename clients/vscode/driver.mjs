@@ -46,8 +46,8 @@ const find = (p, key, subject = "") => {
   const options = {};
   if (target.name !== undefined) {
     options.name = target.name.startsWith("~")
-      ? new RegExp(target.name.slice(1).replaceAll("{}", escape(subject)))
-      : target.name.replaceAll("{}", subject);
+      ? new RegExp(target.name.slice(1).replaceAll("{}", () => escape(subject)))
+      : target.name.replaceAll("{}", () => subject);
     options.exact = true;
   }
   if (target.level !== undefined) options.level = target.level;
@@ -61,6 +61,7 @@ const find = (p, key, subject = "") => {
 // steps.txt saying what each found, for whoever repairs the layout file.
 const CALIBRATE = process.env.DRIVE === "calibrate";
 if (CALIBRATE) fs.mkdirSync("/out/calibrate", { recursive: true });
+class LayoutDrift extends Error {}
 let evidenceCount = 0;
 const evidence = async (p, prefix, label) => {
   const slug = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
@@ -86,7 +87,7 @@ const step = async (p, name, act) => {
       return undefined;
     }
     await evidence(p, "/out/drift-", name);
-    throw new Error(`layout drift at: ${name}: ${error.message}`);
+    throw new LayoutDrift(`layout drift at: ${name}: ${error.message}`);
   }
 };
 
@@ -351,8 +352,8 @@ try {
             const awaited = scripted.await_view_call;
             try {
               execFileSync(CT, ["wait", "-view-call", awaited.tool, "-argument", awaited.argument ?? "", "-since", since, "-timeout", "90s"], { stdio: "pipe" });
-            } catch {
-              throw new Error(`the view never called ${awaited.tool}${awaited.argument ? ` with ${awaited.argument}` : ""}`);
+            } catch (error) {
+              throw new Error(String(error.stderr ?? error.message).trim().replace(/^clienttests: /, ""));
             }
           }
         }
@@ -361,6 +362,7 @@ try {
         // server's traffic pauses.
         quiet(scenario.name);
       } catch (error) {
+        if (error instanceof LayoutDrift) throw error; // stops the run, naming the step
         if (status === "answered") status = "timeout";
         note = error.message.slice(0, 300);
         failed = true;
@@ -385,13 +387,15 @@ try {
     }));
   }
 
-  if (surfaces.includes("agents")) {
-    const agents = await step(page, "open the Agents Window", async () => {
-      await runCommand("Chat: Open Agents Window");
-      const window = await until("the Agents Window", () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("/sessions/")), 60_000);
-      await find(window, "chat-input").first().waitFor({ timeout: 60_000 });
-      return window;
-    });
+  // A calibrate run goes on past a step not found, but without the Agents
+  // Window there is nothing of it to walk.
+  const agents = surfaces.includes("agents") && await step(page, "open the Agents Window", async () => {
+    await runCommand("Chat: Open Agents Window");
+    const window = await until("the Agents Window", () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("/sessions/")), 60_000);
+    await find(window, "chat-input").first().waitFor({ timeout: 60_000 });
+    return window;
+  });
+  if (agents) {
     await step(agents, "pick the scripted model in the Agents Window", () => pickModel(agents));
     // Whether the Agents Window has opened its side panel (Changes and Files)
     // when it is ready depends on timing, and the panel takes a view's room.

@@ -159,7 +159,11 @@ func runWait(args []string) error {
 	if *call != "" {
 		for !sawCall(*tapLog, *call, *argument, after) {
 			if time.Now().After(deadline) {
-				return fmt.Errorf("timed out after %s waiting for the view's call of %s", *timeout, *call)
+				with := ""
+				if *argument != "" {
+					with = " with " + *argument
+				}
+				return fmt.Errorf("the view never called %s%s within %s", *call, with, *timeout)
 			}
 			time.Sleep(500 * time.Millisecond)
 		}
@@ -168,7 +172,7 @@ func runWait(args []string) error {
 		// be lost. Once the server's traffic pauses, the view has done.
 		if *settle > 0 {
 			if err := waitQuiet(*tapLog, *settle, deadline, *timeout); err != nil {
-				fmt.Fprintf(os.Stderr, "wait: the view called %s, but %v\n", *call, err)
+				return fmt.Errorf("the view called %s, but %w", *call, err)
 			}
 		}
 		return nil

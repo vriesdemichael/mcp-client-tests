@@ -403,12 +403,16 @@ default_tools_approval_mode = "approve"
                     log("onboarding:", choice["name"], "not shown")
                     continue
                 keep(page, f"onboarding {choice['name']}")
-                if choice["role"] == "radio":
-                    # The radio is there for screen readers; the circle drawn
-                    # over it takes the pointer, so it is checked directly.
-                    target.check(force=True, timeout=10000)
-                else:
-                    target.click(timeout=10000)
+
+                def answer(target=target, choice=choice):
+                    if choice["role"] == "radio":
+                        # The radio is there for screen readers; the circle
+                        # drawn over it takes the pointer, so it is checked
+                        # directly.
+                        target.check(force=True, timeout=10000)
+                    else:
+                        target.click(timeout=10000)
+                step(page, f"answer the first-run question {choice['name']}", answer)
                 page.wait_for_timeout(1500)
             composer = find(page, "composer").first
             step(page, "the composer shows", lambda: until("the composer", composer.is_visible, 60))
@@ -467,8 +471,7 @@ default_tools_approval_mode = "approve"
                             waited = subprocess.run([CT, "wait", "-view-call", awaited["tool"], "-argument", awaited.get("argument", ""),
                                                      "-since", since, "-timeout", "90s"], capture_output=True)
                             if waited.returncode != 0:
-                                argument = f" with {awaited['argument']}" if awaited.get("argument") else ""
-                                raise RuntimeError(f"the view never called {awaited['tool']}{argument}")
+                                raise RuntimeError(waited.stderr.decode(errors="replace").strip().removeprefix("clienttests: "))
                     expected = scenario.get("expect_view_text") or []
                     if expected:
                         try:
@@ -481,6 +484,8 @@ default_tools_approval_mode = "approve"
                     paused = subprocess.run([CT, "wait", "-quiet", "2s", "-timeout", "30s"], capture_output=True)
                     if paused.returncode != 0:
                         raise RuntimeError("the server's traffic did not pause")
+                except LayoutDrift:
+                    raise  # stops the run, naming the step
                 except Exception as error:  # noqa: BLE001 - recorded, not raised
                     if status == "answered":
                         status = "timeout"

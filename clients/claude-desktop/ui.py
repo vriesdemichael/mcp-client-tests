@@ -573,9 +573,9 @@ def pressable(node):
         return True
     try:
         showing = node.get_state_set().contains(Atspi.StateType.SHOWING)
-    except Exception:  # noqa: BLE001
+        _, _, w, h = extents(node)
+    except Exception:  # noqa: BLE001 - gone while it was read
         return False
-    _, _, w, h = extents(node)
     return showing and w > 0 and h > 0
 
 
