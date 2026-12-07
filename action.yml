@@ -63,6 +63,7 @@ runs:
         # to in the image, so a release that moves a pin downloads anew.
         pins=$(docker run --rm --entrypoint cat "$image" /harness/tool-versions.env)
         key=clienttests
+        versions=""
         for client in $clients; do
           case $client in
             vscode) variable=VSCODE_VERSION ;;
@@ -73,6 +74,7 @@ runs:
           esac
           version=$(echo "$pins" | sed -n "s/^$variable=//p")
           key="$key-$client-$version"
+          versions="$versions $client/$version"
           mkdir -p "$CACHE_ROOT/$client"
         done
         mkdir -p "$folder/expected"
@@ -81,16 +83,30 @@ runs:
           echo "folder=$folder"
           echo "clients=$clients"
           echo "cache-key=$key"
+          echo "versions=$(echo $versions)"
           echo "artifact=clienttests-${GITHUB_JOB}-$(echo "$clients" | tr ' ' '-')"
         } >> "$GITHUB_OUTPUT"
         echo "image $image; clients $clients; cache key $key"
 
+    # The cache holds one tar file of the clients, which a container packs
+    # and unpacks as root. The client folders keep the owners and modes the
+    # containers gave them, as a named volume keeps them in a local run:
+    # files only root may read, and Claude Desktop's setuid chrome-sandbox.
     - name: Restore the clients from the cache
       id: restore
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ runner.temp }}/clienttests-cache
+        path: ${{ runner.temp }}/clienttests-cache.tar
         key: ${{ steps.setup.outputs.cache-key }}
+
+    - name: Unpack the clients from the cache
+      if: steps.restore.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        IMAGE: ${{ steps.setup.outputs.image }}
+      run: |
+        docker run --rm -v "$RUNNER_TEMP:/temp" --entrypoint tar "$IMAGE" -xpf /temp/clienttests-cache.tar -C /temp/clienttests-cache
+        rm -f "$RUNNER_TEMP/clienttests-cache.tar"
 
     # The clients run at the same time, a Compose project each. The projects
     # share nothing, so a run takes about as long as its slowest client
@@ -179,11 +195,32 @@ runs:
           echo "EOF"
         } >> "$GITHUB_OUTPUT"
 
-    - name: Save the clients to the cache
+    - name: Pack the clients for the cache
+      id: pack
       if: always() && steps.restore.outputs.cache-hit != 'true' && steps.run.outcome != 'skipped'
+      continue-on-error: true
+      shell: bash
+      env:
+        IMAGE: ${{ steps.setup.outputs.image }}
+        VERSIONS: ${{ steps.setup.outputs.versions }}
+      run: |
+        set -euo pipefail
+        # An entry is saved once under its key and never again, so only a
+        # cache that holds every client, each checked, is saved.
+        for fetched in $VERSIONS; do
+          client=${fetched%%/*}
+          if [ ! -f "$RUNNER_TEMP/clienttests-cache/$client/$fetched/.clienttests-checked.json" ]; then
+            echo "::warning::$fetched was not fetched, so the clients are not saved to the cache."
+            exit 1
+          fi
+        done
+        docker run --rm -v "$RUNNER_TEMP:/temp" --entrypoint tar "$IMAGE" -cf /temp/clienttests-cache.tar -C /temp/clienttests-cache .
+
+    - name: Save the clients to the cache
+      if: always() && steps.pack.outcome == 'success'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ runner.temp }}/clienttests-cache
+        path: ${{ runner.temp }}/clienttests-cache.tar
         key: ${{ steps.setup.outputs.cache-key }}
 
     - name: Upload the logs and screenshots of the clients that failed
