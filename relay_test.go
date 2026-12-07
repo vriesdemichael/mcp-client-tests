@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -19,9 +21,21 @@ import (
 
 // echoEnv makes the test binary a stand-in MCP server: it answers each line
 // with itself until its input ends, as a server ends when its client goes.
-const echoEnv = "CLIENTTESTS_TEST_ECHO"
+// floodEnv makes it write a large answer first, more than a pipe holds.
+const (
+	echoEnv  = "CLIENTTESTS_TEST_ECHO"
+	floodEnv = "CLIENTTESTS_TEST_FLOOD"
+)
 
 func TestMain(m *testing.M) {
+	if os.Getenv(floodEnv) == "1" {
+		line := strings.Repeat("x", 1023) + "\n"
+		for range 2048 {
+			_, _ = os.Stdout.WriteString(line)
+		}
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
 	if os.Getenv(echoEnv) == "1" {
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
@@ -117,6 +131,31 @@ func TestTheRelayGivesEachConnectionAServerOfItsOwn(t *testing.T) {
 	}
 	if first := clientLog.entries(t)[0].Process; first != 101 {
 		t.Errorf("the client's end logged process %d first, want the serve process it was given, 101", first)
+	}
+}
+
+// failingWriter is a client that has gone.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("connection reset") }
+
+// A client that goes while the server writes a large answer ends the
+// session: the server's output is read to its end, so the server gets to
+// the end of its input and exits.
+func TestASessionEndsWhenTheClientGoesMidAnswer(t *testing.T) {
+	t.Parallel()
+	server := exec.Command(os.Args[0]) //nolint:gosec // the test binary itself
+	server.Env = append(os.Environ(), floodEnv+"=1")
+	ended := make(chan int, 1)
+	go func() { ended <- tap.Session(server, strings.NewReader(""), failingWriter{}, tap.NewLog(io.Discard)) }()
+	select {
+	case code := <-ended:
+		if code != 0 {
+			t.Errorf("the server ended with %d", code)
+		}
+	case <-time.After(20 * time.Second):
+		_ = server.Process.Kill()
+		t.Fatal("the session never ended: the server was left blocked on its output")
 	}
 }
 
