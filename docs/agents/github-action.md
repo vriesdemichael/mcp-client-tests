@@ -31,8 +31,9 @@ differently (ADR-004): each client's verdict is the exit code of
    chosen clients and their pinned versions. It creates `expected/` in the
    folder when the folder has none, because Compose mounts it into each
    client's container.
-2. **Restore the clients from the cache** (`actions/cache/restore`). See
-   [The client cache](#the-client-cache).
+2. **Restore the clients from the cache** (`actions/cache/restore`), and
+   **unpack the clients from the cache** when the restore found an entry.
+   See [The client cache](#the-client-cache).
 3. **Run the clients.** For each client, the step runs one Compose project,
    named `clienttests-<client>`:
 
@@ -54,8 +55,9 @@ differently (ADR-004): each client's verdict is the exit code of
    does not fail; the verdict comes from the exit files.
 4. **Write the matrix to the job summary.** See
    [The job summary](#the-job-summary). This step sets the `failed` output.
-5. **Save the clients to the cache** (`actions/cache/save`), when the
-   restore found no entry for the key.
+5. **Pack the clients for the cache** and **save the clients to the cache**
+   (`actions/cache/save`), when the restore found no entry for the key and
+   every client was fetched.
 6. **Upload the logs and screenshots of the clients that failed**
    (`actions/upload-artifact`), when any client failed. See
    [The artifact](#the-artifact).
@@ -75,8 +77,24 @@ The harness's `compose.yaml` mounts `${CLIENTTESTS_CACHE:-cache}` at `/cache`
 in a client's container. When `CLIENTTESTS_CACHE` is not set, as in a local
 run, that is the project's named volume `cache`. The action sets it to a
 folder of its own for each client, `$RUNNER_TEMP/clienttests-cache/<client>`,
-so the projects still share nothing, and caches the parent folder with
-`actions/cache`.
+so the projects still share nothing.
+
+The containers write the client folders as root, and some files in them
+only root may read, such as the compile cache that VS Code writes into its
+own folder, while Claude Desktop's `chrome-sandbox` is setuid root.
+`actions/cache` reads and writes as the runner's user, so it would fail on
+the first and lose the second. The action therefore caches one tar file,
+`$RUNNER_TEMP/clienttests-cache.tar`, which a container from the harness
+image packs and unpacks as root:
+
+- After a restore that found an entry, a container unpacks the tar file
+  into `$RUNNER_TEMP/clienttests-cache` with every owner and mode as it was,
+  and the action deletes the tar file.
+- After a run whose restore found no entry, the action checks that every
+  client named was fetched. A container then packs the folder into the tar
+  file, and `actions/cache/save` saves it. When a client was not fetched,
+  for example because its vendor's download failed, nothing is saved,
+  because an entry is saved once under its key and never replaced.
 
 The cache key is `clienttests-<client>-<version>-...`, one pair for each
 client the run names, with the versions that the image pins. A release that
