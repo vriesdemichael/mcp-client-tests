@@ -16,9 +16,11 @@ inputs:
   image:
     description: >-
       The harness image. When the action is used at a release tag, such as
-      vriesdemichael/mcp-client-tests@v1.2.3, it defaults to that release's
-      image, ghcr.io/vriesdemichael/mcp-client-tests:v1.2.3. At any other ref
-      it is required.
+      vriesdemichael/mcp-client-tests@v1.2.3, the run uses that release's
+      compose.yaml, which names the release's image by its digest, and this
+      input replaces that image only when it is given. At any other ref the
+      run uses the compose.yaml of the action's checkout, and this input is
+      required.
 
 outputs:
   failed:
@@ -36,17 +38,29 @@ runs:
         INPUT_CLIENTS: ${{ inputs.clients }}
         INPUT_IMAGE: ${{ inputs.image }}
         ACTION_REF: ${{ github.action_ref }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}
         CACHE_ROOT: ${{ runner.temp }}/clienttests-cache
       run: |
         set -euo pipefail
-        image=$INPUT_IMAGE
-        if [ -z "$image" ]; then
-          if [[ "$ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
-            image=ghcr.io/vriesdemichael/mcp-client-tests:$ACTION_REF
-          else
-            echo "::error::The image input is required: the action runs at '${ACTION_REF:-a local path}', which is not a release tag with an image of its own."
+        # At a release tag, the run uses that release's Compose file, which
+        # names the release's image pinned by its digest. Anywhere else it
+        # uses the Compose file of the action's checkout, with the image
+        # input.
+        if [[ "$ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+          compose=$RUNNER_TEMP/clienttests-compose.yaml
+          curl -fsSL --retry 3 -o "$compose" "https://github.com/${ACTION_REPOSITORY:-vriesdemichael/mcp-client-tests}/releases/download/$ACTION_REF/compose.yaml"
+          released=$(sed -n 's/.*\${CLIENTTESTS_IMAGE:-\([^}]*\)}.*/\1/p' "$compose" | head -n 1)
+          if [ -z "$released" ]; then
+            echo "::error::The compose.yaml of release $ACTION_REF names no image."
             exit 1
           fi
+          image=${INPUT_IMAGE:-$released}
+        elif [ -n "$INPUT_IMAGE" ]; then
+          compose=$GITHUB_ACTION_PATH/compose.yaml
+          image=$INPUT_IMAGE
+        else
+          echo "::error::The image input is required: the action runs at '${ACTION_REF:-a local path}', which is not a release tag with an image of its own."
+          exit 1
         fi
         if [ ! -d "$INPUT_FOLDER" ]; then
           echo "::error::The folder '$INPUT_FOLDER' does not exist in the workspace."
@@ -79,14 +93,32 @@ runs:
         done
         mkdir -p "$folder/expected"
         {
+          echo "compose=$compose"
           echo "image=$image"
+          # Set for Compose only when the input names an image: in a
+          # release's Compose file the variable replaces the pinned image.
+          echo "compose-image=$INPUT_IMAGE"
           echo "folder=$folder"
           echo "clients=$clients"
           echo "cache-key=$key"
           echo "versions=$(echo $versions)"
           echo "artifact=clienttests-${GITHUB_JOB}-$(echo "$clients" | tr ' ' '-')"
         } >> "$GITHUB_OUTPUT"
-        echo "image $image; clients $clients; cache key $key"
+        echo "compose file $compose; image $image; clients $clients; cache key $key"
+
+    # Claude Desktop's sandbox creates user namespaces. Ubuntu 24.04, which
+    # GitHub's ubuntu-latest runs, lets a process do that only when an
+    # AppArmor profile allows it, and none that a container runs under does,
+    # so the app stops at its start.
+    # A GitHub-hosted runner is a machine for this job alone, so the action
+    # lifts that restriction there. On any other machine it is the owner's.
+    - name: Let Claude Desktop's sandbox create user namespaces
+      if: runner.environment == 'github-hosted' && runner.os == 'Linux' && contains(steps.setup.outputs.clients, 'claude-desktop')
+      shell: bash
+      run: |
+        if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi
 
     # The cache holds one tar file of the clients, which a container packs
     # and unpacks as root. The client folders keep the owners and modes the
@@ -115,7 +147,8 @@ runs:
       id: run
       shell: bash
       env:
-        CLIENTTESTS_IMAGE: ${{ steps.setup.outputs.image }}
+        COMPOSE_FILE_PATH: ${{ steps.setup.outputs.compose }}
+        COMPOSE_IMAGE: ${{ steps.setup.outputs.compose-image }}
         FOLDER: ${{ steps.setup.outputs.folder }}
         CLIENTS: ${{ steps.setup.outputs.clients }}
         CACHE_ROOT: ${{ runner.temp }}/clienttests-cache
@@ -123,11 +156,12 @@ runs:
         set -uo pipefail
         logs=$FOLDER/out/logs
         mkdir -p "$logs"
+        if [ -n "$COMPOSE_IMAGE" ]; then export CLIENTTESTS_IMAGE=$COMPOSE_IMAGE; fi
         for client in $CLIENTS; do
           (
             compose() {
               CLIENTTESTS_CACHE=$CACHE_ROOT/$client docker compose --project-directory "$FOLDER" -p "clienttests-$client" \
-                -f "$GITHUB_ACTION_PATH/compose.yaml" -f "$FOLDER/compose.yaml" "$@"
+                -f "$COMPOSE_FILE_PATH" -f "$FOLDER/compose.yaml" "$@"
             }
             start=$(date +%s)
             compose up --no-color --exit-code-from "$client" "$client" > "$logs/$client.log" 2>&1
