@@ -223,14 +223,20 @@ def view_texts():
     return texts
 
 
-# Finds the button whose text is exactly `want` among what a person sees in
-# the frame, scrolls it into view, and gives its middle in the frame's own
-# viewport, and whether that point hits it.
+# Finds the button or link whose accessible name is exactly `want` among what
+# a person sees in the frame (ADR-007), scrolls it into view, and gives its
+# middle in the frame's own viewport, and whether that point hits it. The
+# name is the one aria-labelledby or aria-label gives, else the text.
 FIND_BUTTON = """(() => {
   const want = %s;
   const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-  const found = [...document.querySelectorAll("button, [role=button], a")]
-    .filter((el) => el.innerText.trim() === want && shown(el)).pop();
+  const name = (el) => {
+    const labelledBy = (el.getAttribute("aria-labelledby") || "").split(" ")
+      .map((id) => id && document.getElementById(id)).filter(Boolean).map((n) => n.textContent.trim()).join(" ");
+    return (labelledBy || (el.getAttribute("aria-label") || "").trim() || el.innerText || "").trim();
+  };
+  const found = [...document.querySelectorAll("button, [role=button], a[href], [role=link]")]
+    .filter((el) => name(el) === want && shown(el)).pop();
   if (!found) return null;
   found.scrollIntoView({ block: "center", inline: "center" });
   const r = found.getBoundingClientRect();
