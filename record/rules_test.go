@@ -70,6 +70,26 @@ func TestClientToolChecksTakeEitherName(t *testing.T) {
 	}
 }
 
+// Codex offers every tool through code mode's exec, so a script there calls
+// a client's tool that Codex does not have, and only fails (measured
+// 2026-12-07).
+func TestClientToolChecksDoNotTakeCodeModeForTheTool(t *testing.T) {
+	t.Parallel()
+	tool := "mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context"
+	requests := []scripted.Request{
+		{Said: "SCRIPT_" + tool, Tools: []string{"exec"}, CodeMode: true, Call: "exec",
+			Arguments: "const r = await tools.mcp__ccd_session__read_widget_context({});"},
+		{Tools: []string{"exec"}, CodeMode: true, Result: "Script failed\nTypeError: tools.mcp__ccd_session__read_widget_context is not a function"},
+	}
+	var checks []Check
+	clientToolChecks("example", tool, requests, func(name, _ string, status Status, value, note string) {
+		checks = append(checks, Check{ID: name, Status: status, Value: value, Note: note})
+	})
+	if len(checks) != 1 || checks[0].ID != "client_tool.offered" || checks[0].Status != NotHere {
+		t.Errorf("code mode counted as an offer of the client's tool: %+v", checks)
+	}
+}
+
 // Codex opens full screen in a side panel, a second copy of the page whose
 // report holds only the presses made in it, and which report comes last
 // varies (measured 2026-12-06).

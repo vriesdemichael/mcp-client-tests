@@ -838,9 +838,19 @@ func calledInCode(server, tool, script string) bool {
 }
 
 // clientToolChecks measure a tool of the client's own: the server sees no
-// call, so what the model got back is the measurement.
+// call, so what the model got back is the measurement. A client's tool counts
+// as offered only when a request names it: code mode names no tool, and a
+// script that calls a tool the client does not have only fails.
 func clientToolChecks(server, tool string, requests []scripted.Request, add func(name, label string, status Status, value, note string)) {
-	offered, called := modelUse(server, tool, requests)
+	_, called := modelUse(server, tool, requests)
+	offered := ""
+	for _, r := range requests {
+		for _, name := range r.Tools {
+			if offered == "" && scripted.Matches(server, tool, name) {
+				offered = name
+			}
+		}
+	}
 	switch {
 	case offered == "":
 		add("client_tool.offered", "Model is offered the client's tool", NotHere, "", tool)
