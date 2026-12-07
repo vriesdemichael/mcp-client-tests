@@ -26,8 +26,12 @@ FROM ubuntu:24.04 AS depends
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=harness /clienttests /usr/local/bin/clienttests
 COPY .github/tool-versions.env /harness/tool-versions.env
-RUN printf '%s, %s, %s\n' "$(clienttests fetch -depends vscode)" "$(clienttests fetch -depends claude-desktop)" \
-      "$(clienttests fetch -depends codex)" > /depends
+# Each read on its own: a command's failure inside printf's arguments would
+# not fail the build.
+RUN vscode=$(clienttests fetch -depends vscode) \
+ && desktop=$(clienttests fetch -depends claude-desktop) \
+ && codex=$(clienttests fetch -depends codex) \
+ && printf '%s, %s, %s\n' "$vscode" "$desktop" "$codex" > /depends
 
 # Node for the drivers written in it, and Playwright's library for VS Code's.
 # No browser: every driver attaches to its client's own window.
