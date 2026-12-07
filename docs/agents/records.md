@@ -44,7 +44,7 @@ These describe how the client connected to the server in this client surface. A 
 
 | Id | Label | What decides it |
 |---|---|---|
-| `connection.initialize` | Client starts the server | `works` with the client's name and version, as the client gave them to the server. `untested` when the client never said who it is. |
+| `connection.initialize` | Client starts the server | `works` with the client's name and version, as the client gave them to the server. `untested` when the client never said who it is, and then the other two connection checks are not made. |
 | `connection.protocol` | Protocol version | The MCP protocol version that the client chose. |
 | `connection.declares_views` | Declares MCP Apps views | `works`, with what the client declared, when the client declared the MCP Apps extension (`io.modelcontextprotocol/ui`). `not here` when it did not, which does not mean that it draws no views. The note says when only some of the surface's server processes were told. |
 
@@ -58,12 +58,12 @@ A scenario's checks have ids that start with the scenario's `name`, such as `not
 |---|---|---|
 | `<scenario>.ran` | Scenario ran | Only for a scenario that was skipped: `untested`, with the needs it lacked as the note. |
 | `<scenario>.offered` | Model is offered the tool | `works` with the name under which the client offered the tool to the model, such as `mcp__notes__show`, `notes-show`, or `exec (code mode)` in Codex. `not here` when the client did not offer it. |
-| `<scenario>.called` | Model's call reaches the server | `works` with the number of calls the server saw. `fails` when the model called the tool and the server saw no call, or when the model never called it. |
+| `<scenario>.called` | Model's call reaches the server | `works` with the number of calls the server saw, such as `1 call(s)`. `fails` when the model called the tool and the server saw no call, or when the model never called it. When the server saw no call, the checks below this row are not made for the scenario, so an expected file that holds them shows each as `got no such check`. |
 | `<scenario>.answered` | Conversation finishes | Present only when the scenario did not finish as answered: `fails` with the driver's status, `timeout` or `failed`, and its note. `not here` when the client draws no views and the scenario presses a button. |
-| `<scenario>.result_form` | What the model gets back | The form in which the tool's result reached the model: `text`, `structuredContent`, `text + structuredContent`, or `whole result` (the content and structuredContent together, as Codex's code returns them). `other` when the model got something else, with its first line as the note. `fails` when the server answered with an error. `untested` when no result reached the model. |
+| `<scenario>.result_form` | What the model gets back | `works`, with the form in which the tool's result reached the model as the value: `text`, `structuredContent`, `text + structuredContent`, `whole result` (the content and structuredContent together, as Codex's code returns them), or `other` (something else, with its first line as the note). `fails` when the server answered with an error. `untested` when the server did not answer, or when no result reached the model. |
 | `<scenario>.view_read` | Client reads the view's page | Only when the tool's listing names a `ui://` page. `works` with the page's URI when the client read it in the scenario, or read it earlier in the run and kept it (the note says so). `not here` when the client never read it. |
-| `<scenario>.view_drew` | View draws | `works` with the first line of the text that the views drew, when every text of `expect_view_text` is in it. `fails` when one of those texts is missing (the note names it) or when no text appeared. `untested` when the client's driver cannot read views. `not here` when the client never reads a view's page. |
-| `<scenario>.view_calls` | View's own calls reach the server | The tools that the view called itself, as the value, and how often in the note. `partly` when some of those calls failed or went unanswered. `untested` when the view made no call of its own. |
+| `<scenario>.view_drew` | View draws | Only when the tool's listing names a `ui://` page. `works` when every text of `expect_view_text` appears somewhere in the text that the views drew. The value is the first line of that text, cut to 80 bytes. `fails` when one of those texts is missing (the note names it) or when no text appeared. `untested` when the client's driver cannot read views. `not here` when the client never reads a view's page. |
+| `<scenario>.view_calls` | View's own calls reach the server | Only when the tool's listing names a `ui://` page. `works` with the names of the tools that the view called itself as the value, and how often in the note. A call counts as the view's when it comes after the model's first call of the scenario's tool, and its tool is not one that the scenario scripts. So a view that calls a scripted tool is not counted here. `partly` when some of the view's calls failed or went unanswered. `untested` when the view made no call of its own. `not here` when the client never reads a view's page. |
 | `<scenario>.expect.<path>` | the expectation's `label` | `works` with the value found, when it equals the expectation. `fails` with the value found and `want <value>` in the note. |
 | `<scenario>.page_report` | View's report reaches the server | Only in a scenario of the `page_report` tool, and only when no report arrived. When a report arrives, the scenario has host rows instead ([Host rows](#host-rows)). `fails` when the scenario has more than one message and no report came back. `untested` when the scenario has one message, so it never asks for the report back. `not here` when the client never read a view's page. |
 
@@ -75,15 +75,15 @@ A scenario with `client_tool: true` ([scenarios.md](scenarios.md#the-clients-own
 
 | Id | Label | What decides it |
 |---|---|---|
-| `<scenario>.client_tool.offered` | Model is offered the client's tool | `works` with the name the client offered. `not here` when it did not. |
-| `<scenario>.client_tool.called` | Model calls the client's tool | `fails` when the model never called it. |
-| `<scenario>.client_tool.answers` | The client's tool answers | `works` with the first line of the tool's answer. `fails` when no result reached the model. |
+| `<scenario>.client_tool.offered` | Model is offered the client's tool | `works` with the name the client offered. `not here` when it did not, and then neither check below is made. |
+| `<scenario>.client_tool.called` | Model calls the client's tool | Only when the client offered the tool and the model never called it: `fails`. |
+| `<scenario>.client_tool.answers` | The client's tool answers | Only when the model called the tool. `works` with the first line of the tool's answer. `fails` when no result reached the model. |
 
 ## Host rows
 
 When `page_report` names a tool and its view reports on its host, the record holds a host row for each thing the report measured. Their ids start with `host.` and they appear under the heading "What the host lets a view do".
 
-The harness reads two shapes of report: the one that bb's `diagnose` view makes, and the one that mm-mcp's `check_views` view makes. A report in another shape gives one row, `host.report`, which is `untested` and names the report's keys. A documented shape that any server can use is not defined yet ([assumptions.md](../assumptions.md)).
+The harness reads two shapes of report, both made by servers whose views measure their host. One is made by the `diagnose` view of bb, an MCP server for Bitbucket. The other is made by the `check_views` view of mm-mcp, an MCP server for Mattermost. A report in another shape gives one row, `host.report`, which is `untested` and names the report's keys. A documented shape that any server can use is not defined yet ([assumptions.md](../assumptions.md)). Some rows come from one shape alone: the `host.press.*` rows come from bb's view, whose links use Bitbucket's own scheme, and rows such as `host.sees.*` come from mm-mcp's view.
 
 | Id | Label |
 |---|---|

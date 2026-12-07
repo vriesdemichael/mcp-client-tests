@@ -11,7 +11,7 @@ The consumer folder holds everything that a run needs to know about one server. 
 | `clienttests.env` | the client container | optional: what the run provides, and the values of variables |
 | `out/<client>/` | written by the run | the run's results and evidence ([running.md](running.md#the-runs-folder)) |
 
-Put `out/` in `.gitignore`. Commit everything else.
+Put `out/` in `.gitignore`, and also any file that holds a secret, such as a `server.env` with a backend's credentials, and a `clienttests.env` that a seeding step writes before each run. Commit `clienttests.json`, `mcp.json`, `compose.yaml`, `expected/` and any fixed test data.
 
 ## What each container sees
 
@@ -27,7 +27,9 @@ So anything that only the server needs, such as a backend's credentials, belongs
 
 ## mcp.json
 
-`mcp.json` names one server, in the shape that most clients use. The server goes under `mcpServers`, as Claude's clients and most others write it, or under `servers`, as VS Code writes it. The harness tests one server, so a file that names more than one is refused.
+`mcp.json` names one server, in the shape that most clients use. The server goes under `mcpServers`, as Claude's clients and most others write it, or under `servers`, as VS Code writes it. The harness tests one server, so a file that names none or more than one is refused.
+
+The harness starts the server over stdio, from its `command`. An entry with a `url`, or with `type` set to `http` or `sse`, is refused.
 
 ```json
 {

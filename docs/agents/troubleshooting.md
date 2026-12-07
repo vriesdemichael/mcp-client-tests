@@ -28,11 +28,12 @@ These lines start with `client:` and stop the run before the client starts.
 
 ## Starting the server
 
-These come from the relay. The first three appear in the server container's log, and the client then fails to connect. The last one appears in the client's output.
+These come from the relay. The first four appear in the server container's log, and the client then fails to connect. The last one comes from the relay's client end, which the client starts as its MCP server, so it appears in the client's own log in `out/<client>/`, such as `vscode.log` or `app.log`.
 
 | Message | Meaning | What to do |
 |---|---|---|
 | `<path> names <n> servers [<names>] under mcpServers or servers; the harness tests one` | `mcp.json` names more than one server. | Keep the one under test. |
+| `an HTTP server is reached by URL through the harness's proxy, which is not built yet; give a stdio server's command` | The entry in `mcp.json` has a `url`, or a `type` of `http` or `sse`. | Give a stdio server's `command` ([consumer-folder.md](consumer-folder.md#mcpjson)). |
 | `the entry has no command` | The entry in `mcp.json` gives no `command`. | Give the server's program ([consumer-folder.md](consumer-folder.md#mcpjson)). |
 | `env <NAME>: <VAR> is not set` or `args: <VAR> is not set` | `mcp.json` uses `${VAR}`, and the server's container has no such variable. | Set it in the server's `environment` or `env_file` in your `compose.yaml`. |
 | `nothing listened at the relay's address <address> within <time>` | The client's side could not reach the server's container. | Check that the server's container started: `docker compose ... ps` and its log. Its image must run on `linux/amd64`. |
@@ -41,16 +42,16 @@ When the server starts and then fails, the client usually shows a connection err
 
 ## Driving the client
 
-A driver that fails ends the run with `clienttests: the <client> driver ended with <code>; its log and screenshots are in the run's folder`. A step that fails does not stop the run. The scenario gets the status `timeout` or `failed` in `driver.json`, with a note, and its check "Conversation finishes" is `fails` with that note.
+A driver that fails ends the run with `clienttests: the <client> driver ended with <code>; its log and screenshots are in the run's folder`. A driver that stops before it writes `driver.json` ends the run with `client: the driver left no account of what it ran (it ended with <code>): ...`. A step that fails does not stop the run. The scenario gets the status `timeout` or `failed` in `driver.json`, with a note, and its check "Conversation finishes" is `fails` with that note.
 
 | Message | Meaning | What to do |
 |---|---|---|
 | `layout drift at: <step>` | The client's window changed, so the driver could not find something in it. The driver wrote `drift-*` files with a screenshot and the accessibility tree. | This comes from the client, never from your server. Update the harness, or report it with the `drift-*` files ([clients.md](clients.md#layout-files)). |
 | `the view never called <tool> with <argument> within <time>` | An `await_view_call` step waited, and the view did not make that call. | Look at the scenario's screenshot and `.view.txt`. If the view drew, check that it calls `<tool>` with the argument `<argument>`. If it did not draw, see "View draws" below. |
 | `the view called <tool>, but the server's traffic did not pause for <time> within <time>` | The view made the call, but kept calling the server without a pause. | The view calls in a loop. Look at the scenario's lines in `tap.jsonl` to see which calls repeat. |
-| `the server's traffic did not pause` | After the scenario, the server's traffic did not stop. | The same as above: a view or the client keeps calling. |
-| `no answer to <message>` | The model's answer to a message never came. | Look at `model.jsonl`: whether the client asked the model at all, and whether the tool call reached the server in `tap.jsonl`. A tool that never answers holds the conversation. |
-| `timed out after <time> waiting for <n> answered results (have <m>)` | The driver waited for the model to answer a tool's result, and it did not come. | Check that the server answered the call (`tap.jsonl`). A server that answers with an error is still an answer. |
+| `the server's traffic did not pause` | After the scenario, the server's traffic did not stop. | A view or the client keeps calling the server, so look at the scenario's lines in `tap.jsonl` to see which calls repeat. |
+| `no answer to <message>` (Claude Desktop), or `timed out waiting for the answer to <message>` (VS Code and Codex) | The model never answered the tool's result. | Look at `model.jsonl` to see whether the client asked the model at all, and at `tap.jsonl` to see whether the tool call reached the server and was answered. A server that answers with an error has still answered. A tool that never answers holds the conversation. Check too that the message starts with a script ([scenarios.md](scenarios.md#say)). |
+| `no button "<button>"`, or `no button "<button>" in a view showing "<view_text>"` | A `press` step found no button or link with that accessible name. | Look at the scenario's screenshot and `.view.txt`. Check the button's visible text, `aria-label` or `aria-labelledby` against `button`, and the view's text against `view_text` ([scenarios.md](scenarios.md#press)). |
 
 ## Judging the run
 
@@ -61,6 +62,8 @@ A driver that fails ends the run with `clienttests: the <client> driver ended wi
 | `expected a record of the surface (...), got none: the driver ran no scenario there` | The driver did not reach a client surface that `expected/` holds. | Look at the screenshots of that surface. A driver that stops early, such as for layout drift, leaves later surfaces unrecorded. |
 | `[client version]: expected <a>, got <b>` | The client's version differs from the expected file's. | The harness was updated and moved the client's pin. Read the harness's release note, run every client, and accept the new results with the reason. |
 | `<id> [<label>]: expected ..., got ...` | A check measured something else than the expected file holds. | Read the check's meaning in [records.md](records.md), then the evidence. |
+| `no expected file for <client surface>: accept a run first` | `stability -mark` found no expected file to mark. | Accept a run with `verify -accept` first ([running.md](running.md#a-value-that-varies-between-runs)). |
+| `these changed status from run to run and need a fix, not a mark: ...` | `stability -mark` found checks whose status varied, not only their value. | Fix the cause. A status that varies usually comes from a view or a server that depends on timing. |
 
 ## Common check failures
 

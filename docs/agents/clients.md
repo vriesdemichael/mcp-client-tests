@@ -30,8 +30,8 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 
 - **Gateway mode.** The app runs in its mode for third-party model providers, which needs no Anthropic account. The driver writes the managed settings that point the app at the scripted model.
 - **The accessibility tree.** The app refuses a debugging port, but it hands every element, including the views' content, to the accessibility tree when it starts with `--force-renderer-accessibility`. The driver finds, presses and reads everything there, by role and name.
-- **Waiting for views.** When the app read a view's page in a scenario, the driver waits until the scenario's views have drawn. It presses a button only once the button can be pressed.
-- **A view's message to the chat.** The app puts a message that a view sends into the person's message box, unsent. The driver records it in `composer.jsonl`, and the host row `host.press.message` has the value `draft`.
+- **Waiting for views.** When the app read a view's page in a scenario, the driver waits until every view of the scenario shows some text, and then reads them. It does not wait for the texts of `expect_view_text`, so a view that first draws a placeholder, such as "Loading", can be read before its final text appears. When the app drew a page that it had read in an earlier scenario, the driver reads the views at once. It presses a button only once the button can be pressed.
+- **A view's message to the chat.** The app puts a message that a view sends into the person's message box, unsent. When the scenario then sends its next message, the driver finds the box holding that text, clears it, and records the text in `composer.jsonl`. The host row `host.press.message` then has the value `draft`.
 - **Declaring views.** The app draws views without declaring the MCP Apps extension when it connects. "Declares MCP Apps views" is therefore `not here` while the views still draw.
 - **Sandbox and downloads.** The app starts only inside its own sandbox, so its container runs with `seccomp=unconfined` and `apparmor=unconfined`. It downloads its Claude Code engine at run time, and `runtime.json` names the version it got. Its view frames come from Anthropic's domain, so a run needs internet access.
 
@@ -39,7 +39,7 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 
 - **One session per scenario.** The driver sends the first message with `claude -p`, and each later message with `claude -p --resume <session id>` in the same session.
 - **Tools.** Claude Code may hold MCP tools back behind its ToolSearch tool. The scripted model then searches first, and calls the tool after. Every tool that the scenarios script is allowed in advance, so nothing asks for approval.
-- **No views.** A terminal draws no views. The view checks are `not here`, a step that waits for a view's call is skipped, and the account says why. Give expectations that differ without views a `without_views` value ([scenarios.md](scenarios.md#expectations)).
+- **No views.** A terminal draws no views. The view checks are `not here`. A step that waits for a view's call is skipped, and the account says why. A `press` step stops the rest of the scenario, and "Conversation finishes" is `not here`. Give expectations that differ without views a `without_views` value ([scenarios.md](scenarios.md#expectations)).
 - **Structured results.** The model gets the tool's `structuredContent`, so "What the model gets back" is `structuredContent` when the server returns it.
 
 ## Layout files

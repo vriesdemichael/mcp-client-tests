@@ -4,13 +4,13 @@ Your MCP server's views run inside other people's apps. mcp-client-tests runs th
 
 ## The problem
 
-With MCP Apps, a tool can answer with a view: an HTML page that the client draws in the conversation. The client hosts the page, and every client hosts it differently. One client gives the view the full width of the conversation, and another gives it a narrow side panel. One client lets the view send a message to the chat, and another refuses. The model may get your tool's text, its structured result, or both. A view that works in one client can draw nothing in another.
+With MCP Apps, a tool can answer with a view: an HTML page that the client draws in the conversation. The client hosts the page, and every client hosts it differently. One client gives the view the full width of the conversation, and another gives it a narrow side panel. One client lets the view send a message to the chat, and another refuses. The model may get your tool's text, its structured result (`structuredContent`), or both. A view that works in one client can draw nothing in another.
 
 The only way to know is to try each client. By hand, that means you sign in to each app, ask a model to call your tool, and click through every view, after every change. Few people do this, so views break in clients that their authors never open.
 
 ## What mcp-client-tests does
 
-It does that work in containers, with no account, no subscription and no API key.
+It does that work in containers, with no account, no subscription and no API key. Your server needs no change, and it can be written in any language, because it runs in a container image that you choose. You add a folder of three small files to your repository and run it with Docker Compose.
 
 1. It downloads the real clients from their vendors, at versions it has tested.
 2. It points each client at a scripted model in place of a paid one. The scripted model calls exactly the tool that your test names, so every run makes the same calls.
@@ -36,6 +36,8 @@ These are the screenshots that the same run took of the same view, a pull reques
 | Claude Desktop (Chat) | VS Code (chat view) |
 |---|---|
 | ![bb's pull request card in Claude Desktop, drawn across the conversation's width](docs/images/card-claude-desktop.png) | ![bb's pull request card in VS Code, drawn in the narrow chat panel at the side](docs/images/card-vscode.png) |
+
+Codex runs a server's tools from code that its model writes, in what it calls code mode, so its model gets the whole result that the code returns.
 
 Two of the findings in the table change how a server should be built. Claude Desktop draws views without saying that it can, so a server that offers views only to clients that declare them shows nothing there. The model in Claude Code and Claude Desktop sees only the structured result, so whatever the model must read has to be in the structured result too.
 
