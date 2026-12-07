@@ -38,6 +38,17 @@ import (
 // Done is the answer to a tool's result.
 const Done = "Done."
 
+// NotOffered starts the answer to a script whose tool the client does not
+// offer, such as a tool of Claude's own in another client.
+const NotOffered = "no tool offered is "
+
+// EndsTurn reports whether a text answer ends the model's turn of a script:
+// Done after the tool's result, or the answer that no tool offered is the
+// script's. A driver waits for it before the next step.
+func EndsTurn(text string) bool {
+	return text == Done || strings.HasPrefix(text, NotOffered)
+}
+
 // Untitled is the answer to a request that carries no script, such as a title.
 const Untitled = "A scripted conversation"
 
@@ -173,7 +184,7 @@ func Decide(server string, turn Turn) Answer {
 	for i, tool := range turn.Tools {
 		names[i] = tool.Name
 	}
-	return Answer{Text: fmt.Sprintf("no tool offered is %s; offered: %s", named, strings.Join(names, ", "))}
+	return Answer{Text: fmt.Sprintf(NotOffered+"%s; offered: %s", named, strings.Join(names, ", "))}
 }
 
 // alternatives splits a script's tool into the names it may go by.

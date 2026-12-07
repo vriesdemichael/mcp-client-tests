@@ -45,7 +45,7 @@ def account(*args):
 
 
 def done_count():
-    """How many results the model answered with Done: the binary reads its
+    """How many turns the model ended (Done, or no tool offered): the binary reads its
     log (ADR-009)."""
     counted = subprocess.run([CT, "wait", "-log", "/out/model.jsonl", "-done", "0", "-timeout", "0s"],
                              capture_output=True, text=True, check=True)
