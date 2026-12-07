@@ -33,6 +33,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | A button or link that a scenario presses in a view has an accessible name. Codex's driver takes the name from `aria-labelledby`, `aria-label` or the text, and does not run the browser's full name computation. | limit |
 | After a view's awaited call, the next step waits until the server's traffic has paused for a second. A view that keeps calling until the step's deadline fails the step. | limit |
 | Claude Desktop's driver presses a button only once it has a press action, or is on screen with a size, in the latest view that has it so. | limit |
+| Claude Desktop's driver waits for a scenario's views to draw only when the app read a page from the server (`resources/read`) during that scenario. The scripted model reads no resource, so any read is a view's. | limit |
 
 ## The clients
 
@@ -70,4 +71,3 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Base images and Ubuntu packages are not pinned by digest, and a local tag hashes only the repository's files, so a later local build can differ. | to lift |
 | A run's folder is emptied when the client's container starts, and its files are written as root. Claude Desktop's and Claude Code's drivers run as a user of their own and make the folder writable by everyone. On Linux the host's folder is owned by root, and for those two clients anyone can write to it. | to lift |
 | A few waits on a client's interface are fixed, before a step: Codex's start, its first-run questions and a new chat. | to lift |
-| Claude Desktop's driver records a scenario as drawing no view when none appeared within 5 s of the answer. This fixed wait sits between a view and what is recorded of it, which ADR-006 rules out. | to lift |

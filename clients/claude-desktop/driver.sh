@@ -104,7 +104,11 @@ finish() {
   if ! $CT wait -quiet 2s -timeout 30s >/dev/null 2>&1 && [ "$status" = answered ]; then
     status=timeout; note="the server's traffic did not pause"
   fi
-  ui views 20 > "/out/$scenario-$surface.view.txt"
+  # A view is drawn from the page the app read for it (ADR-006): the driver
+  # waits for the views' text when the app read a page in this scenario, and
+  # reads what there is when it read none.
+  if $CT wait -method resources/read -since "$started" -timeout 0s >/dev/null 2>&1; then drawing=20; else drawing=0; fi
+  ui views "$drawing" > "/out/$scenario-$surface.view.txt"
   shot "$scenario-$surface"
   ui note "$surface $scenario: done" "$status $note"
   $CT account add -name "$scenario" -surface "$surface" -start "$started" -status "$status" -note "$note"
