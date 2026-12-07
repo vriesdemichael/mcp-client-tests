@@ -67,6 +67,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | A view's frame in Claude Desktop and Codex is served from the vendor's domain, so a run needs the internet. | limit |
 | Codex and Claude Desktop download parts of themselves at run time, which their pins do not fix: Codex's runtime bundle as "latest", and Claude Desktop's Claude Code engine. The run records what it got in `runtime.json`. | limit |
 | Each client keeps the route the harness drives it by: the accessibility tree, a debugging port, a model of your own. The drift check finds out when one does not. | limit |
+| Every client takes an HTTP server in its account-free mode, through a setting of its own: VS Code's `mcp.json`, Claude Desktop's `managedMcpServers` with `transport: "http"` in gateway mode, Codex's `url` under `mcp_servers`, and Claude Code's `--mcp-config`. So no client is bridged to an HTTP server through stdio. | limit |
 
 ## The machine
 
