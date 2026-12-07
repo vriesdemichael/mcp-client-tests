@@ -210,6 +210,67 @@ func TestUntarRefusesANameOutsideTheFolder(t *testing.T) {
 	}
 }
 
+// A client another run put in place while this one fetched stays, since
+// that run may be using it; a folder without the marker is replaced.
+func TestMoveIntoPlaceKeepsACheckedFolder(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	unpacked := func(name string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range []string{checkedMarker, name} {
+			if err := os.WriteFile(filepath.Join(path, file), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return path
+	}
+	place := filepath.Join(dir, "vscode-1.149.0")
+	if moved, err := moveIntoPlace(unpacked("first"), place); err != nil || !moved {
+		t.Fatalf("into an empty place: %v, %v", moved, err)
+	}
+	if moved, err := moveIntoPlace(unpacked("second"), place); err != nil || moved {
+		t.Errorf("over a checked folder: %v, %v", moved, err)
+	}
+	if _, err := os.Stat(filepath.Join(place, "first")); err != nil {
+		t.Errorf("the checked folder in use was replaced: %v", err)
+	}
+	if err := os.Remove(filepath.Join(place, checkedMarker)); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := moveIntoPlace(unpacked("third"), place); err != nil || !moved {
+		t.Errorf("over an unmarked folder: %v, %v", moved, err)
+	}
+	if _, err := os.Stat(filepath.Join(place, "third")); err != nil {
+		t.Errorf("the unmarked folder was kept: %v", err)
+	}
+}
+
+// A link the archive makes to a folder outside, and a file written through
+// it, leave the outside folder as it was.
+func TestUntarWritesNothingThroughALinkOutOfTheFolder(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	outside := filepath.Join(dir, "outside")
+	if err := os.Mkdir(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "archive.tgz")
+	archive := archiveOf(t, tarEntry{name: "package/escape", link: outside}, tarEntry{name: "package/escape/written", content: "x", mode: 0o644})
+	if err := os.WriteFile(path, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := untarFile(path, filepath.Join(dir, "into")); err == nil {
+		t.Error("a file written through a link out of the folder was unpacked")
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Errorf("the folder outside holds %v, %v", entries, err)
+	}
+}
+
 // The image installs what the pinned clients' .debs depend on, read from
 // their apt indexes: the pinned stanza's Depends, or the newest's when the
 // index no longer lists the pin.
