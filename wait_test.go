@@ -163,3 +163,34 @@ func TestWaitForAViewCallFailsWhenItNeverSettles(t *testing.T) {
 		t.Errorf("a view that never paused gave %v", err)
 	}
 }
+
+// A driver asks the binary how many requests the model has had, and waits
+// for one more, rather than reading the model's log itself (ADR-009).
+func TestWaitForRequestsToTheModel(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "model.jsonl")
+	if err := os.WriteFile(path, []byte(`{"text":"Hello"}`+"\n"+`{"text":"Done."}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRequests(path); n != 2 {
+		t.Errorf("counted %d requests, want 2", n)
+	}
+	if err := runWait([]string{"-log", path, "-requests", "0", "-timeout", "0s"}); err != nil {
+		t.Errorf("asking for the count: %v", err)
+	}
+	if err := runWait([]string{"-log", path, "-requests", "3", "-timeout", "300ms"}); err == nil || !strings.Contains(err.Error(), "have 2") {
+		t.Errorf("a third request that never came: %v", err)
+	}
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return
+		}
+		_, _ = file.WriteString(`{"text":"again"}` + "\n")
+		_ = file.Close()
+	}()
+	if err := runWait([]string{"-log", path, "-requests", "3", "-timeout", "10s"}); err != nil {
+		t.Errorf("a third request that came: %v", err)
+	}
+}

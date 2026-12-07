@@ -16,13 +16,10 @@ const VSCODE = process.env.CLIENTTESTS_CLIENT_DIR;
 const version = JSON.parse(fs.readFileSync(path.join(VSCODE, "resources/app/package.json"), "utf8")).version;
 const account = (...args) => execFileSync(CT, ["account", ...args]);
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
-const doneCount = () => {
-  try {
-    return fs.readFileSync("/out/model.jsonl", "utf8").split("\n").filter((l) => l.includes('"text":"Done."')).length;
-  } catch {
-    return 0;
-  }
-};
+// How many results the model answered with Done, and how many requests it
+// had: the binary reads its log (ADR-009).
+const modelCount = (what) => Number(execFileSync(CT, ["wait", "-log", "/out/model.jsonl", what, "0", "-timeout", "0s"], { encoding: "utf8" }).trim());
+const doneCount = () => modelCount("-done");
 
 // What the driver finds in VS Code's own windows is in this release's layout
 // file, by ARIA role and accessible name; a release without one tries the
@@ -286,7 +283,7 @@ try {
     }, 30_000).catch(() => { /* the record says what was missing */ });
   };
 
-  const modelLines = () => (fs.existsSync("/out/model.jsonl") ? fs.readFileSync("/out/model.jsonl", "utf8").split("\n").length : 0);
+  const modelLines = () => modelCount("-requests");
 
   // warmUp has the conversation answer a message without a script first.
   // VS Code 1.149 starts a server for each conversation and draws a view

@@ -141,11 +141,24 @@ func runWait(args []string) error {
 	since := flags.String("since", "", "with -view-call or -method: only after this time, RFC 3339")
 	quiet := flags.Duration("quiet", 0, "wait instead until the tap's log has not grown for this long")
 	method := flags.String("method", "", "wait instead until the server answered a request of this method")
+	requests := flags.Int("requests", -1, "wait instead until the model's log holds this many requests, and print how many it holds; 0 prints it at once")
 	_ = flags.Parse(args)
 	deadline := time.Now().Add(*timeout)
 	after, _ := time.Parse(time.RFC3339Nano, *since)
 	if *quiet > 0 {
 		return waitQuiet(*tapLog, *quiet, deadline, *timeout)
+	}
+	if *requests >= 0 {
+		for {
+			if n := countRequests(*logPath); n >= *requests {
+				fmt.Println(n)
+				return nil
+			}
+			if time.Now().After(deadline) {
+				return fmt.Errorf("timed out after %s waiting for %d requests to the model (have %d)", *timeout, *requests, countRequests(*logPath))
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
 	}
 	if *method != "" {
 		for !answered(*tapLog, *method, after) {
@@ -187,6 +200,25 @@ func runWait(args []string) error {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// countRequests is how many requests the scripted model's log holds.
+func countRequests(path string) int {
+	file, err := os.Open(path) //nolint:gosec // the run's own log
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = file.Close() }()
+	n := 0
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 1<<20), 64<<20)
+	for scanner.Scan() {
+		var r scripted.Request
+		if json.Unmarshal(scanner.Bytes(), &r) == nil {
+			n++
+		}
+	}
+	return n
 }
 
 func countDone(path string) int {
