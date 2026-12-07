@@ -1,0 +1,46 @@
+name: Clients
+
+# The harness's own run: the image built from this source, and the action in
+# this repository (uses: ./), running the example server (example/) in every
+# client. It fails when a client's verdict fails. A change to the docs alone
+# cannot change a run, so it does not start one.
+on:
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE"
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clients-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  example:
+    name: The example server in every client
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the harness image from this source
+        run: docker build -f image/Dockerfile -t clienttests:ci .
+
+      - name: Run the clients
+        uses: ./
+        with:
+          folder: example
+          image: clienttests:ci

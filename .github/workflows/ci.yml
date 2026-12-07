@@ -1,7 +1,7 @@
 name: CI
 
-# The harness's own tests and lint. Running the clients themselves is the
-# consumers' (each with its server and scenarios) and the drift check's.
+# The harness's own tests and lint, and the example server's. The clients
+# themselves run in clients.yml.
 on:
   pull_request:
     branches:
@@ -66,4 +66,19 @@ jobs:
         run: go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
 
       - name: Lint
+        run: ~/go/bin/golangci-lint run ./...
+
+      # The example server (example/) is a Go module of its own, so that its
+      # MCP SDK stays out of the harness's dependencies. ./... above does not
+      # reach into it.
+      - name: Vet the example server
+        working-directory: example
+        run: go vet ./...
+
+      - name: Test the example server
+        working-directory: example
+        run: go test -race ./...
+
+      - name: Lint the example server
+        working-directory: example
         run: ~/go/bin/golangci-lint run ./...
