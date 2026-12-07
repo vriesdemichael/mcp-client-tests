@@ -1,0 +1,14 @@
+{
+  "release": "26.1201.41126",
+  "about": "What driver.py finds in the ChatGPT app's own window in this release, by ARIA role and accessible name. A name starting with ~ is a regular expression. onboarding is pressed in order, each if a fresh profile shows it. A step that does not find its target stops the run with layout drift at that step, a screenshot and the window's ARIA tree (/out/drift-*). Repair from a calibrate run's /out/calibrate/ (screenshot and tree per step).",
+  "onboarding": [
+    {"role": "radio", "name": "Engineering"},
+    {"role": "button", "name": "Continue"},
+    {"role": "button", "name": "Skip"},
+    {"role": "button", "name": "Go to ChatGPT"}
+  ],
+  "targets": {
+    "composer": {"role": "textbox", "name": "~^(Do anything|Starting chat|Work with Codex)$"},
+    "new-chat": {"role": "button", "name": "New chat"}
+  }
+}

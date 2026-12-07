@@ -56,6 +56,6 @@ CI runs these on every pull request and on main (`.github/workflows/ci.yml`). Wo
 | `scripted/` | the scripted model, on OpenAI Chat Completions, OpenAI Responses and Anthropic Messages |
 | `tap/` | the logger between a client and the server |
 | `record/` | records, the matrix, `verify`, `stability`, and the readers of view reports |
-| `clients/<client>/` | each client's driver and entrypoint, and Claude Desktop's layout files |
+| `clients/<client>/` | each client's driver, entrypoint and layout files |
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |

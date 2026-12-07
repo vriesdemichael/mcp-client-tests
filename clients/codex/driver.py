@@ -12,6 +12,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -48,6 +49,97 @@ def done_count():
         return open("/out/model.jsonl").read().count('"text":"Done."')
     except FileNotFoundError:
         return 0
+
+
+# What the driver finds in the app's own window is in this release's layout
+# file, by ARIA role and accessible name; a release without one tries the
+# newest, and a calibrate run makes it one.
+HERE = "/harness/codex"
+
+
+def layout_file():
+    exact = os.path.join(HERE, f"layout-{VERSION}.json")
+    if os.path.exists(exact):
+        return exact
+
+    def by_version(name):
+        return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
+
+    newest = sorted((f for f in os.listdir(HERE) if re.fullmatch(r"layout-.+\.json", f)), key=by_version)[-1]
+    log(f"no layout for {VERSION}: trying {newest}; run with DRIVE=calibrate to make one")
+    return os.path.join(HERE, newest)
+
+
+LAYOUT_FILE = layout_file()
+with open(LAYOUT_FILE) as layout_json:
+    LAYOUT = json.load(layout_json)
+
+
+def by_role(page, target):
+    """A target of the layout on the page: a name starting with ~ is a
+    regular expression."""
+    name = target["name"]
+    if name.startswith("~"):
+        return page.get_by_role(target["role"], name=re.compile(name[1:]))
+    return page.get_by_role(target["role"], name=name, exact=True)
+
+
+def find(page, key):
+    if key not in LAYOUT["targets"]:
+        raise RuntimeError(f"{os.path.basename(LAYOUT_FILE)} has no target {key}")
+    return by_role(page, LAYOUT["targets"][key])
+
+
+# A step finds and presses something in the app's own window. One that does
+# not find it stops the run with "layout drift at: <step>", a screenshot and
+# the window's ARIA tree (/out/drift-*). DRIVE=calibrate walks every step
+# without stopping and keeps both for each in /out/calibrate/, with steps.txt
+# saying what each found, for whoever repairs the layout file.
+CALIBRATE = os.environ.get("DRIVE", "") == "calibrate"
+evidence_count = itertools.count(1)
+
+
+class LayoutDrift(RuntimeError):
+    pass
+
+
+def evidence(page, prefix, label):
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", label).strip("-").lower()
+    stem = f"{prefix}{next(evidence_count):02d}-{slug}"
+    try:
+        page.screenshot(path=f"{stem}.png")
+    except Exception:  # noqa: BLE001 - evidence is best effort
+        pass
+    try:
+        tree = page.locator("body").aria_snapshot(timeout=10000)
+    except Exception as error:  # noqa: BLE001
+        tree = f"no tree: {error}"
+    with open(f"{stem}.aria.yml", "w") as out:
+        out.write(tree + "\n")
+    return os.path.basename(stem)
+
+
+def keep(page, label):
+    """Keeps the window as it is now, in a calibrate run."""
+    if CALIBRATE:
+        evidence(page, "/out/calibrate/", label)
+
+
+def step(page, name, act):
+    try:
+        result = act()
+    except Exception as error:  # noqa: BLE001 - reported as drift
+        message = str(error).splitlines()[0] if str(error) else type(error).__name__
+        if CALIBRATE:
+            with open("/out/calibrate/steps.txt", "a") as steps:
+                steps.write(f"{evidence(page, '/out/calibrate/', name)}: {name}: NOT FOUND: {message}\n")
+            return None
+        evidence(page, "/out/drift-", name)
+        raise LayoutDrift(f"layout drift at: {name}: {message}") from None
+    if CALIBRATE:
+        with open("/out/calibrate/steps.txt", "a") as steps:
+            steps.write(f"{evidence(page, '/out/calibrate/', name)}: {name}: found\n")
+    return result
 
 
 def until(what, check, seconds=90, every=0.5):
@@ -300,16 +392,26 @@ default_tools_approval_mode = "approve"
 
             until("the app's page", app_page, 120)
             page = app_page()
+            if CALIBRATE:
+                os.makedirs("/out/calibrate", exist_ok=True)
             # A fresh profile asks a few things first: answer and skip.
-            for step, kind in (("Engineering", "text"), ("Continue", "button"), ("Skip", "text"), ("Go to ChatGPT", "button")):
+            for choice in LAYOUT["onboarding"]:
+                target = by_role(page, choice).first
                 try:
-                    target = page.get_by_text(step, exact=True).first if kind == "text" else page.get_by_role("button", name=step).first
-                    target.click(timeout=20000)
-                    page.wait_for_timeout(1500)
-                except Exception as error:  # noqa: BLE001 - a step this release does not show
-                    log("onboarding:", step, "not shown:", str(error).splitlines()[0])
-            composer = page.locator("[contenteditable=true], textarea").first
-            until("the composer", composer.is_visible, 60)
+                    target.wait_for(state="visible", timeout=20000)
+                except Exception:  # noqa: BLE001 - a question this release does not ask
+                    log("onboarding:", choice["name"], "not shown")
+                    continue
+                keep(page, f"onboarding {choice['name']}")
+                if choice["role"] == "radio":
+                    # The radio is there for screen readers; the circle drawn
+                    # over it takes the pointer, so it is checked directly.
+                    target.check(force=True, timeout=10000)
+                else:
+                    target.click(timeout=10000)
+                page.wait_for_timeout(1500)
+            composer = find(page, "composer").first
+            step(page, "the composer shows", lambda: until("the composer", composer.is_visible, 60))
             # A prompt sent before the MCP server is ready fails with "is not a
             # function": wait for the server the app starts to list its tools.
             listed = subprocess.run([CT, "wait", "-method", "tools/list", "-timeout", "90s"], capture_output=True)
@@ -327,36 +429,41 @@ default_tools_approval_mode = "approve"
                 since = start
                 try:
                     if not first:
-                        page.get_by_text("New chat", exact=True).first.click()
-                        page.wait_for_timeout(3000)
+                        def new_chat():
+                            find(page, "new-chat").first.click()
+                            page.wait_for_timeout(3000)
+                        step(page, "start a new chat", new_chat)
                     first = False
-                    for step in scenario["steps"]:
-                        if step.get("say"):
-                            message = step["say"]
+                    for scripted in scenario["steps"]:
+                        if scripted.get("say"):
+                            message = scripted["say"]
                             before = done_count()
                             since = now()
-                            composer = page.locator("[contenteditable=true], textarea").filter(visible=True).first
-                            try:
-                                composer.click(timeout=10000)
-                            except Exception as error:  # noqa: BLE001 - said, then typed into anyway
-                                log("the composer took no click:", " | ".join(str(error).splitlines())[:2000])
-                                page.screenshot(path=f"/out/{scenario['name']}-composer.png")
-                                composer.focus(timeout=10000)
-                            # What a view put in the box is not the person's.
-                            page.keyboard.press("Control+A")
-                            page.keyboard.press("Delete")
-                            page.keyboard.type(message)
-                            page.keyboard.press("Enter")
+
+                            def type_message(message=message):
+                                composer = find(page, "composer").filter(visible=True).first
+                                try:
+                                    composer.click(timeout=10000)
+                                except Exception as error:  # noqa: BLE001 - said, then typed into anyway
+                                    log("the composer took no click:", " | ".join(str(error).splitlines())[:2000])
+                                    page.screenshot(path=f"/out/{scenario['name']}-composer.png")
+                                    composer.focus(timeout=10000)
+                                # What a view put in the box is not the person's.
+                                page.keyboard.press("Control+A")
+                                page.keyboard.press("Delete")
+                                page.keyboard.type(message)
+                                page.keyboard.press("Enter")
+                            step(page, "send a message", type_message)
                             until(f"the answer to {message}", lambda: done_count() > before, 90)
-                        elif step.get("press"):
+                        elif scripted.get("press"):
                             since = now()
                             try:
-                                press(step["press"], targets_before)
+                                press(scripted["press"], targets_before)
                             except RuntimeError:
                                 status = "failed"
                                 raise
-                        elif step.get("await_view_call"):
-                            awaited = step["await_view_call"]
+                        elif scripted.get("await_view_call"):
+                            awaited = scripted["await_view_call"]
                             waited = subprocess.run([CT, "wait", "-view-call", awaited["tool"], "-argument", awaited.get("argument", ""),
                                                      "-since", since, "-timeout", "90s"], capture_output=True)
                             if waited.returncode != 0:
@@ -390,4 +497,8 @@ default_tools_approval_mode = "approve"
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except LayoutDrift as drift:
+        log("FAILED", drift)
+        sys.exit(1)
