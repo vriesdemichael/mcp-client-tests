@@ -54,6 +54,8 @@ CI runs these on every pull request and on main (`.github/workflows/ci.yml`), an
 | `image/` | the one image |
 | `main.go`, `verify.go`, `pins.go`, `fetch.go` | the command, the verdict, the pins, and fetching a client from its vendor |
 | `client.go`, `container.go`, `relay.go` | a client's service, the helpers its driver calls, and the relay with the server's end |
+| `http.go` | an HTTP server: the host's proxy, the transport question, and the proxy in a client's container |
+| `proxy/` | the HTTP proxy, which passes requests on and logs every message in the tap's format |
 | `run.go` | a run from this source on the host, for working on the harness |
 | `scripted/` | the scripted model, on OpenAI Chat Completions, OpenAI Responses and Anthropic Messages |
 | `tap/` | the logger between a client and the server |
@@ -69,3 +71,4 @@ CI runs these on every pull request and on main (`.github/workflows/ci.yml`), an
 | `.github/release-compose.sh` | writes a release's `compose.yaml` and checks it with Docker Compose |
 | `docs/releases/` | the hand-written release notes, one `vX.Y.Z.md` for each release |
 | `docs/agents/releases.md` | how a release is made, what it contains, and what a consumer does when it upgrades |
+| `docs/agents/http-servers.md` | how a consumer gives an HTTP server, what the proxy does, and how sessions are recorded |
