@@ -90,8 +90,8 @@ docker compose --project-directory <folder> -p clienttests-vscode \
   -f compose.yaml -f <folder>/compose.yaml up --exit-code-from vscode vscode
 ```
 
-The client's exit code is the verdict: the run differs from `expected/`, or
-the driver failed. Its logs, screenshots, `records.json` and `matrix.md` are
+The client's exit code is the verdict: the run differs from `expected/`, a
+surface there was not recorded, no scenario ran, or the driver failed. Its logs, screenshots, `records.json` and `matrix.md` are
 in `<folder>/out/<client>`. A client's container sees `clienttests.json` and
 `expected/` alone; the server's sees the whole folder, so what only the
 server needs, such as a backend's credentials, belongs there or in the

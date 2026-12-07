@@ -56,6 +56,14 @@ func TestPrepareWritesWhatTheDriverReads(t *testing.T) {
 	if _, _, err := prepare(configPath, nil, []string{"CLIENTTESTS_RELAY=server:7000"}, into); err == nil || !strings.Contains(err.Error(), "${PR_ID}") {
 		t.Errorf("a variable left unfilled: %v", err)
 	}
+	backendOnly := filepath.Join(dir, "backend-only.json")
+	if err := os.WriteFile(backendOnly, []byte(`{"server": "acme", "scenarios": [
+		{"name": "backend", "title": "needs the backend", "needs": ["backend"], "messages": ["SCRIPT_show{\"id\":${PR_ID}}"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, skipped, err := prepare(backendOnly, nil, []string{"CLIENTTESTS_RELAY=server:7000"}, into); err != nil || len(skipped) != 1 {
+		t.Errorf("a skipped scenario's unfilled variable: skipped %v, %v", skipped, err)
+	}
 }
 
 func TestVarsOfReadsTheirPrefix(t *testing.T) {
@@ -63,6 +71,32 @@ func TestVarsOfReadsTheirPrefix(t *testing.T) {
 	got := varsOf([]string{"CLIENTTESTS_VAR_PR_ID=7", "CLIENTTESTS_VAR_URL=http://a=b", "CLIENTTESTS_VAR_=x", "CLIENTTESTS_RELAY=s:1", "PR_ID=9"})
 	if len(got) != 2 || got["PR_ID"] != "7" || got["URL"] != "http://a=b" {
 		t.Errorf("varsOf: %v", got)
+	}
+}
+
+// A surface the consumer expects and the driver never reached is a
+// difference; another client's expected surfaces are not this run's.
+func TestUnrecordedSurfacesAreDifferences(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, e := range []record.Expected{{Client: "vscode", Surface: "chat"}, {Client: "vscode", Surface: "agents"}, {Client: "codex", Surface: "chat"}} {
+		content, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, record.ExpectedName(e.Client, e.Surface)), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := unrecordedSurfaces(dir, "vscode", []record.Record{{Client: "vscode", Surface: "chat"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Surface != "agents" {
+		t.Errorf("differences %v, want the agents surface alone", got)
+	}
+	if got, err := unrecordedSurfaces(filepath.Join(dir, "none"), "vscode", nil); err != nil || len(got) != 0 {
+		t.Errorf("no expected folder: %v, %v", got, err)
 	}
 }
 
