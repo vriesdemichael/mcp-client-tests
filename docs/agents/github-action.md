@@ -1,11 +1,29 @@
 # The GitHub Action
 
 `action.yml` at the repository's root is a composite action. It runs a
-consumer folder in the clients, one Docker Compose project per client, with
-the `compose.yaml` of the action's own checkout, and fails the job when any
-client's verdict fails. It decides nothing that a local run would decide
-differently (ADR-004): each client's verdict is the exit code of
-`clienttests client` in that client's container, as in a local run.
+consumer folder in the clients, one Docker Compose project per client, and
+fails the job when any client's verdict fails. It decides nothing that a
+local run would decide differently (ADR-004): each client's verdict is the
+exit code of `clienttests client` in that client's container, as in a local
+run.
+
+## Which Compose file and which image
+
+- **At a release tag**, such as `vriesdemichael/mcp-client-tests@v0.1.0`,
+  the action downloads that release's `compose.yaml` asset from
+  `https://github.com/<action repository>/releases/download/<tag>/compose.yaml`.
+  In that file every `${CLIENTTESTS_IMAGE:?...}` reads
+  `${CLIENTTESTS_IMAGE:-ghcr.io/vriesdemichael/mcp-client-tests:<tag>@sha256:<digest>}`,
+  so the file names the released image by its digest. The action leaves
+  `CLIENTTESTS_IMAGE` unset, because a set variable would replace the pinned
+  image, unless the `image` input is given.
+- **At any other ref**, a branch, a commit or a local path (`uses: ./`), the
+  action uses the `compose.yaml` of its own checkout
+  (`$GITHUB_ACTION_PATH/compose.yaml`), and the `image` input is required.
+  It sets `CLIENTTESTS_IMAGE` to that input.
+
+A release tag here is `v` and three numbers, with an optional suffix such
+as `-rc.1`. The action reads it from `github.action_ref`.
 
 ## Inputs
 
@@ -13,7 +31,7 @@ differently (ADR-004): each client's verdict is the exit code of
 |---|---|---|---|
 | `folder` | yes | | The consumer folder, relative to the workspace. It holds `clienttests.json`, `mcp.json`, `compose.yaml`, `expected/` and, optionally, `clienttests.env`, as described in the README. |
 | `clients` | no | `vscode codex claude-desktop claude-code` | The clients to run, separated by spaces or commas. Each name is a service in the harness's `compose.yaml`. Any other name fails the job before anything runs. |
-| `image` | at any ref but a release tag | the release's image | The harness image. When the action is used at a release tag, such as `vriesdemichael/mcp-client-tests@v0.1.0`, the default is `ghcr.io/vriesdemichael/mcp-client-tests:v0.1.0`, which the release published. At a branch, a commit or a local path (`uses: ./`) there is no default, and the job fails when `image` is empty. A version tag here is `v` and three numbers, with an optional suffix such as `-rc.1`. |
+| `image` | at any ref but a release tag | the image the release's `compose.yaml` names | The harness image. See [Which Compose file and which image](#which-compose-file-and-which-image). |
 
 ## Outputs
 
@@ -24,47 +42,56 @@ differently (ADR-004): each client's verdict is the exit code of
 ## What each step does
 
 1. **Resolve the image, the folder and the clients.** The step picks the
-   image as the `image` input describes, and pulls it when Docker does not
-   have it yet. It makes the folder's path absolute and checks every client's
-   name. It reads `/harness/tool-versions.env` from the image, which holds
-   the version each client is pinned to, and builds the cache key from the
-   chosen clients and their pinned versions. It creates `expected/` in the
-   folder when the folder has none, because Compose mounts it into each
-   client's container.
-2. **Restore the clients from the cache** (`actions/cache/restore`), and
+   Compose file and the image as described above, and pulls the image when
+   Docker does not have it yet. It makes the folder's path absolute and
+   checks every client's name. It reads `/harness/tool-versions.env` from
+   the image, which holds the version each client is pinned to, and builds
+   the cache key from the chosen clients and their pinned versions. It
+   creates `expected/` in the folder when the folder has none, because
+   Compose mounts it into each client's container.
+2. **Let Claude Desktop's sandbox create user namespaces**, on a
+   GitHub-hosted Linux runner when Claude Desktop is among the clients.
+   Claude Desktop's sandbox creates user namespaces. Ubuntu 24.04, which
+   `ubuntu-latest` runs, lets a process do that only when an AppArmor profile
+   allows it (`kernel.apparmor_restrict_unprivileged_userns=1`), and no
+   profile a container runs under does, so the app stops at its start with
+   "Failed to move to new namespace". The step sets the setting to 0 with
+   `sudo sysctl`. A GitHub-hosted runner is a machine for one job, so the
+   change ends with the job. On a self-hosted runner the step does nothing,
+   and the setting is the owner's to change.
+3. **Restore the clients from the cache** (`actions/cache/restore`), and
    **unpack the clients from the cache** when the restore found an entry.
    See [The client cache](#the-client-cache).
-3. **Run the clients.** For each client, the step runs one Compose project,
+4. **Run the clients.** For each client, the step runs one Compose project,
    named `clienttests-<client>`:
 
    ```
    CLIENTTESTS_CACHE=$RUNNER_TEMP/clienttests-cache/<client> \
    docker compose --project-directory <folder> -p clienttests-<client> \
-     -f $GITHUB_ACTION_PATH/compose.yaml -f <folder>/compose.yaml \
+     -f <the Compose file> -f <folder>/compose.yaml \
      up --no-color --exit-code-from <client> <client>
    ```
 
-   and then `docker compose ... down`. `CLIENTTESTS_IMAGE` is the image from
-   step 1. The clients run at the same time, each in a background process.
-   The projects share nothing, not the network, not the cache folder and not
-   the out folder, so a run takes about as long as its slowest client rather
-   than the sum of all of them. Each project's output goes to
-   `<folder>/out/logs/<client>.log`, and its exit code and duration in
-   seconds go to `<folder>/out/logs/<client>.exit`. When every project has
-   ended, the step prints each log in a group of its own. The step itself
-   does not fail; the verdict comes from the exit files.
-4. **Write the matrix to the job summary.** See
+   and then `docker compose ... down`. The clients run at the same time,
+   each in a background process. The projects share nothing, not the
+   network, not the cache folder and not the out folder, so a run takes
+   about as long as its slowest client rather than the sum of all of them.
+   Each project's output goes to `<folder>/out/logs/<client>.log`, and its
+   exit code and duration in seconds go to `<folder>/out/logs/<client>.exit`.
+   When every project has ended, the step prints each log in a group of its
+   own. The step itself does not fail; the verdict comes from the exit files.
+5. **Write the matrix to the job summary.** See
    [The job summary](#the-job-summary). This step sets the `failed` output.
-5. **Pack the clients for the cache** and **save the clients to the cache**
+6. **Pack the clients for the cache** and **save the clients to the cache**
    (`actions/cache/save`), when the restore found no entry for the key and
    every client was fetched.
-6. **Upload the logs and screenshots of the clients that failed**
+7. **Upload the logs and screenshots of the clients that failed**
    (`actions/upload-artifact`), when any client failed. See
    [The artifact](#the-artifact).
-7. **Fail when a client's verdict failed.** The step names the clients and
+8. **Fail when a client's verdict failed.** The step names the clients and
    exits with 1, so the job fails.
 
-Steps 4 to 7 run even when an earlier step failed, as long as the clients
+Steps 5 to 8 run even when an earlier step failed, as long as the clients
 ran.
 
 ## The client cache
@@ -141,12 +168,16 @@ behaviour that is meant, and say why in the pull request (ADR-005).
 - Docker Engine 28 or later, because the server's container mounts the
   relay from the harness image (`type: image`), and Docker Compose.
 - `seccomp=unconfined` and `apparmor=unconfined` for Claude Desktop, which
-  `compose.yaml` sets.
+  `compose.yaml` sets, and user namespaces that a container may create:
+  on Ubuntu 23.10 and later, `kernel.apparmor_restrict_unprivileged_userns=0`.
+  The action sets it on a GitHub-hosted runner, and leaves it to the owner
+  of any other runner.
 - Internet access, because the clients are downloaded from their vendors
   and the views of Claude Desktop and Codex are served from the vendors'
   domains.
-- Room on disk for the image (about 1.9 GB) and the clients (about 1.3 GB
-  for all four).
+- Room on disk for the image (about 1.9 GB), the clients (about 3.7 GB for
+  all four once unpacked), and the cache's tar file, which is as large again
+  while it is packed or unpacked.
 
 `docs/assumptions.md` lists what is known about GitHub-hosted runners.
 
@@ -225,4 +256,5 @@ from the repository's source and runs the action from the checkout:
   code.
 - A change to `action.yml` runs in `.github/workflows/clients.yml` on its
   pull request, because that workflow uses the action from the checkout.
-  A release tag's default image cannot be tried before a release exists.
+  The release tag's path, which downloads the release's `compose.yaml`,
+  runs only once a release exists.
