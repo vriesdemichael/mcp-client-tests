@@ -42,7 +42,7 @@ golangci-lint run ./...
 gofmt -l .
 ```
 
-CI runs these on every pull request and on main (`.github/workflows/ci.yml`). Work on a branch and merge into main by pull request.
+CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
 
 ## Layout
 
@@ -59,3 +59,9 @@ CI runs these on every pull request and on main (`.github/workflows/ci.yml`). Wo
 | `clients/<client>/` | each client's driver, entrypoint and layout files |
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |
+| `release.go` | the release commands: checking the notes, writing a release's text and its Compose file with the image's digest |
+| `.github/workflows/release.yml` | the release, made when a version tag `vX.Y.Z` on main is pushed: the image on GHCR and the GitHub release |
+| `.github/workflows/image.yml` | the image built without pushing it, on pull requests that change what it is built from |
+| `.github/release-compose.sh` | writes a release's `compose.yaml` and checks it with Docker Compose |
+| `docs/releases/` | the hand-written release notes, one `vX.Y.Z.md` for each release |
+| `docs/agents/releases.md` | how a release is made, what it contains, and what a consumer does when it upgrades |
