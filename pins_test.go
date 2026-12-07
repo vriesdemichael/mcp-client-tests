@@ -73,6 +73,53 @@ func TestRepositoryPinsEveryClient(t *testing.T) {
 		if !validVersion.MatchString(pins[pin.Variable]) {
 			t.Errorf("%s pins %s at %q", defaultPins, pin.Variable, pins[pin.Variable])
 		}
+		if err := validChecksums(pins[pin.checksumsVariable()]); err != nil {
+			t.Errorf("%s: %s: %v", defaultPins, pin.checksumsVariable(), err)
+		}
+	}
+}
+
+// The checksums of the fixtures' pinned versions, as the publishers give them.
+var fixtureChecksums = map[string]string{
+	"VSCODE_CHECKSUMS":          "sha256:f1ded37104f5e121d475256593bf47de8863ad404237e8c7110d8edf54e19d46",
+	"CLAUDE_DESKTOP_CHECKSUMS":  "sha256:524f1235f3d5b49bcd7351569def75c5744155d81db4f1c2d05c42e94f40ea40",
+	"CHATGPT_DESKTOP_CHECKSUMS": "sha256:d36ae731696996058332c2b03961c19e752e5c33015d425b8068c25f87695aa6",
+	"CLAUDE_CODE_CHECKSUMS": "sha512-JuH7xI6IzMtpOGblBFQMN9kAWw9WHT5HV8qkg2ITNAjV/57NdLyGASQAfm01lNDl5tnRcP1DHnB+m+sVmQ4GCw== " +
+		"sha512-Wce/AADPVSsX4txVsbtajQ8dHgqUZo5JP6DskT91BUHEMsnzlO4oodZMXpc8skllMfIdj6s3sd6ClGQ6ebnOAg==",
+}
+
+// A pinned version's files are checked against the pinned checksums: a
+// publisher that gives another fails, one whose index no longer lists the
+// version has them in its pool, and a version that is not the pin takes the
+// publisher's.
+func TestPinnedFiles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	codex, _ := clientPinOf("codex")
+	pinned := []string{fixtureChecksums["CHATGPT_DESKTOP_CHECKSUMS"]}
+	files, fromPool, err := pinnedFiles(ctx, fixtureGet, codex, "26.1201.41126", pinned)
+	if err != nil || fromPool || len(files) != 1 || files[0].Checksum != pinned[0] {
+		t.Errorf("a listed pin: %v, %v, %v", files, fromPool, err)
+	}
+	if _, _, err := pinnedFiles(ctx, fixtureGet, codex, "26.1201.41126", []string{sha256Of([]byte("another build"))}); err == nil ||
+		!strings.Contains(err.Error(), "changed since it was pinned") {
+		t.Errorf("a publisher giving another checksum: %v", err)
+	}
+	older := []string{sha256Of([]byte("chatgpt 26.1127.1"))}
+	files, fromPool, err = pinnedFiles(ctx, fixtureGet, codex, "26.1127.1", older)
+	if err != nil || !fromPool || len(files) != 1 || files[0].Checksum != older[0] ||
+		files[0].URL != chatgptApt+"pool/main/c/chatgpt/chatgpt_26.1127.1_amd64.deb" {
+		t.Errorf("a pin the index no longer lists: %v, %v, %v", files, fromPool, err)
+	}
+	if _, _, err := pinnedFiles(ctx, fixtureGet, codex, "26.1127.1", nil); err == nil {
+		t.Error("a version neither listed nor pinned was fetched without a checksum")
+	}
+	vscode, _ := clientPinOf("vscode")
+	if files, _, err := pinnedFiles(ctx, fixtureGet, vscode, "1.149.0", nil); err != nil || files[0].Checksum != fixtureChecksums["VSCODE_CHECKSUMS"] {
+		t.Errorf("a version that is not the pin: %v, %v", files, err)
+	}
+	if _, _, err := pinnedFiles(ctx, fixtureGet, vscode, "1.148.0", []string{fixtureChecksums["VSCODE_CHECKSUMS"]}); err == nil {
+		t.Error("a publisher without a pool gave files for a version it does not list")
 	}
 }
 
@@ -116,10 +163,14 @@ func TestNewestAsksOnlyForThePinnedClients(t *testing.T) {
 func TestCheckPrintsEachPublishersChecksum(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	err := checkPins(context.Background(), fixtureGet, map[string]string{
+	pinned := map[string]string{
 		"VSCODE_VERSION": "1.149.0", "CLAUDE_DESKTOP_VERSION": "18.35363.2",
 		"CHATGPT_DESKTOP_VERSION": "26.1201.41126", "CLAUDE_CODE_VERSION": "2.1.337",
-	}, &out)
+	}
+	for name, checksums := range fixtureChecksums {
+		pinned[name] = checksums
+	}
+	err := checkPins(context.Background(), fixtureGet, pinned, &out)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
@@ -138,22 +189,32 @@ CLAUDE_CODE_VERSION=2.1.337
 	}
 }
 
-// OpenAI's index lists only its newest release, so an older ChatGPT pin has
-// no checksum, and check says so and fails rather than printing nothing.
-func TestCheckFailsForAPinThePublisherNoLongerLists(t *testing.T) {
+// OpenAI's index lists only its newest release: an older ChatGPT pin is
+// fetched from the pool against its pinned checksum, and check says so. A pin
+// without checksums fails, naming it, and the others are still printed.
+func TestCheckTakesAPinTheIndexNoLongerListsFromThePool(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
+	older := sha256Of([]byte("chatgpt 26.1127.1"))
 	err := checkPins(context.Background(), fixtureGet, map[string]string{
-		"VSCODE_VERSION": "1.149.0", "CHATGPT_DESKTOP_VERSION": "26.1127.1",
+		"VSCODE_VERSION": "1.149.0", "VSCODE_CHECKSUMS": fixtureChecksums["VSCODE_CHECKSUMS"],
+		"CHATGPT_DESKTOP_VERSION": "26.1127.1", "CHATGPT_DESKTOP_CHECKSUMS": older,
 	}, &out)
-	if err == nil {
-		t.Fatalf("no error; printed\n%s", out.String())
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if !strings.Contains(err.Error(), "CHATGPT_DESKTOP_VERSION=26.1127.1") || !strings.Contains(err.Error(), "it lists 26.1201.41126") {
-		t.Errorf("the error does not name the pin and what the index lists: %v", err)
+	if !strings.Contains(out.String(), "from the pool") || !strings.Contains(out.String(), older+"  "+chatgptApt+"pool/main/c/chatgpt/chatgpt_26.1127.1_amd64.deb") {
+		t.Errorf("check did not say the pin comes from the pool:\n%s", out.String())
+	}
+	out.Reset()
+	err = checkPins(context.Background(), fixtureGet, map[string]string{
+		"VSCODE_VERSION": "1.149.0", "VSCODE_CHECKSUMS": fixtureChecksums["VSCODE_CHECKSUMS"], "CHATGPT_DESKTOP_VERSION": "26.1127.1",
+	}, &out)
+	if err == nil || !strings.Contains(err.Error(), "CHATGPT_DESKTOP_VERSION=26.1127.1 has no CHATGPT_DESKTOP_CHECKSUMS") {
+		t.Errorf("a pin without checksums: %v", err)
 	}
 	if !strings.Contains(out.String(), "sha256:f1ded371") {
-		t.Errorf("the pins that have a checksum were not printed:\n%s", out.String())
+		t.Errorf("the pins that have checksums were not printed:\n%s", out.String())
 	}
 }
 
@@ -295,6 +356,17 @@ func TestSetPins(t *testing.T) {
 	for _, bad := range []string{"", "1.0; rm -rf /", "$(id)", "-1", "1.0\nX=1"} {
 		if _, err := setPins(content, map[string]string{"VSCODE_VERSION": bad}); err == nil {
 			t.Errorf("%q was taken as a version", bad)
+		}
+	}
+	withChecksums := []byte("VSCODE_VERSION=1.149.0\nVSCODE_CHECKSUMS=\n")
+	sum := fixtureChecksums["VSCODE_CHECKSUMS"]
+	if updated, err := setPins(withChecksums, map[string]string{"VSCODE_CHECKSUMS": sum + " " + sum}); err != nil ||
+		string(updated) != "VSCODE_VERSION=1.149.0\nVSCODE_CHECKSUMS="+sum+" "+sum+"\n" {
+		t.Errorf("checksums: %q, %v", updated, err)
+	}
+	for _, bad := range []string{"", "sha256:abc", sum + "  " + sum, sum + "; rm -rf /"} {
+		if _, err := setPins(withChecksums, map[string]string{"VSCODE_CHECKSUMS": bad}); err == nil {
+			t.Errorf("%q was taken as checksums", bad)
 		}
 	}
 }
