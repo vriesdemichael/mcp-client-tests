@@ -6,7 +6,8 @@ package main
 // server from its mcp.json entry once per connection, as a client starts one
 // per conversation. Serve logs every message both ways in the client's
 // container, beside the rest of the run's logs, so the server's container
-// shares no folder with it.
+// shares no folder with it. An entry with a URL is an HTTP server, which host
+// reaches through the proxy instead (http.go).
 
 import (
 	"encoding/json"

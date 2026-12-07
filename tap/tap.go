@@ -7,7 +7,8 @@
 // The client is either the process's own stdin and stdout (Run), or a
 // connection to a relay that starts one server process per connection, as a
 // client starts one per conversation (Listen); the client's end of the relay
-// logs with Pass.
+// logs with Pass. The harness's HTTP proxy logs an HTTP server's messages in
+// the same format, with HTTP.
 package tap
 
 import (
