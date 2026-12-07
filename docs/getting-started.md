@@ -1,0 +1,99 @@
+# Getting started
+
+This page sets up a first run of one client against your own MCP server. You write a folder of four small files, run one client, look at what it measured, and accept the result.
+
+## What you need
+
+- An MCP server whose tools answer with views, as MCP Apps describes: a tool names its page in `_meta.ui.resourceUri`, and the page is a `ui://` resource. The harness starts the server over stdio, inside a Linux container.
+- Docker Engine 28 or later, with Compose, on an amd64 machine.
+- The harness's image. Build it from a checkout of this repository:
+
+  ```sh
+  docker build -f image/Dockerfile -t clienttests:local .
+  ```
+
+## 1. Write the folder
+
+Make a folder in your server's repository, such as `tests/clients/`. It holds these files.
+
+**`clienttests.json`** gives the name that clients use for your server, and the scenarios. This one asks the model to call a tool named `show_note` and expects its view to draw the note's text:
+
+```json
+{
+  "server": "notes",
+  "scenarios": [
+    {
+      "name": "show_note",
+      "title": "show a note",
+      "steps": [{ "say": "SCRIPT show_note {\"id\": 1}" }],
+      "expect_view_text": ["Buy milk"],
+      "expect": [{ "label": "the result names the note", "path": "id", "equals": 1 }]
+    }
+  ]
+}
+```
+
+**`mcp.json`** says how to start your server, in the shape that most clients use:
+
+```json
+{ "mcpServers": { "notes": { "command": "/app/notes-server", "args": ["--stdio"] } } }
+```
+
+**`compose.yaml`** gives the image that your server runs in. The harness adds the relay to it. This one runs a Linux build of the server in a plain Debian image:
+
+```yaml
+services:
+  server:
+    image: debian:bookworm-slim
+    volumes: [./bin/notes-server:/app/notes-server:ro]
+```
+
+**`expected/`** is an empty folder for now. It will hold the results that you accept.
+
+Add `out/` to your `.gitignore`, because each run writes its results there.
+
+## 2. Run one client
+
+The harness's own `compose.yaml` is in this repository. Your `compose.yaml` completes it. Run VS Code, from your repository's root:
+
+```sh
+export CLIENTTESTS_IMAGE=clienttests:local
+docker compose --project-directory tests/clients -p clienttests-vscode \
+  -f <path to this repository>/compose.yaml -f tests/clients/compose.yaml \
+  up --exit-code-from vscode vscode
+```
+
+The first run downloads VS Code into the project's volume. The run then fails, because `expected/` holds no file yet. Its last lines name a difference for each of VS Code's two client surfaces, the chat view and the Agents Window, such as `vscode (chat): expected an expected file /consumer/expected/vscode-chat.json, got none`. The path is the folder as the client container sees it.
+
+## 3. Look at what it measured
+
+The run wrote its results to `tests/clients/out/vscode/`:
+
+- `matrix.md` is a table of every check, with its status and value, for each client surface.
+- A `.png` file for each scenario is a screenshot of the client at the end of the scenario.
+- A `.view.txt` file for each scenario is the text that the views drew.
+
+Check that the matrix shows what you expect. For example, "View draws" should be `works` and name the note's text.
+
+## 4. Accept the result
+
+When the run measured what you expect, accept it. This writes the expected files from the run:
+
+```sh
+docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
+```
+
+Commit `tests/clients/expected/`. Run the client again, and the run now passes with `clienttests verify: 2 client surfaces as expected`.
+
+## 5. Add the other clients
+
+Run the same command with `codex`, `claude-desktop` or `claude-code` in place of `vscode`, both as the project name's last part and as the service. Give each client a project of its own, so that runs in parallel share nothing. Accept each client's results the same way.
+
+In CI, run the same commands on any runner that has Docker Compose. The exit code of each project is that client's verdict.
+
+## Next
+
+- Write a scenario for each thing a person does with your views: [scenarios](agents/scenarios.md).
+- Understand a failed run: [troubleshooting](agents/troubleshooting.md).
+- See [how a run works](how-it-works.md).
