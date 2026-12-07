@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,5 +91,39 @@ func TestWaitQuietWaitsForTheLogToStopGrowing(t *testing.T) {
 	<-stopped
 	if err == nil {
 		t.Error("a log that kept growing past the deadline was taken as quiet")
+	}
+}
+
+// A view's report is followed by the measurements it makes next; the wait
+// for the report ends only once those are done, so a press made after it is
+// not lost among them.
+func TestWaitForAViewCallSettles(t *testing.T) {
+	t.Parallel()
+	start := time.Now().UTC()
+	path := filepath.Join(t.TempDir(), "tap.jsonl")
+	report := tapLine(t, start, 1, "client", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"diagnose_check","arguments":{"report":{}}}}`)
+	if err := os.WriteFile(path, []byte(report), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The view's measurements, for 600 ms after its report.
+	go func() {
+		for i := range 6 {
+			time.Sleep(100 * time.Millisecond)
+			file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+			if err != nil {
+				return
+			}
+			_, _ = file.WriteString(tapLine(t, time.Now().UTC(), 1, "client", fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"diagnose_check","arguments":{"meta_kib":1}}}`, 8+i)))
+			_ = file.Close()
+		}
+	}()
+	began := time.Now()
+	err := runWait([]string{"-tap", path, "-view-call", "diagnose_check", "-argument", "report",
+		"-since", start.Add(-time.Second).Format(time.RFC3339Nano), "-settle", "300ms", "-timeout", "10s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(began); took < 800*time.Millisecond {
+		t.Errorf("the wait ended after %s, before the view's measurements did", took)
 	}
 }

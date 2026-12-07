@@ -137,6 +137,7 @@ func runWait(args []string) error {
 	tapLog := flags.String("tap", "/out/tap.jsonl", "the tap's log")
 	call := flags.String("view-call", "", "wait instead for a tools/call of this tool in the tap's log")
 	argument := flags.String("argument", "", "with -view-call: the argument the call must carry")
+	settle := flags.Duration("settle", time.Second, "with -view-call: then until the tap's log has not grown for this long, the view's other calls done")
 	since := flags.String("since", "", "with -view-call or -method: only after this time, RFC 3339")
 	quiet := flags.Duration("quiet", 0, "wait instead until the tap's log has not grown for this long")
 	method := flags.String("method", "", "wait instead until the server answered a request of this method")
@@ -161,6 +162,14 @@ func runWait(args []string) error {
 				return fmt.Errorf("timed out after %s waiting for the view's call of %s", *timeout, *call)
 			}
 			time.Sleep(500 * time.Millisecond)
+		}
+		// A view's call is often one of several, such as a report before
+		// the measurements that follow it: a press made before they end can
+		// be lost. Once the server's traffic pauses, the view has done.
+		if *settle > 0 {
+			if err := waitQuiet(*tapLog, *settle, deadline, *timeout); err != nil {
+				fmt.Fprintf(os.Stderr, "wait: the view called %s, but %v\n", *call, err)
+			}
 		}
 		return nil
 	}
