@@ -11,6 +11,7 @@ mcp-client-tests runs an MCP server's views in real AI clients, in containers, w
 - **A difference from an expected file is fixed, or accepted with the reason in the change.** Never accept anew to make a run pass, and compare a varying check by status rather than accepting it each time ([ADR-005](docs/adr/005-a-run-is-judged-against-expected-results.md)).
 - **A driver only drives**; the record and the verdict stay in the binary ([ADR-009](docs/adr/009-go-for-the-harness-the-drivers-where-automation-is-strongest.md)).
 - **An assumption that a change adds, lifts, discovers or settles is updated in `docs/assumptions.md`** in the same pull request ([ADR-010](docs/adr/010-every-assumption-is-written-down.md)).
+- **A change to what a consumer writes, runs or reads updates `docs/agents/`** in the same pull request. A test fails when a config field or a check is missing from those pages ([ADR-011](docs/adr/011-docs-for-people-show-why-docs-for-agents-go-in-depth.md)).
 
 ## Reviewing a pull request against the decision records
 
@@ -46,6 +47,30 @@ The example server under `example/` is a Go module of its own, so `./...` does n
 
 CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server in every client through the GitHub Action (`.github/workflows/clients.yml`). Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
 
+To run a client from this source while you work on the harness, `run` builds the image (`clienttests:<hash>`) and runs one client, with a server built for linux/amd64 inside the client's container:
+
+```bash
+go run . run -config C -client CLIENT -server-binary B [-env E] [-have LIST] [-var NAME=value]
+```
+
+## Adding a client
+
+A client needs these pieces. Each one names where it goes.
+
+1. **Its pin.** A version and its checksums in `.github/tool-versions.env`. `go run . pins set` writes both.
+2. **Its publisher**, in `pins.go`: where the files of a version are, with their checksums, and what the client's package depends on.
+3. **How its files unpack**, in `unpackers` in `fetch.go`.
+4. **An entry** in `clients` in `run.go`, and **a service** in `compose.yaml`.
+5. **A driver**, in a directory under `clients/` with an `entrypoint.sh`. `clienttests client` runs the entrypoint with the unpacked client in `$CLIENTTESTS_CLIENT_DIR` and its version in `$CLIENTTESTS_CLIENT_VERSION`. The driver:
+   - starts `clienttests model`, the scripted model, and points the client at it through a setting that the client's vendor documents;
+   - configures the client to start `clienttests serve` as its only MCP server;
+   - runs each scenario of `/opt/clienttests/clienttests.json` in a conversation of its own;
+   - waits on events with `clienttests wait`: the model's answer, a view's call, the server answering a method, or a pause in the server's traffic;
+   - finds what it presses by role and name, from a `layout-<version>.json`, and has a calibrate mode;
+   - keeps its account of what ran when with `clienttests account`.
+6. **What the driver needs** beyond what the client's package depends on, in `image/Dockerfile`.
+7. **The docs**: the client's row and section in `docs/agents/clients.md`, and its row in the table of clients in README.md.
+
 ## Layout
 
 | Path | Holds |
@@ -72,3 +97,5 @@ CI runs these on every pull request and on main (`.github/workflows/ci.yml`), an
 | `docs/releases/` | the hand-written release notes, one `vX.Y.Z.md` for each release |
 | `docs/agents/releases.md` | how a release is made, what it contains, and what a consumer does when it upgrades |
 | `docs/agents/http-servers.md` | how a consumer gives an HTTP server, what the proxy does, and how sessions are recorded |
+| `docs/agents/` | the docs for an agent that tests a server with the harness: every file, field, check, message and command |
+| `README.md`, `docs/how-it-works.md`, `docs/getting-started.md` | the docs for people: why the harness is worth using, how a run works, and a first run |
