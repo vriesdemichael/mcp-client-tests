@@ -20,7 +20,7 @@ It does that work in containers, with no account, no subscription and no API key
 
 ## What a run shows
 
-This is part of one run of [bb](https://github.com/vriesdemichael/bitbucket-server-cli)'s MCP server in all four clients, on 2026-12-07. The tool and the view are the same in every column. The widths are those at the window sizes the harness uses.
+This is part of one run of [bb](https://github.com/vriesdemichael/bitbucket-server-cli)'s MCP server in all four clients, in the modes that need no account, on 2026-12-07. The tool and the view are the same in every column. The widths are those at the window sizes the harness uses.
 
 | What was measured | Claude Code (CLI) | Claude Desktop (Chat) | Claude Desktop (Code tab) | Codex | VS Code (chat view) |
 |---|---|---|---|---|---|
@@ -39,7 +39,7 @@ These are the screenshots that the same run took of the same view, a pull reques
 
 Codex runs a server's tools from code that its model writes, in what it calls code mode, so its model gets the whole result that the code returns.
 
-Two of the findings in the table change how a server should be built. Claude Desktop draws views without saying that it can, so a server that offers views only to clients that declare them shows nothing there. The model in Claude Code and Claude Desktop sees only the structured result, so whatever the model must read has to be in the structured result too.
+Two of the findings in the table change how a server should be built. Claude Desktop, in the mode that needs no account, draws views without declaring that it can, so a server that offers views only to clients that declare them shows nothing there. The model in Claude Code and Claude Desktop sees only the structured result, so whatever the model must read has to be in the structured result too.
 
 When a later run differs from what you accepted, the run fails and names each difference:
 
