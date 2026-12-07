@@ -564,16 +564,32 @@ def composer_text(spec):
     return "".join(parts).strip() or node_text(node).strip()
 
 
+def pressable(node):
+    """Whether a press of the node lands on it: it has an action a click does,
+    or it is on screen with a size. A view changing display mode leaves a copy
+    whose buttons have neither, and a click at their centre lands at 0,0."""
+    _, names = actions_of(node)
+    if any(wanted in names for wanted in ACTIONS):
+        return True
+    try:
+        showing = node.get_state_set().contains(Atspi.StateType.SHOWING)
+    except Exception:  # noqa: BLE001
+        return False
+    _, _, w, h = extents(node)
+    return showing and w > 0 and h > 0
+
+
 def press_in_view(button, text, timeout=20):
-    """Presses a button inside the last view that shows text (any view when
-    text is empty), by its accessible name."""
+    """Presses a button, by its accessible name, inside the latest view that
+    shows text (any view when text is empty) and has it pressable, once one
+    has."""
     spec = Spec(button)
     deadline = time.time() + timeout
     while True:
         candidates = [v for v in views() if not text or text in view_text(v)]
-        if candidates:
-            node = find(spec, candidates[-1])
-            if node is not None:
+        for view in reversed(candidates):
+            node = find(spec, view)
+            if node is not None and pressable(node):
                 return act(node)
         if time.time() >= deadline:
             return None
