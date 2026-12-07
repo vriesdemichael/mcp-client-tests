@@ -239,23 +239,37 @@ func (f fetcher) fetch(ctx context.Context, client, version string) (string, err
 	if err := os.WriteFile(filepath.Join(unpacked, checkedMarker), append(marker, '\n'), 0o644); err != nil {
 		return "", err
 	}
-	// A folder there with the marker was fetched by a run alongside this
-	// one; one without it is a fetch that never finished.
-	if isChecked(dir) {
-		return dir, nil
-	}
-	if err := os.RemoveAll(dir); err != nil {
-		return "", err
-	}
-	if err := os.Rename(unpacked, dir); err != nil {
-		if isChecked(dir) {
-			return dir, nil
-		}
-		return "", err
+	moved, err := moveIntoPlace(unpacked, dir)
+	if err != nil || !moved {
+		return dir, err
 	}
 	fmt.Fprintf(f.log, "fetch: %s %s: %d MB from its publisher, checked and unpacked in %s\n",
 		client, version, size>>20, time.Since(started).Round(time.Second))
 	return dir, nil
+}
+
+// moveIntoPlace moves the unpacked folder, its marker in it, to dir whole,
+// and reports whether it did. A folder at dir with the marker was fetched by
+// a run alongside this one, which may be using it, so it stays; one without
+// it is a fetch that never finished, and goes.
+func moveIntoPlace(unpacked, dir string) (bool, error) {
+	err := os.Rename(unpacked, dir)
+	if err == nil {
+		return true, nil
+	}
+	if isChecked(dir) {
+		return false, nil
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return false, err
+	}
+	if err := os.Rename(unpacked, dir); err != nil {
+		if isChecked(dir) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 func isChecked(dir string) bool {
@@ -374,40 +388,56 @@ func unpackNPMGlobal(downloads []string, dir string) error {
 	if len(downloads) != 2 {
 		return fmt.Errorf("the CLI comes as its package and its Linux package, not %d files", len(downloads))
 	}
-	pkg := filepath.Join(dir, "lib", "node_modules", filepath.FromSlash(claudeCodePackage))
+	pkg := filepath.Join("lib", "node_modules", filepath.FromSlash(claudeCodePackage))
 	platform := filepath.Join(pkg, "node_modules", filepath.FromSlash(claudeCodeLinuxX64))
-	if err := untarFile(downloads[0], pkg); err != nil {
+	if err := untarFile(downloads[0], filepath.Join(dir, pkg)); err != nil {
 		return err
 	}
-	if err := untarFile(downloads[1], platform); err != nil {
+	if err := untarFile(downloads[1], filepath.Join(dir, platform)); err != nil {
 		return err
 	}
+	// Through a root of dir, as untarFile writes: a link the package holds
+	// takes nothing out of the folder.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
 	exe := filepath.Join(pkg, "bin", "claude.exe")
-	if err := os.Remove(exe); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := root.Remove(exe); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+	if err := root.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
 		return err
 	}
-	if err := os.Link(filepath.Join(platform, "claude"), exe); err != nil {
+	if err := root.Link(filepath.Join(platform, "claude"), exe); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+	if err := root.MkdirAll("bin", 0o755); err != nil {
 		return err
 	}
-	return os.Symlink("../lib/node_modules/"+claudeCodePackage+"/bin/claude.exe", filepath.Join(dir, "bin", "claude"))
+	return root.Symlink("../lib/node_modules/"+claudeCodePackage+"/bin/claude.exe", filepath.Join("bin", "claude"))
 }
 
 // untarFile unpacks a gzipped tar into dir without the folder its names
 // start with, as `tar -xzf F --strip-components 1` does: VS Code's archive
 // holds VSCode-linux-x64, an npm package package. It unpacks folders, files
-// with their permissions, and links; a name that leads out of dir is refused.
+// with their permissions, and links. It writes through an os.Root of dir, so
+// no entry lands outside it, not even through a link an earlier entry made.
 func untarFile(archive, dir string) error {
 	file, err := os.Open(archive)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
 	unzipped, err := gzip.NewReader(file)
 	if err != nil {
 		return fmt.Errorf("%s: %w", filepath.Base(archive), err)
@@ -429,25 +459,24 @@ func untarFile(archive, dir string) error {
 		if !filepath.IsLocal(name) {
 			return fmt.Errorf("%s: %q leads out of the folder", filepath.Base(archive), header.Name)
 		}
-		target := filepath.Join(dir, name)
 		if header.Typeflag != tar.TypeDir {
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
+			if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+				return fmt.Errorf("%s: %w", filepath.Base(archive), err)
 			}
 		}
 		switch header.Typeflag {
 		case tar.TypeDir:
-			err = os.MkdirAll(target, 0o755)
+			err = root.MkdirAll(name, 0o755)
 		case tar.TypeReg:
-			err = writeFrom(reader, target, header.Size, header.FileInfo().Mode().Perm())
+			err = writeFrom(reader, root, name, header.Size, header.FileInfo().Mode().Perm())
 		case tar.TypeSymlink:
-			err = os.Symlink(header.Linkname, target)
+			err = root.Symlink(header.Linkname, name)
 		case tar.TypeLink:
 			linked, ok := stripFirst(header.Linkname)
 			if !ok || !filepath.IsLocal(linked) {
 				return fmt.Errorf("%s: %q links to %q, outside the folder", filepath.Base(archive), header.Name, header.Linkname)
 			}
-			err = os.Link(filepath.Join(dir, linked), target)
+			err = root.Link(linked, name)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", filepath.Base(archive), err)
@@ -466,8 +495,8 @@ func stripFirst(name string) (string, bool) {
 	return filepath.FromSlash(rest), true
 }
 
-func writeFrom(from io.Reader, to string, size int64, mode fs.FileMode) error {
-	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+func writeFrom(from io.Reader, root *os.Root, name string, size int64, mode fs.FileMode) error {
+	out, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return err
 	}
