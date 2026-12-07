@@ -12,5 +12,6 @@
 !record
 !scripted
 !tap
+!proxy
 **/*_test.go
 **/testdata

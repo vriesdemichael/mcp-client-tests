@@ -190,7 +190,7 @@ func buildImage(harness string) (string, error) {
 // imageSources are what the image is built from, as .dockerignore lets them
 // into the build: the harness's source without its tests, the drivers, the
 // Dockerfile and the pins.
-var imageSources = []string{"go.mod", "go.sum", ".github/tool-versions.env", "image", "clients", "record", "scripted", "tap"}
+var imageSources = []string{"go.mod", "go.sum", ".github/tool-versions.env", "image", "clients", "proxy", "record", "scripted", "tap"}
 
 // imageTag is clienttests:<hash of imageSources and the top-level Go files>.
 func imageTag(harness string) (string, error) {
