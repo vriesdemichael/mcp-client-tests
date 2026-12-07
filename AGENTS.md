@@ -42,7 +42,9 @@ golangci-lint run ./...
 gofmt -l .
 ```
 
-CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
+The example server under `example/` is a Go module of its own, so `./...` does not reach it. Run `go vet`, `go test -race` and `golangci-lint run` inside `example/` as well.
+
+CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server in every client through the GitHub Action (`.github/workflows/clients.yml`). Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
 
 ## Layout
 
@@ -57,6 +59,8 @@ CI runs these on every pull request and on main (`.github/workflows/ci.yml`), an
 | `tap/` | the logger between a client and the server |
 | `record/` | records, the matrix, `verify`, `stability`, and the readers of view reports |
 | `clients/<client>/` | each client's driver, entrypoint and layout files |
+| `example/` | the harness's own test server, a Go module of its own, and its consumer folder: what CI runs in every client, and the worked example for consumers |
+| `action.yml` | the GitHub Action, which runs a consumer folder in the clients, one Compose project each (`docs/agents/github-action.md`) |
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |
 | `release.go` | the release commands: checking the notes, writing a release's text and its Compose file with the image's digest |
