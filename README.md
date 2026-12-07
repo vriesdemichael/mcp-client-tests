@@ -58,30 +58,31 @@ it got.
 
 ## What it asks of a server
 
-- an MCP server on stdio, started by a command in an image the consumer
-  picks, in any language: the harness's relay starts it there once for each
-  conversation a client starts (an HTTP server is not served yet);
-- views as MCP Apps: `_meta.ui.resourceUri` on the tool, the page a `ui://`
-  resource;
-- a name that clients keep as written in their tool prefixes, such as `bb`;
-- `structuredContent` in the results a scenario's `expect` reads;
-- for host rows, a page that reports on its host in a shape a reader in
-  `record/` knows (bb's `diagnose`, mm-mcp's `check_views`);
-- a backend that gives the same answers every run, as a service in the
-  consumer's `compose.yaml`, or on the host, which the server's service
-  reaches with `extra_hosts: ["host.docker.internal:host-gateway"]`.
+- An MCP server on stdio, in any language, started by a command in an image
+  that the consumer picks. The harness's relay starts it in that image once
+  for each conversation a client starts. An HTTP server is not supported yet.
+- Views as MCP Apps: the tool names its page in `_meta.ui.resourceUri`, and
+  the page is a `ui://` resource.
+- A server name that clients keep as written in their tool prefixes, such as
+  `bb`.
+- `structuredContent` in the results that a scenario's `expect` reads.
+- For host rows, a page that reports on its host in a shape that a reader in
+  `record/` knows, such as bb's `diagnose` or mm-mcp's `check_views`.
+- A backend that gives the same answers in every run. It runs as a service
+  in the consumer's `compose.yaml`, or on the host, which the server's
+  service reaches with `extra_hosts: ["host.docker.internal:host-gateway"]`.
 
 ## Running
 
-A run is a Docker Compose project with one client in it (`compose.yaml`):
-the client's container and the server's, on one network. The consumer keeps
-a folder, which is the project's directory:
+A run is a Docker Compose project with one client in it (`compose.yaml`).
+The project holds the client's container and the server's container, on one
+network. The consumer keeps a folder, which is the project's directory:
 
 | File | What it holds |
 |---|---|
 | `clienttests.json` | the server's name and the scenarios |
 | `mcp.json` | the server, as one entry under `mcpServers` or `servers` |
-| `expected/` | the expected results, one file a client surface |
+| `expected/` | the expected results, one file for each client surface |
 | `compose.yaml` | the consumer's services: the server's image, mounts and environment, and any backend |
 | `clienttests.env` | optional: `CLIENTTESTS_HAVE` and `CLIENTTESTS_VAR_NAME=value` |
 
@@ -91,44 +92,48 @@ docker compose --project-directory <folder> -p clienttests-vscode \
   -f compose.yaml -f <folder>/compose.yaml up --exit-code-from vscode vscode
 ```
 
-The client's exit code is the verdict: the run differs from `expected/`, a
-surface there was not recorded, no scenario ran, or the driver failed. Its logs, screenshots, `records.json` and `matrix.md` are
-in `<folder>/out/<client>`. A client's container sees `clienttests.json` and
-`expected/` alone; the server's sees the whole folder, so what only the
-server needs, such as a backend's credentials, belongs there or in the
-server's environment.
+The client's exit code is the verdict. It fails when the run differs from
+`expected/`, when a surface in `expected/` was not recorded, when no
+scenario ran, or when the driver failed. The logs, screenshots,
+`records.json` and `matrix.md` are in `<folder>/out/<client>`. A client's
+container sees only `clienttests.json` and `expected/`, while the server's
+container sees the whole folder. So anything that only the server needs, such
+as a backend's credentials, belongs in the folder or in the server's
+environment.
 
-A difference that is meant is accepted from the image, which writes the
-run's results over the expected files:
+When a difference is meant, accept it with the image, which writes the run's
+results over the expected files:
 
 ```
 docker run --rm -v "<folder>:/consumer" -w /consumer --entrypoint clienttests \
   "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
 ```
 
-`CLIENTTESTS_HAVE` lists what the run provides that scenarios may `need` (a
-scenario needing more is untested), and `CLIENTTESTS_VAR_NAME=value` fills
-`${NAME}` in the scenarios, such as an id the seeding made.
+`CLIENTTESTS_HAVE` lists what the run provides that scenarios may `need`. A
+scenario that needs more is recorded as untested. `CLIENTTESTS_VAR_NAME=value`
+fills `${NAME}` in the scenarios, for example with an id that the seeding
+made.
 
-Every client runs in one image (`image/Dockerfile`): the harness, the drivers
-and what the clients need of the system, and no client. The container
-downloads its client from the vendor at the version
-`.github/tool-versions.env` pins, checks it against the checksums pinned
-with it, and keeps it in the project's volume, so a later run starts without
-downloading. The server's container runs the image's `clienttests host`,
-mounted from the image (Docker Engine 28 or later), which starts the
+Every client runs in one image (`image/Dockerfile`). The image holds the
+harness, the drivers and what the clients need of the system, but no client.
+The container downloads its client from the vendor at the version that
+`.github/tool-versions.env` pins, checks it against the checksums pinned with
+that version, and keeps it in the project's volume, so a later run starts
+without downloading. The server's container runs `clienttests host`, mounted
+from the image (this needs Docker Engine 28 or later), which starts the
 `mcp.json` entry's command for each connection. Claude Desktop runs with
-`seccomp=unconfined`; Claude Desktop and Codex need internet access, their
-view frames being served from the vendors' domains.
+`seccomp=unconfined` and `apparmor=unconfined`. Claude Desktop and Codex
+need internet access, because their view frames are served from the vendors'
+domains.
 
-What a driver finds in its client's own window, by role and accessible name,
-is in the client's layout file for that release
+Each driver finds the buttons and fields in its client's own window by role
+and accessible name, from the client's layout file for that release
 (`clients/<client>/layout-<version>.json`). When a release moves a target,
-the run stops with `layout drift at: <step>`, and a screenshot and the tree
-in `out/<client>/drift-*`. `DRIVE=calibrate` makes a driver walk its steps
-without stopping and keep a screenshot and the tree of each in
-`out/<client>/calibrate/`, from which an agent repairs the layout file. Claude
-Code's CLI has no window, so no layout.
+the run stops with `layout drift at: <step>` and writes a screenshot and the
+accessibility tree to `out/<client>/drift-*`. With `DRIVE=calibrate`, a
+driver walks all its steps without stopping and keeps a screenshot and the
+tree of each in `out/<client>/calibrate/`, from which the layout file can be
+repaired. Claude Code's CLI has no window, so it has no layout file.
 
 The harness's commands, run from this repository's root:
 
