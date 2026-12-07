@@ -112,8 +112,8 @@ scenario needing more is untested), and `CLIENTTESTS_VAR_NAME=value` fills
 Every client runs in one image (`image/Dockerfile`): the harness, the drivers
 and what the clients need of the system, and no client. The container
 downloads its client from the vendor at the version
-`.github/tool-versions.env` pins, checks it against the publisher's checksum,
-and keeps it in the project's volume, so a later run starts without
+`.github/tool-versions.env` pins, checks it against the checksums pinned
+with it, and keeps it in the project's volume, so a later run starts without
 downloading. The server's container runs the image's `clienttests host`,
 mounted from the image (Docker Engine 28 or later), which starts the
 `mcp.json` entry's command for each connection. Claude Desktop runs with
@@ -187,10 +187,11 @@ last tool is the client's own (Claude's `read_widget_context`).
 
 ## Adding a client
 
-A pin in `.github/tool-versions.env`, and its publisher in `pins.go`: where
-the version's files are, with their checksums, and what its package depends
-on. How its files unpack, in `unpackers` in `fetch.go`, an entry in `clients`
-in `run.go`, and a service in `compose.yaml`. A directory under `clients/`
+A pin in `.github/tool-versions.env`, a version and its checksums (`pins
+set` writes both), and its publisher in `pins.go`: where the version's files
+are, with their checksums, and what its package depends on. How its files
+unpack, in `unpackers` in `fetch.go`, an entry in `clients` in `run.go`, and
+a service in `compose.yaml`. A directory under `clients/`
 with an `entrypoint.sh`, which `clienttests client` runs with the client
 unpacked in
 `$CLIENTTESTS_CLIENT_DIR` and its version in `$CLIENTTESTS_CLIENT_VERSION`. It

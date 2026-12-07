@@ -2,9 +2,9 @@ package main
 
 // A run's client comes from its vendor (ADR-002): the image holds no client.
 // fetch downloads the pinned version's files from the publisher pins.go
-// reads, checks each against the checksum the publisher gives, unpacks them
-// into the cache volume and marks the folder checked, so a later run of the
-// same version starts from the cache without downloading.
+// reads, checks each against the checksum pinned with it (ADR-008), unpacks
+// them into the cache volume and marks the folder checked, so a later run of
+// the same version starts from the cache without downloading.
 //
 //	clienttests fetch [-cache D] [-pins F] [-version V] CLIENT  the client's folder in the cache, fetched when not there
 //	clienttests fetch -drive ... CLIENT                         the same, then the client's driver
@@ -82,7 +82,7 @@ func runFetch(args []string) error {
 		if !known {
 			return fmt.Errorf("unknown client %q", client)
 		}
-		pinned, err := pinnedVersion(*version, *pinsPath, pin)
+		pinned, _, err := pinnedVersion(*version, *pinsPath, pin)
 		if err != nil {
 			return err
 		}
@@ -121,14 +121,18 @@ func fetchClient(ctx context.Context, client, version, cache, pinsPath string) (
 	if !known || !unpackable {
 		return "", "", fmt.Errorf("unknown client %q", client)
 	}
-	version, err := pinnedVersion(version, pinsPath, pin)
+	version, checksums, err := pinnedVersion(version, pinsPath, pin)
 	if err != nil {
 		return "", "", err
 	}
 	fetched := fetcher{
 		cache: cache,
 		resolve: func(ctx context.Context, version string) ([]published, error) {
-			return pin.Files(ctx, httpGet, version)
+			files, fromPool, err := pinnedFiles(ctx, httpGet, pin, version, checksums)
+			if fromPool {
+				fmt.Fprintf(os.Stderr, "fetch: %s %s: the publisher's index no longer lists it; from its pool, against the pinned checksums\n", client, version)
+			}
+			return files, err
 		},
 		download: httpDownload,
 		unpack:   unpack,
@@ -138,21 +142,32 @@ func fetchClient(ctx context.Context, client, version, cache, pinsPath string) (
 	return dir, version, err
 }
 
-// pinnedVersion is version, or the pins file's for the client when empty.
-func pinnedVersion(version, pinsPath string, pin clientPin) (string, error) {
-	if version == "" {
-		content, err := os.ReadFile(pinsPath)
-		if err != nil {
-			return "", fmt.Errorf("reading the pins: %w", err)
+// pinnedVersion is version, or the pins file's for the client when empty,
+// and the checksums pinned with it: none for a version that is not the pin.
+func pinnedVersion(version, pinsPath string, pin clientPin) (string, []string, error) {
+	content, err := os.ReadFile(pinsPath)
+	if err != nil && version == "" {
+		return "", nil, fmt.Errorf("reading the pins: %w", err)
+	}
+	var checksums []string
+	if err == nil {
+		pins := parsePins(content)
+		if version == "" {
+			if version = pins[pin.Variable]; version == "" {
+				return "", nil, fmt.Errorf("%s pins no %s", pinsPath, pin.Variable)
+			}
 		}
-		if version = parsePins(content)[pin.Variable]; version == "" {
-			return "", fmt.Errorf("%s pins no %s", pinsPath, pin.Variable)
+		if version == pins[pin.Variable] && pins[pin.checksumsVariable()] != "" {
+			if err := validChecksums(pins[pin.checksumsVariable()]); err != nil {
+				return "", nil, fmt.Errorf("%s: %s: %w", pinsPath, pin.checksumsVariable(), err)
+			}
+			checksums = strings.Fields(pins[pin.checksumsVariable()])
 		}
 	}
 	if !validVersion.MatchString(version) {
-		return "", fmt.Errorf("%q is not a version", version)
+		return "", nil, fmt.Errorf("%q is not a version", version)
 	}
-	return version, nil
+	return version, checksums, nil
 }
 
 // A fetcher fetches one client's versions into a cache.
@@ -184,7 +199,7 @@ type checkedFile struct {
 
 // fetch is the client's folder in the cache. When no earlier run left it
 // there checked, it downloads the version's files, checks each against its
-// publisher's checksum, unpacks them, and marks the folder checked; a file
+// checksum, unpacks them, and marks the folder checked; a file
 // that does not match fails the fetch and leaves nothing behind.
 func (f fetcher) fetch(ctx context.Context, client, version string) (string, error) {
 	dir := filepath.Join(f.cache, client, version)
@@ -278,7 +293,7 @@ func isChecked(dir string) bool {
 }
 
 // downloadChecked downloads file to path, and fails unless what came hashes
-// to the checksum its publisher gives. It returns the size downloaded.
+// to its checksum. It returns the size downloaded.
 func (f fetcher) downloadChecked(ctx context.Context, file published, path string) (int64, error) {
 	sum, want, err := checksumOf(file.Checksum)
 	if err != nil {
@@ -294,7 +309,7 @@ func (f fetcher) downloadChecked(ctx context.Context, file published, path strin
 		return 0, fmt.Errorf("downloading %s: %w", file.URL, err)
 	}
 	if got := sum.Sum(nil); !bytes.Equal(got, want) {
-		return 0, fmt.Errorf("%s does not match the checksum its publisher gives: it hashes to %s, the publisher gives %s",
+		return 0, fmt.Errorf("%s does not match its checksum: it hashes to %s, the checksum is %s",
 			file.URL, formatChecksum(file.Checksum, got), file.Checksum)
 	}
 	return counted.n, nil

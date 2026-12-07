@@ -43,7 +43,8 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Clients are their Linux amd64 builds. | limit |
 | Whether the clients run on Apple Silicon, where Docker emulates amd64. | unknown |
 | The vendors keep the pinned versions downloadable; a preview build may be withdrawn. | unknown |
-| A run checks a client against the checksum its publisher gives for the pinned version, not one the harness pinned: a version republished with other bytes and a new checksum runs unnoticed. | to lift |
+| A run checks a pinned client against the checksums pinned with it; a version that is not the pin, as the drift check tries, against the checksum its publisher gives. | limit |
+| A `.deb` whose index no longer lists its version is fetched from where Debian's pool layout puts it. Whether OpenAI keeps past releases there is not known: its index lists only the newest. | unknown |
 | A cached client folder, once checked, is trusted by later runs and not hashed again. | limit |
 | The image installs each pinned client's Debian `Depends`, not its `Recommends`, apart from git. VS Code's come from Microsoft's `.deb` of the same release, a separate build from the archive that runs. An index that no longer lists the pin gives the newest version's. | limit |
 | A client's package scripts do not run (`dpkg-deb -x`): no AppArmor profile, apt source or desktop integration; `chrome-sandbox` keeps the setuid bit the `.deb` ships. | limit |

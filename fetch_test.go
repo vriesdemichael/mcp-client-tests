@@ -87,7 +87,7 @@ func sha256Of(content []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// A download that does not hash to the publisher's checksum fails the fetch
+// A download that does not hash to its checksum fails the fetch
 // and leaves nothing in the cache, not even the work folder.
 func TestFetchRefusesAFileThatDoesNotMatchItsChecksum(t *testing.T) {
 	t.Parallel()
@@ -96,7 +96,7 @@ func TestFetchRefusesAFileThatDoesNotMatchItsChecksum(t *testing.T) {
 	f := fetcher{cache: cache, download: httpDownload, unpack: unpackers["vscode"], log: io.Discard,
 		resolve: publishing(published{URL: server.URL + "/code.tar.gz", Checksum: sha256Of([]byte("another build"))})}
 	dir, err := f.fetch(context.Background(), "vscode", "1.149.0")
-	if err == nil || !strings.Contains(err.Error(), "does not match the checksum its publisher gives") {
+	if err == nil || !strings.Contains(err.Error(), "does not match its checksum") {
 		t.Fatalf("fetch gave %q, %v; want a checksum mismatch", dir, err)
 	}
 	left, err := os.ReadDir(filepath.Join(cache, "vscode"))

@@ -1,14 +1,16 @@
 package main
 
 // The client versions the harness runs are pinned in a file of KEY=value
-// lines (.github/tool-versions.env), one variable a client; the image keeps
-// the file, run passes the client's pin to the container, and fetch.go
-// downloads that version from its publisher when the run starts.
+// lines (.github/tool-versions.env) with the checksums of their files: a
+// client's <NAME>_VERSION, and its <NAME>_CHECKSUMS, one a file, in the order
+// its publisher lists them (ADR-008). The image keeps the file, run passes
+// the client's pin to the container, and fetch.go downloads that version from
+// its publisher when the run starts, checked against the pinned checksums.
 //
-//	clienttests pins check  [-pins F]                  each pin's file and the checksum its publisher gives
+//	clienttests pins check  [-pins F]                  each pin's files, checked against the pinned checksums
 //	clienttests pins latest [-pins F]                  each client's newest published version, as NAME=version
-//	clienttests pins bump   [-pins F]                  moves the pins to those, printing "client NAME old new" a move
-//	clienttests pins set    [-pins F] NAME=version...  moves the named pins, printing the same
+//	clienttests pins bump   [-pins F]                  moves the pins to those, with their checksums, printing "client NAME old new" a move
+//	clienttests pins set    [-pins F] NAME=version...  moves the named pins, with their checksums, printing the same
 //
 // Where each publisher says what is newest, and what its file hashes to:
 //
@@ -18,16 +20,17 @@ package main
 //   - Claude Desktop and the ChatGPT desktop app: each vendor's apt
 //     repository, whose Packages index lists each .deb with its Version,
 //     Filename and SHA256. Anthropic's lists past releases as well; OpenAI's
-//     lists only the newest, so a ChatGPT pin has a checksum only while it is
-//     the newest.
+//     lists only the newest, so a ChatGPT pin is fetched from where the
+//     repository's pool keeps it once a newer release replaces it.
 //   - Claude Code: the npm registry, the package's dist-tags for the newest
 //     ("latest") and each version's dist.integrity, for the package and for
 //     the Linux x64 package that holds the binary.
 //
-// fetch (fetch.go) reads the checksum from the publisher over TLS when it
-// downloads, as pins check does, rather than keeping a copy in the
-// repository that has to move with the pin. The image reads the Depends of
-// the pinned .debs from the same indexes, so it holds what the clients load.
+// A publisher that gives another checksum for a pinned version than the pin
+// fails the fetch: the file changed since it was pinned. A version that is
+// not the pin, as the drift check tries, is checked against the checksum its
+// publisher gives. The image reads the Depends of the pinned .debs from the
+// same indexes, so it holds what the clients load.
 
 import (
 	"bufio"
@@ -62,6 +65,15 @@ type clientPin struct {
 	// Depends asks the publisher what a version's package needs of the
 	// system, as a Debian Depends field; nil for a publisher that does not say.
 	Depends func(ctx context.Context, get getter, version string) (string, error)
+	// Pool is where the publisher keeps a version's files when its index no
+	// longer lists the version; nil for a publisher that lists every version.
+	Pool func(version string) []string
+}
+
+// checksumsVariable is the name of the pin's checksums in the file:
+// CLAUDE_CODE_CHECKSUMS for CLAUDE_CODE_VERSION.
+func (p clientPin) checksumsVariable() string {
+	return strings.TrimSuffix(p.Variable, "_VERSION") + "_CHECKSUMS"
 }
 
 // published is a file a publisher ships for a version, with the checksum it
@@ -95,10 +107,10 @@ var clientPins = []clientPin{
 		Depends: aptDepends(vscodeApt, "code")},
 	{Variable: "CLAUDE_DESKTOP_VERSION", Client: "claude-desktop",
 		Newest: aptNewest(claudeDesktopApt, "claude-desktop"), Files: aptFiles(claudeDesktopApt, "claude-desktop"),
-		Depends: aptDepends(claudeDesktopApt, "claude-desktop")},
+		Depends: aptDepends(claudeDesktopApt, "claude-desktop"), Pool: aptPool(claudeDesktopApt, "claude-desktop")},
 	{Variable: "CHATGPT_DESKTOP_VERSION", Client: "codex",
 		Newest: aptNewest(chatgptApt, "chatgpt"), Files: aptFiles(chatgptApt, "chatgpt"),
-		Depends: aptDepends(chatgptApt, "chatgpt")},
+		Depends: aptDepends(chatgptApt, "chatgpt"), Pool: aptPool(chatgptApt, "chatgpt")},
 	{Variable: "CLAUDE_CODE_VERSION", Client: "claude-code", Newest: npmNewest, Files: npmFiles},
 }
 
@@ -144,7 +156,11 @@ func runPins(args []string) error {
 				fmt.Fprintf(os.Stderr, "%s: the publisher's newest, %s, is older than the pin, %s; the pin stays\n", name, version, pinned[name])
 			}
 		}
-		return movePins(*path, content, pinned, moves)
+		values, err := withChecksums(ctx, httpGet, moves)
+		if err != nil {
+			return err
+		}
+		return movePins(*path, content, pinned, values)
 	case "set":
 		moves := map[string]string{}
 		for _, arg := range flags.Args() {
@@ -154,9 +170,72 @@ func runPins(args []string) error {
 			}
 			moves[name] = version
 		}
-		return movePins(*path, content, pinned, moves)
+		values, err := withChecksums(ctx, httpGet, moves)
+		if err != nil {
+			return err
+		}
+		return movePins(*path, content, pinned, values)
 	}
 	return usage
+}
+
+// withChecksums is the moved pins with the checksums their publishers give
+// for the new versions.
+func withChecksums(ctx context.Context, get getter, moves map[string]string) (map[string]string, error) {
+	values := map[string]string{}
+	for _, pin := range clientPins {
+		version, moved := moves[pin.Variable]
+		if !moved {
+			continue
+		}
+		files, err := pin.Files(ctx, get, version)
+		if err != nil {
+			return nil, fmt.Errorf("%s=%s: %w", pin.Variable, version, err)
+		}
+		checksums := make([]string, 0, len(files))
+		for _, file := range files {
+			checksums = append(checksums, file.Checksum)
+		}
+		values[pin.Variable] = version
+		values[pin.checksumsVariable()] = strings.Join(checksums, " ")
+	}
+	return values, nil
+}
+
+// pinnedFiles are the files of a client's version with the checksums pinned
+// with it. The publisher says where they are; one whose index no longer
+// lists the version has them where its pool keeps them. A publisher that
+// gives another checksum than the pin fails: the file changed since it was
+// pinned. Without pinned checksums, as for a version that is not the pin,
+// the publisher's are taken. fromPool says the pool was used.
+func pinnedFiles(ctx context.Context, get getter, pin clientPin, version string, checksums []string) (files []published, fromPool bool, err error) {
+	files, err = pin.Files(ctx, get, version)
+	if len(checksums) == 0 {
+		return files, false, err
+	}
+	if err != nil {
+		if pin.Pool == nil {
+			return nil, false, err
+		}
+		urls := pin.Pool(version)
+		if len(urls) != len(checksums) {
+			return nil, false, fmt.Errorf("%w; the pin has %d checksums for the pool's %d files", err, len(checksums), len(urls))
+		}
+		files = make([]published, 0, len(urls))
+		for i, url := range urls {
+			files = append(files, published{URL: url, Checksum: checksums[i]})
+		}
+		return files, true, nil
+	}
+	if len(files) != len(checksums) {
+		return nil, false, fmt.Errorf("the publisher ships %d files of %s, and the pin has %d checksums", len(files), version, len(checksums))
+	}
+	for i, file := range files {
+		if file.Checksum != checksums[i] {
+			return nil, false, fmt.Errorf("the publisher gives %s for %s, the pin %s: the file changed since it was pinned", file.Checksum, file.URL, checksums[i])
+		}
+	}
+	return files, false, nil
 }
 
 // parsePins reads the KEY=value lines of a pins file; comments and blank
@@ -191,9 +270,9 @@ func knownPins(pinned map[string]string) ([]clientPin, error) {
 	return found, nil
 }
 
-// checkPins prints, for each pin, the files its publisher ships of the
-// pinned version with their checksums, and fails for a pin whose publisher
-// gives none.
+// checkPins prints, for each pin, the files of the pinned version with their
+// checksums, and fails for a pin without checksums, or whose files its
+// publisher no longer gives or gives with other checksums.
 func checkPins(ctx context.Context, get getter, pinned map[string]string, out io.Writer) error {
 	pins, err := knownPins(pinned)
 	if err != nil {
@@ -203,11 +282,20 @@ func checkPins(ctx context.Context, get getter, pinned map[string]string, out io
 	for _, pin := range pins {
 		version := pinned[pin.Variable]
 		fmt.Fprintf(out, "%s=%s\n", pin.Variable, version)
-		files, err := pin.Files(ctx, get, version)
+		checksums := strings.Fields(pinned[pin.checksumsVariable()])
+		if len(checksums) == 0 {
+			fmt.Fprintf(out, "  no %s\n", pin.checksumsVariable())
+			failed = append(failed, fmt.Errorf("%s=%s has no %s; pins set writes them", pin.Variable, version, pin.checksumsVariable()))
+			continue
+		}
+		files, fromPool, err := pinnedFiles(ctx, get, pin, version, checksums)
 		if err != nil {
-			fmt.Fprintf(out, "  no checksum: %v\n", err)
+			fmt.Fprintf(out, "  not as pinned: %v\n", err)
 			failed = append(failed, fmt.Errorf("%s=%s: %w", pin.Variable, version, err))
 			continue
+		}
+		if fromPool {
+			fmt.Fprintln(out, "  the index no longer lists it: from the pool, against the pinned checksums")
 		}
 		for _, file := range files {
 			fmt.Fprintf(out, "  %s  %s\n", file.Checksum, file.URL)
@@ -263,6 +351,21 @@ func isClientPin(name string) bool {
 	return false
 }
 
+// validChecksums is nil for one or more checksums a fetch can check,
+// separated by spaces.
+func validChecksums(value string) error {
+	checksums := strings.Fields(value)
+	if len(checksums) == 0 || strings.Join(checksums, " ") != value {
+		return fmt.Errorf("%q is not checksums separated by spaces", value)
+	}
+	for _, checksum := range checksums {
+		if _, _, err := checksumOf(checksum); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // validVersion is what a pin may be: the characters of Debian, semver and
 // VS Code versions, so a value never carries anything a shell would read.
 var validVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+~:-]*$`)
@@ -290,7 +393,11 @@ func setPins(content []byte, values map[string]string) ([]byte, error) {
 	}
 	var failed []error
 	for name, version := range values {
-		if !validVersion.MatchString(version) {
+		if strings.HasSuffix(name, "_CHECKSUMS") {
+			if err := validChecksums(version); err != nil {
+				failed = append(failed, fmt.Errorf("%s: %w", name, err))
+			}
+		} else if !validVersion.MatchString(version) {
 			failed = append(failed, fmt.Errorf("%s=%q is not a version", name, version))
 		}
 		if !seen[name] {
@@ -471,12 +578,19 @@ func aptFiles(base, name string) func(context.Context, getter, string) ([]publis
 	}
 }
 
+// aptPool is where an apt repository keeps name's .deb of a version, by
+// Debian's pool layout, which both publishers here follow.
+func aptPool(base, name string) func(string) []string {
+	return func(version string) []string {
+		return []string{base + "pool/main/" + name[:1] + "/" + name + "/" + name + "_" + version + "_amd64.deb"}
+	}
+}
+
 // aptDepends is the Depends of name at version, or at the newest build of
 // that version where the package's version adds one (VS Code's
 // 1.149.0-1796167719). An index that no longer lists the version, as OpenAI's
-// lists only the newest, gives the newest's, saying so on stderr: the image
-// stays buildable for the other clients, and fetching that pin fails anyway,
-// with no checksum to check it against.
+// lists only the newest, gives the newest's, saying so on stderr, as the
+// nearest it says of the pin, which is fetched from the pool.
 func aptDepends(base, name string) func(context.Context, getter, string) (string, error) {
 	return func(ctx context.Context, get getter, version string) (string, error) {
 		body, err := get(ctx, base+aptAmd64Packages)
