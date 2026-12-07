@@ -210,10 +210,12 @@ func TestRecordsOfCodex(t *testing.T) {
 	assertChecks(t, config, records[0].Checks, joinExpected(
 		[]wantCheck{
 			// Codex speaks the stateless protocol: it says who it is in each
-			// request's _meta, and it declares views.
+			// request's _meta, and it declares views, though not to the
+			// processes it starts for work of its own.
 			{id: "connection.initialize", status: Works, value: "codex-mcp-client 0.174.0-alpha.17"},
 			{id: "connection.protocol", status: Works, value: "2026-07-28"},
-			{id: "connection.declares_views", status: Works, value: `{"mimeTypes":["text/html;profile=mcp-app","text/html+skybridge"]}`},
+			{id: "connection.declares_views", status: Works, value: `{"mimeTypes":["text/html;profile=mcp-app","text/html+skybridge"]}`,
+				note: "4 of 7 server processes were told of them"},
 			{id: "diagnose.offered", status: Works, value: "exec (code mode)"},
 			{id: "diagnose.called", status: Works, value: "2 call(s)"},
 			// The title request's failed script lies between the two calls'
@@ -722,5 +724,43 @@ func TestCutsKeepWholeCharacters(t *testing.T) {
 	}
 	if got := cell(Check{Status: Works, Value: strings.Repeat("a", 56) + "→ main"}); !utf8.ValidString(got) {
 		t.Errorf("cell gave %q", got)
+	}
+}
+
+// A client may start a server process for work of its own that is told less:
+// Codex starts one without views right after a view's call. Views count as
+// declared when any process in the surface was told of them, whichever spoke
+// last.
+func TestViewsDeclaredByAnyProcessOfTheSurface(t *testing.T) {
+	t.Parallel()
+	told := func(process int, views bool) exchange {
+		capabilities := map[string]any{}
+		if views {
+			capabilities["extensions"] = map[string]any{"io.modelcontextprotocol/ui": map[string]any{"mimeTypes": []any{"text/html;profile=mcp-app"}}}
+		}
+		return exchange{process: process, request: message{Method: "tools/list", Params: map[string]any{"_meta": map[string]any{
+			"io.modelcontextprotocol/clientInfo":         map[string]any{"name": "codex-mcp-client", "version": "0.174.0"},
+			"io.modelcontextprotocol/clientCapabilities": capabilities,
+			"io.modelcontextprotocol/protocolVersion":    "2026-07-28",
+		}}}}
+	}
+	byID := func(checks []Check) map[string]Check {
+		out := map[string]Check{}
+		for _, check := range checks {
+			out[check.ID] = check
+		}
+		return out
+	}
+	views := byID(connectionChecks([]exchange{told(1, true), told(2, true), told(3, false)}))["connection.declares_views"]
+	if views.Status != Works || views.Value != `{"mimeTypes":["text/html;profile=mcp-app"]}` || views.Note != "2 of 3 server processes were told of them" {
+		t.Errorf("one process told less, last: %+v", views)
+	}
+	views = byID(connectionChecks([]exchange{told(1, false), told(2, false)}))["connection.declares_views"]
+	if views.Status != NotHere {
+		t.Errorf("no process told of views: %+v", views)
+	}
+	initialize := byID(connectionChecks([]exchange{{process: 1, request: message{Method: "initialize", Params: map[string]any{}}}}))["connection.initialize"]
+	if initialize.Status != Untested {
+		t.Errorf("an initialize that names no client: %+v", initialize)
 	}
 }
