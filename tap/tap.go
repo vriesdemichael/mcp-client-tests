@@ -102,6 +102,10 @@ func Session(server *exec.Cmd, in io.Reader, out io.Writer, log *Log) int {
 	}()
 	go func() {
 		log.Pass(process, "server", fromServer, out)
+		// A client gone stops the passing early: what the server still
+		// writes is read and dropped, or a server blocked on a full pipe
+		// never reads the end of its input, and never exits.
+		_, _ = io.Copy(io.Discard, fromServer)
 		close(done)
 	}()
 	<-done
