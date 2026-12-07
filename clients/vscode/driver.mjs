@@ -249,7 +249,8 @@ try {
   };
 
   // press presses a button inside a view as a person would, with a real click
-  // at the button: the button whose text is exactly button, in a frame that
+  // at the button: the button or link whose accessible name is exactly
+  // button (ADR-007), in a frame that
   // shows viewText when given, a frame drawn since framesBefore first. A
   // frame from another origin is a frame of its own here, so nested views are
   // reached too. It fails naming the button when no view has it.
@@ -265,7 +266,7 @@ try {
             const text = await frame.evaluate(() => (document.body ? document.body.innerText : "")).catch(() => "");
             if (!text.includes(viewText)) continue;
           }
-          const buttons = frame.locator("button, [role=button], a").filter({ hasText: exactly, visible: true });
+          const buttons = frame.getByRole("button", { name: exactly }).or(frame.getByRole("link", { name: exactly })).filter({ visible: true });
           if (await buttons.count().catch(() => 0)) candidates.push({ button: buttons.last(), fresh: !framesBefore.has(frame) });
         }
         return candidates.filter((c) => c.fresh).pop() || candidates.pop();
