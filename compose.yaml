@@ -23,7 +23,9 @@
 #
 # The client's exit code is the verdict. Its logs, screenshots, records.json
 # and matrix.md are in <folder>/out/<client>. The client itself is kept in the
-# project's volume between runs.
+# project's volume between runs, or, when CLIENTTESTS_CACHE names a folder on
+# the host, in that folder, which the GitHub Action saves with actions/cache.
+# Give each project a folder of its own.
 
 x-client: &client
   image: ${CLIENTTESTS_IMAGE:?name the harness image}
@@ -46,17 +48,17 @@ services:
   vscode:
     <<: *client
     command: [vscode]
-    volumes: [cache:/cache, ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/vscode:/out]
+    volumes: ["${CLIENTTESTS_CACHE:-cache}:/cache", ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/vscode:/out]
 
   codex:
     <<: *client
     command: [codex]
-    volumes: [cache:/cache, ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/codex:/out]
+    volumes: ["${CLIENTTESTS_CACHE:-cache}:/cache", ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/codex:/out]
 
   claude-desktop:
     <<: *client
     command: [claude-desktop]
-    volumes: [cache:/cache, ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/claude-desktop:/out]
+    volumes: ["${CLIENTTESTS_CACHE:-cache}:/cache", ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/claude-desktop:/out]
     # The app starts only inside its own sandbox, which needs the system
     # calls Docker's default profiles refuse.
     security_opt: [seccomp=unconfined, apparmor=unconfined]
@@ -64,7 +66,7 @@ services:
   claude-code:
     <<: *client
     command: [claude-code]
-    volumes: [cache:/cache, ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/claude-code:/out]
+    volumes: ["${CLIENTTESTS_CACHE:-cache}:/cache", ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/claude-code:/out]
 
   # The server under test, in the image the consumer's file gives, started
   # by the relay once for each connection a client makes. The relay is the
@@ -84,6 +86,6 @@ services:
       - .:/consumer:ro
 
 # The clients, kept between runs of the project, so a client is downloaded
-# once for each project name.
+# once for each project name. Not used when CLIENTTESTS_CACHE names a folder.
 volumes:
   cache:
