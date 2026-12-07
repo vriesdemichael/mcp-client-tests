@@ -1,0 +1,179 @@
+{
+  "client": "claude-desktop",
+  "version": "18.35363.2",
+  "surface": "chat",
+  "checks": [
+    {
+      "id": "connection.initialize",
+      "label": "Client starts the server",
+      "status": "works",
+      "value": "claude-desktop-3p 18.35363.2"
+    },
+    {
+      "id": "connection.protocol",
+      "label": "Protocol version",
+      "status": "works",
+      "value": "2025-11-25"
+    },
+    {
+      "id": "connection.declares_views",
+      "label": "Declares MCP Apps views",
+      "status": "not here"
+    },
+    {
+      "id": "add.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__add"
+    },
+    {
+      "id": "add.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "add.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "add.expect.sum",
+      "label": "add gives the sum",
+      "status": "works",
+      "value": "5"
+    },
+    {
+      "id": "greet.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__greet"
+    },
+    {
+      "id": "greet.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "greet.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "greet.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://example/greeting"
+    },
+    {
+      "id": "greet.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "Example greeting card"
+    },
+    {
+      "id": "greet.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "untested"
+    },
+    {
+      "id": "greet.expect.greeting",
+      "label": "greet gives the greeting",
+      "status": "works",
+      "value": "Hello, Ada!"
+    },
+    {
+      "id": "greet_press.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__greet"
+    },
+    {
+      "id": "greet_press.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "greet_press.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "greet_press.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://example/greeting"
+    },
+    {
+      "id": "greet_press.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "Example greeting card"
+    },
+    {
+      "id": "greet_press.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "works",
+      "value": "greet_again"
+    },
+    {
+      "id": "greet_press.expect.greeting",
+      "label": "greet gives the greeting",
+      "status": "works",
+      "value": "Hello, Grace!"
+    },
+    {
+      "id": "widget_context.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__greet"
+    },
+    {
+      "id": "widget_context.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "widget_context.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "widget_context.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://example/greeting"
+    },
+    {
+      "id": "widget_context.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "Example greeting card"
+    },
+    {
+      "id": "widget_context.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "works",
+      "value": "greet_again"
+    },
+    {
+      "id": "widget_context.client_tool.offered",
+      "label": "Model is offered the client's tool",
+      "status": "works",
+      "value": "mcp__cowork__read_widget_context"
+    },
+    {
+      "id": "widget_context.client_tool.answers",
+      "label": "The client's tool answers",
+      "status": "works",
+      "value": "[{\"text\":\"The greeting card shows: Hello, Lin! Hello again, Lin!\\n\",\"type\":\"text"
+    }
+  ]
+}
