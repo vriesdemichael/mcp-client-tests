@@ -43,7 +43,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Web clients (claude.ai, ChatGPT) are out of reach. | limit |
 | Clients are their Linux amd64 builds. | limit |
 | Whether the clients run on Apple Silicon, where Docker emulates amd64. | unknown |
-| The vendors keep the pinned versions downloadable; a preview build may be withdrawn. | unknown |
+| The vendors keep the pinned versions downloadable; a preview build may be withdrawn. A release checks this when it is made, because its image downloads every pinned client before the release is published. Nothing checks it again for a release that is already published. | unknown |
 | A run checks a pinned client against the checksums pinned with that version. A version that is not the pin, such as one the drift check tries, is checked against the checksum its publisher gives. | limit |
 | When a publisher's index no longer lists a `.deb`'s version, the run fetches the `.deb` from the path that Debian's pool layout gives. Whether OpenAI keeps past releases there is not known, because its index lists only the newest release. | unknown |
 | Once a cached client folder has been checked, later runs trust it and do not hash it again. | limit |
@@ -69,5 +69,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | With this release's pins the image is about 1.9 GB, and each client's first download is 190 to 470 MiB and takes 15 to 45 s. | limit |
 | The client cache is a volume of the Compose project, so each project name downloads its client once, and parallel projects share no cache. | limit |
 | Base images and Ubuntu packages are not pinned by digest, and a local image tag hashes only the repository's files, so a later local build can differ. | to lift |
+| A release's image is built once, from scratch, and the released `compose.yaml` names it by its digest, so every run of one release uses the same image. A `CLIENTTESTS_IMAGE` that is set in the run's environment replaces that image. | limit |
+| A run pulls the released image from GHCR without signing in, so the package on GHCR is public. | limit |
 | A run's folder is emptied when the client's container starts, and its files are written as root. Claude Desktop's and Claude Code's drivers run as a user of their own and make the folder writable by everyone. On Linux the host's folder is owned by root, and for those two clients anyone can write to it. | to lift |
 | A few waits on a client's interface are fixed, before a step: Codex's start, its first-run questions and a new chat. | to lift |
