@@ -85,23 +85,7 @@ func runClient(args []string) error {
 		}
 	}
 
-	// The scenarios this run can serve; the others are recorded as skipped.
-	provided := splitList(*have)
-	var runnable []record.Scenario
-	var skipped []record.Scenario
-	for _, scenario := range config.Scenarios {
-		missing := false
-		for _, need := range scenario.Needs {
-			if !slices.Contains(provided, need) {
-				missing = true
-			}
-		}
-		if missing {
-			skipped = append(skipped, scenario)
-		} else {
-			runnable = append(runnable, scenario)
-		}
-	}
+	runnable, skipped := serveable(config.Scenarios, splitList(*have))
 	mountedConfig := config
 	mountedConfig.Scenarios = runnable
 	encoded, err := json.MarshalIndent(mountedConfig, "", "  ")
@@ -151,12 +135,7 @@ func runClient(args []string) error {
 	if err != nil {
 		return errors.Join(fmt.Errorf("the run left no account: %w", err), runErr)
 	}
-	for _, scenario := range skipped {
-		for _, surface := range surfaces(run.Account) {
-			run.Account.Scenarios = append(run.Account.Scenarios, record.RanScenario{Name: scenario.Name, Surface: surface,
-				Start: started, End: started, Status: "skipped", Note: fmt.Sprintf("needs %v", scenario.Needs)})
-		}
-	}
+	skip(&run, skipped, started)
 	records := record.Records(config, run)
 	encodedRecords, err := json.MarshalIndent(records, "", "  ")
 	if err != nil {
@@ -273,6 +252,30 @@ func hostGateway() []string {
 
 func needsHostGateway(operatingSystem string) bool {
 	return !strings.Contains(operatingSystem, "Docker Desktop")
+}
+
+// serveable splits the scenarios into those a run can serve with what it
+// has, such as a backend, and those it skips.
+func serveable(scenarios []record.Scenario, have []string) (runnable, skipped []record.Scenario) {
+	for _, scenario := range scenarios {
+		if slices.ContainsFunc(scenario.Needs, func(need string) bool { return !slices.Contains(have, need) }) {
+			skipped = append(skipped, scenario)
+		} else {
+			runnable = append(runnable, scenario)
+		}
+	}
+	return runnable, skipped
+}
+
+// skip puts each skipped scenario in the run's account on every surface the
+// driver ran, so the record says what it needed.
+func skip(run *record.Run, skipped []record.Scenario, at time.Time) {
+	for _, scenario := range skipped {
+		for _, surface := range surfaces(run.Account) {
+			run.Account.Scenarios = append(run.Account.Scenarios, record.RanScenario{Name: scenario.Name, Surface: surface,
+				Start: at, End: at, Status: "skipped", Note: fmt.Sprintf("needs %v", scenario.Needs)})
+		}
+	}
 }
 
 func surfaces(account record.Account) []string {

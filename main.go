@@ -2,18 +2,24 @@
 // a Linux container, with a scripted model in place of inference, and writes
 // what it measured as records and a compatibility matrix.
 //
-//	clienttests run    -config C -client vscode|claude-desktop|codex -server-binary B [-env E] [-out D]
+//	clienttests verify [-accept] -expected E D... (the records against the expected results)
 //	clienttests record -config C -run D          (records.json from a run's logs)
 //	clienttests matrix -out M.md D...            (the matrix of every records.json found)
+//	clienttests run    -config C -client CLIENT -server-binary B [-env E] [-out D]
 //
-// and, inside the containers:
+// and, inside the containers of a Compose run (compose.yaml):
+//
+//	clienttests client CLIENT                    (fetch the client, drive it, judge the run)
+//	clienttests fetch [-drive|-depends] CLIENT   (the client from its vendor, checked, into the cache)
+//	clienttests host -mcp M -listen A            (the relay in the server's container: the mcp.json entry's server per connection)
+//
+// and the drivers' helpers:
 //
 //	clienttests model -addr A -server S -log L   (the scripted model, every wire)
 //	clienttests tap -log L -- server args...     (the server, its traffic logged)
 //	clienttests wait -log L -done N -timeout T   (until the model has answered N results)
 //	clienttests wait -quiet D | -method M        (until the server's traffic pauses for D; until it answers M)
 //	clienttests serve                            (the server under test, under the tap, as the config says; or the client's end of the relay)
-//	clienttests host -mcp M -listen A            (the relay in the server's container: the mcp.json entry's server per connection, logged)
 //	clienttests scenarios                        (the scenarios' messages, one a line, for shell drivers)
 //	clienttests account init|add ...             (the driver's account of what ran when)
 //
@@ -71,6 +77,8 @@ func main() {
 		err = runVerify(os.Args[2:])
 	case "stability":
 		err = runStability(os.Args[2:])
+	case "client":
+		os.Exit(runClientService(os.Args[2:]))
 	case "fetch":
 		err = runFetch(os.Args[2:])
 	default:

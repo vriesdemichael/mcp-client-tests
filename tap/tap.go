@@ -6,7 +6,8 @@
 //
 // The client is either the process's own stdin and stdout (Run), or a
 // connection to a relay that starts one server process per connection, as a
-// client starts one per conversation (Listen).
+// client starts one per conversation (Listen); the client's end of the relay
+// logs with Pass.
 package tap
 
 import (
@@ -47,7 +48,17 @@ type Log struct {
 // NewLog logs to w.
 func NewLog(w io.Writer) *Log { return &Log{w: w} }
 
+// Pass copies lines from in to out until in ends or out fails, logging each
+// as said by from ("client" or "server") to process before passing it on. A
+// nil log logs nothing.
+func (l *Log) Pass(process int, from string, in io.Reader, out io.Writer) {
+	pass(in, out, func(line []byte) { l.write(process, from, line) })
+}
+
 func (l *Log) write(process int, from string, line []byte) {
+	if l == nil {
+		return
+	}
 	entry := Entry{Time: time.Now().UTC(), Process: process, From: from, Size: len(line), Message: trimmed(line)}
 	encoded, err := json.Marshal(entry)
 	if err != nil {
@@ -86,11 +97,11 @@ func Session(server *exec.Cmd, in io.Reader, out io.Writer, log *Log) int {
 	process := server.Process.Pid
 	done := make(chan struct{})
 	go func() {
-		pass(in, toServer, func(line []byte) { log.write(process, "client", line) })
+		log.Pass(process, "client", in, toServer)
 		_ = toServer.Close()
 	}()
 	go func() {
-		pass(fromServer, out, func(line []byte) { log.write(process, "server", line) })
+		log.Pass(process, "server", fromServer, out)
 		close(done)
 	}()
 	<-done
@@ -107,7 +118,8 @@ func Session(server *exec.Cmd, in io.Reader, out io.Writer, log *Log) int {
 // Listen accepts connections on listener until it is closed, and for each
 // starts a server process from start, connected to it through Session, so a
 // client gets a process of its own each time it connects. When the server
-// exits, its connection is closed, which ends the client's end.
+// exits, its connection is closed, which ends the client's end. A nil log
+// logs nothing: the client's end logs the traffic too.
 func Listen(listener net.Listener, start func() *exec.Cmd, log *Log) error {
 	for {
 		conn, err := listener.Accept()

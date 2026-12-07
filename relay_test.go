@@ -79,7 +79,8 @@ func relay(t *testing.T, address string) *lockedBuffer {
 }
 
 // A client starts a server per conversation, so each connection gets a
-// process of its own, and the log tells them apart.
+// process of its own, and each end's log tells them apart: the client's end,
+// which the record reads, by the serve process that made the connection.
 func TestTheRelayGivesEachConnectionAServerOfItsOwn(t *testing.T) {
 	t.Parallel()
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
@@ -88,28 +89,34 @@ func TestTheRelayGivesEachConnectionAServerOfItsOwn(t *testing.T) {
 	}
 	address := probe.Addr().String()
 	_ = probe.Close()
-	log := relay(t, address)
+	hostLog := relay(t, address)
+	clientLog := &lockedBuffer{}
 	for i := 1; i <= 2; i++ {
 		line := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/list"}`, i)
 		var out bytes.Buffer
-		if code := relayClient(address, strings.NewReader(line+"\n"), &out, 10*time.Second); code != 0 {
+		if code := relayClient(address, strings.NewReader(line+"\n"), &out, 10*time.Second, tap.NewLog(clientLog), 100+i); code != 0 {
 			t.Fatalf("connection %d ended with %d", i, code)
 		}
 		if strings.TrimSpace(out.String()) != line {
 			t.Errorf("connection %d got %q back", i, out.String())
 		}
 	}
-	processes := map[int][]string{}
-	for _, entry := range log.entries(t) {
-		processes[entry.Process] = append(processes[entry.Process], entry.From)
-	}
-	if len(processes) != 2 {
-		t.Fatalf("logged %d server processes, want one per connection: %v", len(processes), processes)
-	}
-	for process, froms := range processes {
-		if strings.Join(froms, ",") != "client,server" {
-			t.Errorf("process %d logged %v, want the request and then the answer", process, froms)
+	for end, log := range map[string]*lockedBuffer{"host": hostLog, "client": clientLog} {
+		processes := map[int][]string{}
+		for _, entry := range log.entries(t) {
+			processes[entry.Process] = append(processes[entry.Process], entry.From)
 		}
+		if len(processes) != 2 {
+			t.Fatalf("the %s's end logged %d processes, want one per connection: %v", end, len(processes), processes)
+		}
+		for process, froms := range processes {
+			if strings.Join(froms, ",") != "client,server" {
+				t.Errorf("the %s's end logged %v for process %d, want the request and then the answer", end, froms, process)
+			}
+		}
+	}
+	if first := clientLog.entries(t)[0].Process; first != 101 {
+		t.Errorf("the client's end logged process %d first, want the serve process it was given, 101", first)
 	}
 }
 
@@ -125,7 +132,7 @@ func TestServeWaitsForTheRelayToListen(t *testing.T) {
 	got := make(chan string, 1)
 	go func() {
 		var out bytes.Buffer
-		relayClient(address, strings.NewReader(`{"id":1}`+"\n"), &out, 10*time.Second)
+		relayClient(address, strings.NewReader(`{"id":1}`+"\n"), &out, 10*time.Second, nil, 1)
 		got <- strings.TrimSpace(out.String())
 	}()
 	time.Sleep(600 * time.Millisecond)
@@ -135,7 +142,7 @@ func TestServeWaitsForTheRelayToListen(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if code := relayClient(address+"1", strings.NewReader(""), &out, 300*time.Millisecond); code == 0 {
+	if code := relayClient(address+"1", strings.NewReader(""), &out, 300*time.Millisecond, nil, 1); code == 0 {
 		t.Error("serve succeeded with nothing listening")
 	}
 }

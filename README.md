@@ -43,7 +43,7 @@ press did. A client that never reads a view's page has its view rows as not
 here.
 
 `verify` compares each client surface's record with
-`tests/clients/expected/<client>-<surface>.json` and fails on any difference: a
+`expected/<client>-<surface>.json` and fails on any difference: a
 status, a value, a client version, a missing or a new check. `verify -accept`
 writes those files, for a change of behaviour that is meant. `stability`
 compares repeated runs and names the checks that differ; `stability -mark
@@ -58,53 +58,77 @@ it got.
 
 ## What it asks of a server
 
-- an MCP server on stdio, one linux/amd64 file that runs without a runtime
-  installed, configured by environment variables (a credential is a token);
+- an MCP server on stdio, started by a command in an image the consumer
+  picks, in any language: the harness's relay starts it there once for each
+  conversation a client starts (an HTTP server is not served yet);
 - views as MCP Apps: `_meta.ui.resourceUri` on the tool, the page a `ui://`
   resource;
 - a name that clients keep as written in their tool prefixes, such as `bb`;
 - `structuredContent` in the results a scenario's `expect` reads;
 - for host rows, a page that reports on its host in a shape a reader in
   `record/` knows (bb's `diagnose`, mm-mcp's `check_views`);
-- a backend the consumer starts and seeds on the host, giving the same
-  answers every run.
+- a backend that gives the same answers every run, as a service of the
+  consumer's or on the host.
 
 ## Running
 
-A server's repository starts and seeds its backend, builds its server, and
-calls `run` once per client, then `verify`. Its consumers so far:
-[bb](https://github.com/vriesdemichael/bitbucket-data-center-cli) (its
-`scripts/clienttests.sh` seeds a Bitbucket and runs every client) and
-[mm-mcp](https://github.com/vriesdemichael/mm-mcp).
+A run is a Docker Compose project with one client in it (`compose.yaml`):
+the client's container and the server's, on one network. The consumer keeps
+a folder, which is the project's directory:
 
-The command, run from this repository's root:
+| File | What it holds |
+|---|---|
+| `clienttests.json` | the server's name and the scenarios |
+| `mcp.json` | the server, as one entry under `mcpServers` or `servers` |
+| `expected/` | the expected results, one file a client surface |
+| `compose.yaml` | the consumer's services: the server's image, mounts and environment, and any backend |
+| `clienttests.env` | optional: `CLIENTTESTS_HAVE` and `CLIENTTESTS_VAR_NAME=value` |
 
 ```
-go run . run -config C -client vscode|claude-desktop|codex|claude-code -server-binary B [-env E] [-have bitbucket] [-var NAME=value]
-go run . matrix -out matrix.md <run folders>
-go run . verify [-accept] [-json] [-expected DIR] <run folders>
-go run . stability <run folder> <run folder>...
-go run . pins check|latest|bump|set
+export CLIENTTESTS_IMAGE=<the harness image>
+docker compose --project-directory <folder> -p clienttests-vscode \
+  -f compose.yaml -f <folder>/compose.yaml up --exit-code-from vscode vscode
 ```
 
-`-server-binary` is the server built for linux/amd64, `-env` a file of its
-environment inside the container (`KEY=value` lines), `-have` what the run
-provides that scenarios may `need` (a scenario needing more is untested), and
-`-var` fills `${NAME}` in the scenarios, such as an id the seeding made.
+The client's exit code is the verdict: the run differs from `expected/`, or
+the driver failed. Its logs, screenshots, `records.json` and `matrix.md` are
+in `<folder>/out/<client>`. A client's container sees `clienttests.json` and
+`expected/` alone; the server's sees the whole folder, so what only the
+server needs, such as a backend's credentials, belongs there or in the
+server's environment.
+
+`CLIENTTESTS_HAVE` lists what the run provides that scenarios may `need` (a
+scenario needing more is untested), and `CLIENTTESTS_VAR_NAME=value` fills
+`${NAME}` in the scenarios, such as an id the seeding made.
 
 Every client runs in one image (`image/Dockerfile`): the harness, the drivers
-and what the clients need of the system, and no client. `run` builds it from
-this source when the hash of what it is built from has no image yet
-(`clienttests:<hash>`), or runs `-image`. The container downloads its client
-from the vendor at the version `.github/tool-versions.env` pins (`-pins`),
-checks it against the publisher's checksum, and keeps it in the Docker volume
-`clienttests-cache` (`-cache`), so a later run of that version starts without
-downloading. Claude Desktop runs with `seccomp=unconfined`; Claude Desktop and
-Codex need internet access, their view frames being served from the vendors'
-domains. `DRIVE=calibrate` makes the Claude Desktop driver walk its steps
-without failing and keep a screenshot and the accessibility tree of each in
-`out/calibrate/`, from which an agent repairs its layout file
-(`clients/claude-desktop/layout-<version>.json`) when a release moves things.
+and what the clients need of the system, and no client. The container
+downloads its client from the vendor at the version
+`.github/tool-versions.env` pins, checks it against the publisher's checksum,
+and keeps it in the project's volume, so a later run starts without
+downloading. The server's container runs the image's `clienttests host`,
+mounted from the image (Docker Engine 28 or later), which starts the
+`mcp.json` entry's command for each connection. Claude Desktop runs with
+`seccomp=unconfined`; Claude Desktop and Codex need internet access, their
+view frames being served from the vendors' domains. `DRIVE=calibrate` makes
+the Claude Desktop driver walk its steps without failing and keep a
+screenshot and the accessibility tree of each in `out/calibrate/`, from which
+an agent repairs its layout file (`clients/claude-desktop/layout-<version>.json`)
+when a release moves things.
+
+The harness's commands, run from this repository's root:
+
+```
+go run . verify [-accept] [-json] [-expected DIR] <run folders>
+go run . stability <run folder> <run folder>...
+go run . matrix -out matrix.md <run folders>
+go run . pins check|latest|bump|set
+go run . run -config C -client CLIENT -server-binary B [-env E] [-have LIST] [-var NAME=value]
+```
+
+`run` builds the image from this source (`clienttests:<hash>`) and runs a
+client with a server built for linux/amd64 inside the client's container,
+for working on the harness itself.
 
 ## The config
 
@@ -142,17 +166,20 @@ last tool is the client's own (Claude's `read_widget_context`).
   bb's and mm-mcp's view reports;
 - `clients/<client>/`: each client's driver and its entry point;
 - `image/Dockerfile`: the one image;
-- `main.go`, `run.go`, `container.go`, `verify.go`, `pins.go`, `fetch.go`:
-  the command, the host side, the container side, the verdict, the pins and
-  the download of a client.
+- `compose.yaml`: a run;
+- `main.go`, `client.go`, `relay.go`, `container.go`, `verify.go`, `pins.go`,
+  `fetch.go`, `run.go`: the command, a client's container, the relay, the
+  drivers' helpers, the verdict, the pins, the download of a client, and
+  `run`.
 
 ## Adding a client
 
 A pin in `.github/tool-versions.env`, and its publisher in `pins.go`: where
 the version's files are, with their checksums, and what its package depends
-on. How its files unpack, in `unpackers` in `fetch.go`, and an entry in
-`clients` in `run.go`. A directory under `clients/` with an `entrypoint.sh`,
-which `clienttests fetch -drive` runs with the client unpacked in
+on. How its files unpack, in `unpackers` in `fetch.go`, an entry in `clients`
+in `run.go`, and a service in `compose.yaml`. A directory under `clients/`
+with an `entrypoint.sh`, which `clienttests client` runs with the client
+unpacked in
 `$CLIENTTESTS_CLIENT_DIR` and its version in `$CLIENTTESTS_CLIENT_VERSION`. It
 starts a driver that starts `clienttests model`, configures the client to
 start `clienttests serve` as the MCP server, runs each scenario of
