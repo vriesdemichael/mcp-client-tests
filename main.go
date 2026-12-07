@@ -6,6 +6,7 @@
 //	clienttests record -config C -run D          (records.json from a run's logs)
 //	clienttests matrix -out M.md D...            (the matrix of every records.json found)
 //	clienttests run    -config C -client CLIENT -server-binary B [-env E] [-out D]
+//	clienttests release check|notes|compose      (a release's note, text and Compose file; see release.go)
 //
 // and, inside the containers of a Compose run (compose.yaml):
 //
@@ -46,7 +47,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: clienttests client|fetch|host|serve|verify|stability|matrix|pins|run|record|model|tap|wait|scenarios|account ...")
+		fmt.Fprintln(os.Stderr, "usage: clienttests client|fetch|host|serve|verify|stability|matrix|pins|release|run|record|model|tap|wait|scenarios|account ...")
 		os.Exit(2)
 	}
 	var err error
@@ -73,6 +74,8 @@ func main() {
 		err = runClient(os.Args[2:])
 	case "pins":
 		err = runPins(os.Args[2:])
+	case "release":
+		err = runRelease(os.Args[2:])
 	case "verify":
 		err = runVerify(os.Args[2:])
 	case "stability":

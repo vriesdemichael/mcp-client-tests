@@ -58,6 +58,9 @@ type clientPin struct {
 	Variable string
 	// Client is the client's folder under clients/.
 	Client string
+	// Name is the client as people know it, for the list of client versions
+	// in a release's note.
+	Name string
 	// Newest asks the publisher for its newest release.
 	Newest func(ctx context.Context, get getter) (string, error)
 	// Files asks the publisher for what it ships of a version, with checksums.
@@ -103,15 +106,15 @@ const (
 var clientPins = []clientPin{
 	// VS Code's files come from its update service; what they depend on, from
 	// the .deb of the same release in Microsoft's apt repository.
-	{Variable: "VSCODE_VERSION", Client: "vscode", Newest: vscodeNewest, Files: vscodeFiles,
+	{Variable: "VSCODE_VERSION", Client: "vscode", Name: "VS Code", Newest: vscodeNewest, Files: vscodeFiles,
 		Depends: aptDepends(vscodeApt, "code")},
-	{Variable: "CLAUDE_DESKTOP_VERSION", Client: "claude-desktop",
+	{Variable: "CLAUDE_DESKTOP_VERSION", Client: "claude-desktop", Name: "Claude Desktop",
 		Newest: aptNewest(claudeDesktopApt, "claude-desktop"), Files: aptFiles(claudeDesktopApt, "claude-desktop"),
 		Depends: aptDepends(claudeDesktopApt, "claude-desktop"), Pool: aptPool(claudeDesktopApt, "claude-desktop")},
-	{Variable: "CHATGPT_DESKTOP_VERSION", Client: "codex",
+	{Variable: "CHATGPT_DESKTOP_VERSION", Client: "codex", Name: "Codex (the ChatGPT desktop app)",
 		Newest: aptNewest(chatgptApt, "chatgpt"), Files: aptFiles(chatgptApt, "chatgpt"),
 		Depends: aptDepends(chatgptApt, "chatgpt"), Pool: aptPool(chatgptApt, "chatgpt")},
-	{Variable: "CLAUDE_CODE_VERSION", Client: "claude-code", Newest: npmNewest, Files: npmFiles},
+	{Variable: "CLAUDE_CODE_VERSION", Client: "claude-code", Name: "Claude Code's CLI", Newest: npmNewest, Files: npmFiles},
 }
 
 func runPins(args []string) error {
