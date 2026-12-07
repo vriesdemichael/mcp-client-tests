@@ -128,7 +128,21 @@ try {
     await p.keyboard.press("Control+A");
     await p.keyboard.press("Delete");
     await p.keyboard.insertText(message);
-    await p.keyboard.press("Enter");
+    // A message is sent when the conversation shows it as a request. An
+    // Enter that lands while the window lays itself out is lost, and the
+    // input keeps the message: Enter is pressed again.
+    const requests = p.locator(".interactive-request");
+    const before = await requests.count();
+    for (let attempt = 1; ; attempt++) {
+      await p.keyboard.press("Enter");
+      try {
+        await until(`"${message}" in the conversation`, async () => (await requests.count()) > before, 5_000, 200);
+        return;
+      } catch (error) {
+        if (attempt === 3) throw error;
+        await editor.click();
+      }
+    }
   };
   // VS Code's agent host asks before every call of the model's, a read too.
   const allowOn = (p) => p.locator("button, a.monaco-button").filter({ hasText: /^(Allow Once|Allow in this Session|Allow)$/ }).last();
@@ -299,11 +313,25 @@ try {
       }
       return false;
     }, 60_000, 1000);
+    // Whether the Agents Window has opened its side panel (Changes and Files)
+    // when it is ready depends on timing, and the panel takes a view's room.
+    // Each conversation starts with it closed, so what is measured does not
+    // depend on that race. Opening it instead brings an editor into the side
+    // pane as well, which moves the input as a message is sent.
+    const hideSidePanel = async () => {
+      const toggle = agents.getByRole("button", { name: /^Toggle Side Panel\b/ }).first();
+      await toggle.waitFor({ timeout: 30_000 });
+      if ((await toggle.getAttribute("aria-pressed")) !== "true") return;
+      await toggle.click();
+      await until("the Agents Window's side panel to close", async () => (await toggle.getAttribute("aria-pressed")) === "false", 10_000, 200);
+    };
+    await hideSidePanel();
     await agents.screenshot({ path: "/out/agents-ready.png" }).catch(() => {});
     await runSurface("agents", agents, async () => {
       await agents.keyboard.press("Escape");
       await agents.locator('[aria-label^="New Session"]').first().click();
       await agents.locator(".interactive-input-editor").first().waitFor({ timeout: 30_000 });
+      await hideSidePanel();
     });
   }
 } catch (error) {
