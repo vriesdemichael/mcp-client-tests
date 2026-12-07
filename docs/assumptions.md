@@ -56,6 +56,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | VS Code runs with screen reader optimized mode turned on (`editor.accessibilitySupport`), because without it the chat input has no accessible name. Everything measured in VS Code is measured in that mode. | limit |
 | VS Code's Agents Window is measured with its side panel closed. Whether the panel is open at start depends on timing, and an open panel takes room from a view. | limit |
 | VS Code can lose an Enter that is pressed while it lays out its window. When the message does not show in the conversation within 5 s, the driver presses Enter again, at most three times. | limit |
+| VS Code's chat view unloads a view that has scrolled out of sight, and its text can then not be read. A scenario's later messages and answers are kept short, so the view stays in sight: the scripted model's answers are one line. | limit |
 | Codex starts some server processes for its own work without the MCP Apps extension. Views count as declared when any server process of the surface was told about them. | limit |
 | The vendors' terms allow automated use in a consumer's CI. | unknown |
 | A view's frame in Claude Desktop and Codex is served from the vendor's domain, so a run needs the internet. | limit |
