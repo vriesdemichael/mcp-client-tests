@@ -34,6 +34,8 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | After a view's awaited call, the next step waits until the server's traffic has paused for a second. A view that keeps calling until the step's deadline fails the step. | limit |
 | Claude Desktop's driver presses a button only once the button can be pressed: it has a press action, or it is on screen and has a size. The driver presses it in the latest view where it can be pressed. | limit |
 | Claude Desktop's driver waits for a scenario's views to draw only when the app read a page from the server (`resources/read`) during that scenario. The scripted model reads no resource, so any read is a view's. | limit |
+| When a client does not offer the tool a script names, such as Claude's `read_widget_context` in VS Code, the scripted model answers that no tool offered is the script's, and that answer ends its turn as `Done` does. The scenario goes on, and the record says the tool was not offered. | limit |
+| A client's own tool, such as Claude's `read_widget_context`, counts as offered only when a request to the model names it. Codex offers every tool through code mode, which names none, so a client's own tool is not here in Codex. | limit |
 
 ## The clients
 
