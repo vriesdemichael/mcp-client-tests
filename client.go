@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -38,7 +39,7 @@ const (
 func runClientService(args []string) int {
 	flags := flag.NewFlagSet("client", flag.ExitOnError)
 	configPath := flags.String("config", consumerDir+"/clienttests.json", "the server's config")
-	expectedDir := flags.String("expected", consumerDir+"/expected", "the expected results, one file a client surface; without the folder the run is recorded and not judged")
+	expectedDir := flags.String("expected", consumerDir+"/expected", "the expected results, one file a client surface")
 	have := flags.String("have", os.Getenv(haveEnv), "comma-separated things the run provides that scenarios may need, such as a backend")
 	cache := flags.String("cache", cacheDir, "the folder that keeps the clients between runs")
 	pinsPath := flags.String("pins", imagePins, "the file of KEY=value pins")
@@ -90,9 +91,9 @@ func runClientService(args []string) int {
 		fmt.Printf("clienttests: the %s driver ended with %d; its log and screenshots are in the run's folder\n", client, driven)
 		verdict = 1
 	}
-	if _, err := os.Stat(*expectedDir); errors.Is(err, os.ErrNotExist) {
-		fmt.Printf("clienttests: no expected results at %s, so the run is recorded and not judged\n", *expectedDir)
-		return verdict
+	if len(records) == 0 {
+		fmt.Println("clienttests: the run recorded no client surface: no scenario ran")
+		return 1
 	}
 	found := make([]record.FoundRecord, 0, len(records))
 	for _, r := range records {
@@ -102,6 +103,11 @@ func runClientService(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
+	unrecorded, err := unrecordedSurfaces(*expectedDir, client, records)
+	if err != nil {
+		return fail(err)
+	}
+	differences = append(differences, unrecorded...)
 	fmt.Println(record.Summary(differences, len(found)))
 	for _, d := range differences {
 		fmt.Println("  " + d.String())
@@ -111,6 +117,32 @@ func runClientService(args []string) int {
 		verdict = 1
 	}
 	return verdict
+}
+
+// unrecordedSurfaces is a difference for each surface of client that dir
+// expects and the run did not record: a surface the driver never reached.
+func unrecordedSurfaces(dir, client string, records []record.Record) ([]record.Difference, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	var differences []record.Difference
+	for _, file := range files {
+		content, err := os.ReadFile(file) //nolint:gosec // the consumer's expected results
+		if err != nil {
+			return nil, err
+		}
+		var expected record.Expected
+		if err := json.Unmarshal(content, &expected); err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(file), err)
+		}
+		if expected.Client != client || slices.ContainsFunc(records, func(r record.Record) bool { return r.Surface == expected.Surface }) {
+			continue
+		}
+		differences = append(differences, record.Difference{Client: client, Surface: expected.Surface,
+			Expected: "a record of the surface (" + filepath.Base(file) + ")", Got: "none: the driver ran no scenario there", Evidence: outDir})
+	}
+	return differences, nil
 }
 
 // prepare writes the config the driver reads: the consumer's, its variables
@@ -123,7 +155,7 @@ func prepare(configPath string, have, environ []string, dir string) (record.Conf
 	if err != nil {
 		return config, nil, err
 	}
-	if config, err = fill(config, varsOf(environ)); err != nil {
+	if config, err = fill(config, varsOf(environ), have); err != nil {
 		return config, nil, err
 	}
 	address := ""

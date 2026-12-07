@@ -16,7 +16,7 @@ func TestFillPutsEachValueInPlace(t *testing.T) {
 		Messages: []string{`SCRIPT_show{"post_id":"${ROOT_POST_ID}"}`},
 		Expect:   []record.Expectation{{Label: "root", Path: "root_id", Equals: "${ROOT_POST_ID}"}},
 	}}}
-	filled, err := fill(config, map[string]string{"ROOT_POST_ID": "k3x9q"})
+	filled, err := fill(config, map[string]string{"ROOT_POST_ID": "k3x9q"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,11 +26,31 @@ func TestFillPutsEachValueInPlace(t *testing.T) {
 	if got := filled.Scenarios[0].Expect[0].Equals; got != "k3x9q" {
 		t.Errorf("expectation %v", got)
 	}
-	if _, err := fill(config, map[string]string{"ROOT_POST_ID": `abc"1`}); err == nil {
+	if _, err := fill(config, map[string]string{"ROOT_POST_ID": `abc"1`}, nil); err == nil {
 		t.Error("a value with a quote was put in place")
 	}
-	if _, err := fill(config, nil); err == nil || !strings.Contains(err.Error(), "${ROOT_POST_ID}") {
+	if _, err := fill(config, nil, nil); err == nil || !strings.Contains(err.Error(), "${ROOT_POST_ID}") {
 		t.Errorf("an unfilled variable gave %v", err)
+	}
+}
+
+// A scenario the run will skip needs no value: what it needs, such as a
+// backend's seeded ids, is not there.
+func TestFillLeavesASkippedScenarioAlone(t *testing.T) {
+	t.Parallel()
+	config := record.Config{Server: "bb", Scenarios: []record.Scenario{
+		{Name: "offline", Messages: []string{"SCRIPT diagnose {}"}},
+		{Name: "pull_request", Needs: []string{"bitbucket"}, Messages: []string{`SCRIPT_show{"id":${PR_ID}}`}},
+	}}
+	filled, err := fill(config, nil, nil)
+	if err != nil {
+		t.Fatalf("a skipped scenario's variable failed the run: %v", err)
+	}
+	if got := filled.Scenarios[1].Messages[0]; got != `SCRIPT_show{"id":${PR_ID}}` {
+		t.Errorf("the skipped scenario became %q", got)
+	}
+	if _, err := fill(config, nil, []string{"bitbucket"}); err == nil || !strings.Contains(err.Error(), "pull_request") {
+		t.Errorf("a scenario that runs with its variable unfilled gave %v", err)
 	}
 }
 

@@ -64,7 +64,7 @@ func runClient(args []string) error {
 	}
 	config, err := record.LoadConfig(*configPath)
 	if err == nil {
-		config, err = fill(config, vars)
+		config, err = fill(config, vars, splitList(*have))
 	}
 	if err != nil {
 		return err
@@ -258,13 +258,18 @@ func needsHostGateway(operatingSystem string) bool {
 // has, such as a backend, and those it skips.
 func serveable(scenarios []record.Scenario, have []string) (runnable, skipped []record.Scenario) {
 	for _, scenario := range scenarios {
-		if slices.ContainsFunc(scenario.Needs, func(need string) bool { return !slices.Contains(have, need) }) {
+		if lacks(scenario, have) {
 			skipped = append(skipped, scenario)
 		} else {
 			runnable = append(runnable, scenario)
 		}
 	}
 	return runnable, skipped
+}
+
+// lacks reports whether the run lacks something the scenario needs.
+func lacks(scenario record.Scenario, have []string) bool {
+	return slices.ContainsFunc(scenario.Needs, func(need string) bool { return !slices.Contains(have, need) })
 }
 
 // skip puts each skipped scenario in the run's account on every surface the
@@ -316,32 +321,43 @@ func step(what string) { fmt.Fprintf(os.Stderr, "== %s\n", what) }
 // driveMode is what DRIVE may hold.
 var driveMode = regexp.MustCompile(`^[a-z0-9]+$`)
 
-// fill puts each variable's value in place of ${NAME} in the scenarios, and
-// fails on a ${NAME} left unfilled.
-func fill(config record.Config, vars map[string]string) (record.Config, error) {
-	encoded, err := json.Marshal(config.Scenarios)
-	if err != nil {
-		return config, err
-	}
-	text := string(encoded)
+// fill puts each variable's value in place of ${NAME} in the scenarios the
+// run can serve with have, and fails on a ${NAME} left unfilled in one. A
+// scenario that will be skipped is left as it is: what it needs, such as a
+// backend's seeded ids, is not there.
+func fill(config record.Config, vars map[string]string, have []string) (record.Config, error) {
 	for name, value := range vars {
 		// A value lands in a JSON string, often in a message that holds JSON
 		// itself: one that would need escaping at either level is refused.
 		if strings.ContainsAny(value, "\"\\") || strings.ContainsFunc(value, func(r rune) bool { return r < ' ' }) {
 			return config, fmt.Errorf("-var %s: a value may not hold quotes, backslashes or control characters", name)
 		}
-		text = strings.ReplaceAll(text, "${"+name+"}", value)
 	}
-	if at := strings.Index(text, "${"); at >= 0 {
-		end := strings.Index(text[at:], "}")
-		if end < 0 {
-			end = len(text) - at - 1
+	scenarios := slices.Clone(config.Scenarios)
+	for i, scenario := range scenarios {
+		if lacks(scenario, have) {
+			continue
 		}
-		return config, fmt.Errorf("the scenarios hold %s, which no -var fills", text[at:at+end+1])
-	}
-	var scenarios []record.Scenario
-	if err := json.Unmarshal([]byte(text), &scenarios); err != nil {
-		return config, err
+		encoded, err := json.Marshal(scenario)
+		if err != nil {
+			return config, err
+		}
+		text := string(encoded)
+		for name, value := range vars {
+			text = strings.ReplaceAll(text, "${"+name+"}", value)
+		}
+		if at := strings.Index(text, "${"); at >= 0 {
+			end := strings.Index(text[at:], "}")
+			if end < 0 {
+				end = len(text) - at - 1
+			}
+			return config, fmt.Errorf("scenario %s holds %s, which no -var fills", scenario.Name, text[at:at+end+1])
+		}
+		var filled record.Scenario
+		if err := json.Unmarshal([]byte(text), &filled); err != nil {
+			return config, err
+		}
+		scenarios[i] = filled
 	}
 	config.Scenarios = scenarios
 	return config, nil
