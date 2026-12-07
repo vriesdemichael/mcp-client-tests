@@ -2,6 +2,20 @@
 
 A run tests one client. It is a Docker Compose project made of the harness's `compose.yaml` and the consumer's own `compose.yaml` ([consumer-folder.md](consumer-folder.md)).
 
+## What a run needs
+
+- Docker Engine 28 or later, with Compose, on an amd64 machine. The server's container mounts the harness's binary from the harness's image, and that kind of mount needs Docker Engine 28.
+- Internet access, because each client is downloaded from its vendor, and Claude Desktop and Codex load their view frames from their vendors' domains.
+- Permission to run a container with `seccomp=unconfined` and `apparmor=unconfined`, for Claude Desktop.
+- The harness's image, named in `CLIENTTESTS_IMAGE`. Build it from a checkout of mcp-client-tests:
+
+  ```sh
+  docker build -f image/Dockerfile -t clienttests:local .
+  export CLIENTTESTS_IMAGE=clienttests:local
+  ```
+
+- The harness's `compose.yaml`, from the same checkout.
+
 ## Run one client
 
 ```sh
@@ -33,13 +47,21 @@ docker compose --project-directory tests/clients -p clienttests-vscode \
 Run each client in its own project. Projects share nothing, so they can run at the same time:
 
 ```sh
+pids=""
 for client in vscode codex claude-desktop claude-code; do
   docker compose --project-directory tests/clients -p "clienttests-$client" \
     -f <harness>/compose.yaml -f tests/clients/compose.yaml \
     up --exit-code-from "$client" "$client" > "$client.log" 2>&1 &
+  pids="$pids $!"
 done
-wait
+failed=0
+for pid in $pids; do
+  wait "$pid" || failed=1
+done
+exit "$failed"
 ```
+
+Wait for each project by its process id, as above. A bare `wait` returns 0 even when a client failed, so a script that ends with it passes every run.
 
 Each project starts its own server container, so a backend that runs as a service starts once for each project too. A backend on the host is shared by all of them.
 
@@ -90,7 +112,7 @@ Each run writes to `out/<client>/` in the consumer folder. The client's containe
 | `vscode.log`, `app.log`, `app-main.log`, `app.out` | VS Code, Codex, Claude Desktop | the client's own log |
 | other `.png` files, such as `00-home.png` | VS Code, Codex, Claude Desktop | screenshots of the client as it started |
 | `drift-*` | VS Code, Codex, Claude Desktop | a screenshot and the accessibility tree at the step where the driver could not find what it looks for ([clients.md](clients.md#layout-files)) |
-| `calibrate/` | VS Code, Codex, Claude Desktop | with `DRIVE=calibrate`, a screenshot and the accessibility tree of every step |
+| `calibrate/` | VS Code, Codex, Claude Desktop | with `DRIVE=calibrate`, a screenshot and the accessibility tree of every step ([clients.md](clients.md#layout-files)) |
 
 When a check fails, start with the screenshot and the `.view.txt` file of its scenario, then the scenario's lines in `tap.jsonl` and `model.jsonl`.
 
@@ -109,10 +131,10 @@ docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clie
 | `verify -json -expected expected out/vscode` | The same, printed as JSON: `{"pass": ..., "summary": ..., "differences": [...]}`. |
 | `verify -accept -expected expected out/vscode` | Writes the expected files from the run's records ([Accepting a change](#accepting-a-change)). |
 | `stability <run folder> <run folder>...` | Compares repeated runs, and names every check that did not measure the same in all of them. Exits with 1 when one did not. |
-| `stability -mark expected <run folder> <run folder>...` | The same, and marks those checks in the expected files to be compared by status ([A value that varies between runs](#a-value-that-varies-between-runs)). |
+| `stability -mark expected <run folder> <run folder>...` | Compares repeated runs in the same way, and marks each check whose value varied in its expected file, to be compared by status ([A value that varies between runs](#a-value-that-varies-between-runs)). Exits with 0 when every varying check was marked. Exits with 1 when a check's status varied, or when a client surface has no expected file yet. |
 | `matrix -out matrix.md out` | Writes one matrix of every `records.json` under the given folders, so all clients appear side by side. |
 
-Always pass `-expected`, because its default is not the consumer folder's layout.
+Always pass `-expected`. Its default is `tests/clients/expected`, a path from a repository's root, while inside the mounted consumer folder the path is `expected`.
 
 ## Accepting a change
 
@@ -146,7 +168,7 @@ cp -r tests/clients/out/vscode .tmp/round1
 cp -r tests/clients/out/vscode .tmp/round2
 ```
 
-Then compare the two rounds, from a folder that holds both, and mark the varying checks:
+`-mark` changes expected files that exist, so accept one of the runs first if `expected/` holds no file for the client yet. Then compare the two rounds, from a folder that holds both, and mark the varying checks:
 
 ```sh
 docker run --rm -v "$PWD:/work" -w /work --entrypoint clienttests "$CLIENTTESTS_IMAGE" \

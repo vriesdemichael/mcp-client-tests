@@ -37,7 +37,7 @@ flowchart LR
 
 - **The connection.** Whether the client started your server, which protocol version it chose, and whether it said that it draws views.
 - **Each scenario.** Whether the model was offered your tool and its call reached your server, what the model got back from the tool, whether the client read the view's page, whether the view drew the text the scenario expects, whether the view's own calls reached your server, and whether the result held the values the scenario expects.
-- **The host.** When your view reports what its host offers it, such as display modes, the room it gets, or whether it may send a message to the chat, the record holds a row for each of those.
+- **The host.** When your view reports what its host offers it, such as display modes, the room it gets, or whether it may send a message to the chat, the record holds a row for each of those. The harness reads such reports in two shapes so far, the ones that the views of bb and mm-mcp make. A shape that any server can use is not defined yet.
 
 The [checks reference](agents/records.md) describes every check and how its status is decided.
 
@@ -45,7 +45,7 @@ The [checks reference](agents/records.md) describes every check and how its stat
 
 - **The clients are real.** A simulated host can only do what its authors believe hosts do. The harness runs each vendor's own build, downloaded as anyone would download it, and measures it from the outside, without changing the client or your server.
 - **The model is scripted.** A real model can choose another tool or other arguments from one run to the next, and it costs money. The scripted model makes the same calls in every run, so a difference comes from the client or from your server, and not from the model.
-- **The drivers wait on events.** A driver waits for something to happen, such as the model's answer, a view's call, or a pause in your server's traffic. It never waits a fixed time, so a slow machine produces the same record as a fast one, only later.
+- **The drivers wait on events.** A driver waits for something to happen, such as the model's answer, a view's call, or a pause in your server's traffic. So a slow machine produces the same record as a fast one, only later. A few short waits of a fixed time remain where a client offers nothing to wait on, such as Codex's start, and they come before a step, never between a view and what is recorded of it. [assumptions.md](assumptions.md) lists them.
 - **The client versions are tested.** The harness pins each client to a version and its checksums. A new client release reaches you when you update the harness, so a failure in your pull request comes from your change and not from a client release on the same day.
 - **Stability is measured.** The `stability` command compares repeated runs and names every check that did not come out the same. Such a check is either fixed or compared by its status alone.
 

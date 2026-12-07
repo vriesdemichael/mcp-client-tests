@@ -44,7 +44,7 @@
 
 | Field | Required | What it is |
 |---|---|---|
-| `server` | yes | The name that clients give the server. Clients put it before the tool names they offer the model, such as `mcp__notes__show` or `notes-show`. Use a short name that clients keep as written, such as `bb`. |
+| `server` | yes | The name that clients give the server. Clients put it before the tool names they offer the model, such as `mcp__notes__show` or `notes-show`. Use plain lowercase letters, such as `bb`. Clients rewrite a name with dots, spaces or capitals, and the scripted model then cannot find the server's tools. |
 | `scenarios` | yes | The scenarios, in the order they run. |
 | `page_report` | no | The name of a tool whose view reports on its host. The record then holds host rows ([records.md](records.md#host-rows)). Leave it out when no view reports. |
 | `args` | no | The server's arguments when the harness is run from its own source with `run`. A Compose run starts the server from `mcp.json` and ignores this field. |
@@ -57,8 +57,8 @@
 | `title` | yes | What a person reads in the matrix, as the heading of the scenario's checks. |
 | `steps` | one of the two | What the person does, in order ([Steps](#steps)). |
 | `messages` | one of the two | The short form of a scenario that only sends messages: each message is a `say` step. |
-| `expect` | no | Values that the result of the scenario's last tool call must hold ([Expectations](#expectations)). |
-| `expect_view_text` | no | Texts that the views must show once the scenario is done, such as what a press opened. A driver that can read views waits for these texts before it reads them. |
+| `expect` | no | Values that the result must hold, of the last call of the scenario's tool, which is the tool of its first script ([Expectations](#expectations)). |
+| `expect_view_text` | no | Texts that the views must show once the scenario is done, such as what a press opened. The drivers of VS Code and Codex wait for these texts before they read the views. Claude Desktop's driver waits only until each view shows some text ([clients.md](clients.md#claude-desktop)). The record checks every text in all three. |
 | `await_view_call` | no | With `messages`: a call the view makes once it has done its work. After each message but the last, the driver waits for this call before it sends the next message. With `steps`, use an `await_view_call` step instead. |
 | `needs` | no | What the scenario needs besides the server, such as seeded data ([Needs](#needs)). |
 | `client_tool` | no | `true` when the last tool that the scenario scripts is the client's own tool, not the server's ([The client's own tools](#the-clients-own-tools)). |
@@ -75,7 +75,9 @@ A step is exactly one of three things: `say`, `press` or `await_view_call`. The 
 { "say": "SCRIPT show {\"kind\":\"note\",\"id\":17}" }
 ```
 
-The driver types the message into the client and sends it. The step ends when the client has passed the tool's result back to the model and the model has answered, and the view, if there is one, has drawn.
+The driver types the message into the client and sends it. The step ends when the client has passed the tool's result back to the model and the model has answered it with `Done.`. The driver waits for the views once, after the scenario's last step, and before that only where a `press` or an `await_view_call` step needs a view.
+
+The message must start with a script that calls a tool. The scripted model answers any other message with text and calls nothing, so no tool's result comes back, and the step times out.
 
 ### press
 
@@ -85,10 +87,10 @@ The driver types the message into the client and sends it. The step ends when th
 
 The driver presses a button inside a view.
 
-- `button` is the button's accessible name, which is its visible text unless the button has an `aria-label`. The driver finds the button by its role (a button or a link) and this name. Paths through a page's layout, such as CSS selectors, are not used.
+- `button` is the button's accessible name. The name comes from the element that `aria-labelledby` points to, or else from `aria-label`, or else from the button's visible text. The drivers of VS Code and Codex press a button or a link with exactly this name. Claude Desktop's driver presses any element in the view's accessibility tree that has exactly this name and can be pressed. Paths through a page's layout, such as CSS selectors, are never used.
 - `view_text` picks the view when several are drawn: the driver presses in the view that shows this text. Leave it out when one view is drawn.
 
-A press in a client that draws no views cannot happen. The scenario's "Conversation finishes" check is then `not here`, and not a failure.
+A press in a client that draws no views cannot happen. Claude Code's driver then stops the scenario at the press, so its later steps do not run, and the scenario's "Conversation finishes" check is `not here`, not a failure.
 
 ### await_view_call
 
@@ -110,8 +112,8 @@ SCRIPT_<tool>{JSON arguments}
 - The model calls `<tool>` with the JSON arguments. Without arguments, it calls the tool with `{}`.
 - The second form has no spaces, for clients whose typing drops spaces.
 - `<tool>` is the server's tool name, without the client's prefix. The model finds the tool whatever the client puts before its name: `mcp__notes__show`, `notes-show`, `notes__show` or `mcp_notes_show`.
-- `SCRIPT_a|b` names alternatives: the model calls the first of them that the client offers.
-- When the client offers its tools in a group or behind a search, the model opens the group or searches first, then calls the tool. In Codex, which offers tools through code, the model writes the code that calls the tool ([clients.md](clients.md)).
+- `SCRIPT_a|b` names alternatives: the model calls the first of them that the client offers. In Codex, the model always calls the first alternative, because Codex does not list its tools one by one.
+- When the client offers its tools in a group or behind a search, the model opens the group or searches first, then calls the tool. In Codex, which offers tools through code, the model writes the code that calls the tool ([clients.md](clients.md#codex)).
 - After the tool's result, the model answers with the text `Done.`.
 - A message that does not start with a script gets an answer in text and calls no tool. So a client's side requests, such as asking for a conversation's title, never call a tool.
 
@@ -136,8 +138,9 @@ Each expectation is a check with the id `<scenario>.expect.<path>`.
 
 ## Variables
 
-`${NAME}` anywhere in a scenario is filled with the value of `CLIENTTESTS_VAR_NAME` from `clienttests.env` or the client container's environment ([consumer-folder.md](consumer-folder.md#clienttestsenv)).
+`${NAME}` inside any JSON string of a scenario is filled with the value of `CLIENTTESTS_VAR_NAME` from `clienttests.env` or the client container's environment ([consumer-folder.md](consumer-folder.md#clienttestsenv)).
 
+- `clienttests.json` is read as JSON before variables are filled, so `${NAME}` can only stand inside a string. `"equals": ${NOTE_ID}` is not valid JSON, and `"equals": "${NOTE_ID}"` compares a string. Inside a script, `{\"id\":${NOTE_ID}}` gives the tool a number, because the script's arguments are read as JSON after the variable is filled.
 - A value may not hold quotes, backslashes or control characters, because it lands inside JSON strings, often inside a message that holds JSON itself.
 - A `${NAME}` that no variable fills, in a scenario that runs, fails the run with `scenario <name> holds ${NAME}, which no -var fills`.
 - A scenario that is skipped for its needs is not filled, so its variables may be missing.
@@ -150,20 +153,28 @@ The expected file holds that `untested` check too. So when a run that provided t
 
 ## The client's own tools
 
-A client may offer the model tools of its own, such as Claude Desktop's `read_widget_context`, which reads what a view put into the model's context. A scenario whose last script calls such a tool sets `client_tool: true`. The server sees no call of that tool, so the scenario's checks for it are `client_tool.offered`, `client_tool.called` and `client_tool.answers`, which the model's log decides ([records.md](records.md#the-clients-own-tools)).
+A client may offer the model tools of its own, such as Claude Desktop's `read_widget_context`, which reads what a view put into the model's context. A scenario whose last script calls such a tool sets `client_tool: true`.
+
+The scripted model removes only the server's prefix from a tool's name, so a script names a client's tool as the client offers it. Claude Desktop offers `read_widget_context` under another prefix in each client surface, so the script names both as alternatives:
+
+```
+SCRIPT_mcp__cowork__read_widget_context|mcp__ccd_session__read_widget_context{}
+```
+
+The server sees no call of a client's tool, so the model's log decides the scenario's checks for it ([records.md](records.md#the-clients-own-tools)). When the scenario's only script calls the client's tool, the record makes no checks of a server's tool. When an earlier script calls a server's tool, the record makes both sets of checks.
 
 ## A view that reports on its host
 
-When `page_report` names a tool, a scenario that calls that tool reads the report that its view hands back to the server, and the record gets a host row for each thing the report measured ([records.md](records.md#host-rows)). The report reaches the server in one of two ways:
+When `page_report` names a tool, a scenario that calls that tool reads the report that its view makes of its host, and the record gets a host row for each thing the report measured ([records.md](records.md#host-rows)). The harness finds the report in one of two places:
 
-- The view calls a tool of the server with the report. Give that call as the scenario's `await_view_call`, so that the driver waits for it before the next message.
-- The view's report reaches the server another way, and the next call of the `page_report` tool returns it under `structuredContent.page_report`. The scenario then says the tool's script a second time.
+- **In a call that the view makes.** The view calls a tool of the server and passes the report in one of the call's arguments, as an object or as JSON text. Give that call as the scenario's `await_view_call`, with `argument` set to the name of that argument. The driver waits for the call, and the harness reads the report from that argument.
+- **In the tool's result.** The result of the `page_report` tool holds the report under `structuredContent.page_report`. The harness reads the last call of the tool in the scenario. When the view hands its report to the server in some other way, the scenario says the tool's script a second time, so that the second result carries the report.
 
-A scenario that says the script once and gives no `await_view_call` never asks for the report back, so it gets no host rows.
+When no report arrives in either place, the scenario gets the check `<scenario>.page_report` instead of host rows.
 
 ## Writing good scenarios
 
-- Write one scenario for each thing a person does with a view: open it, press each button that stays inside the view, and each flow that a press starts.
+- Write one scenario for each thing a person does with a view, such as opening it, pressing each button that stays inside the view, and following each flow that a press starts.
 - Give every scenario that draws a view an `expect_view_text` with text that only a correct view shows. Without it, "View draws" passes on any text.
 - Give every press the text that the press should make appear, in `expect_view_text`, so the check fails when the press does nothing.
 - Expect values in `structuredContent` that prove the right thing was shown, such as an id, not values that change from run to run, such as times.
