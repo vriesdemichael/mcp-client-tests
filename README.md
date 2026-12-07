@@ -67,8 +67,9 @@ it got.
 - `structuredContent` in the results a scenario's `expect` reads;
 - for host rows, a page that reports on its host in a shape a reader in
   `record/` knows (bb's `diagnose`, mm-mcp's `check_views`);
-- a backend that gives the same answers every run, as a service of the
-  consumer's or on the host.
+- a backend that gives the same answers every run, as a service in the
+  consumer's `compose.yaml`, or on the host, which the server's service
+  reaches with `extra_hosts: ["host.docker.internal:host-gateway"]`.
 
 ## Running
 
@@ -147,8 +148,9 @@ for working on the harness itself.
 
 A server's repository gives the harness `clienttests.json` (bb's is its
 `tests/clients/clienttests.json`): the name clients give the server, the
-arguments that start it, the tool that hands on a page report, and the
-scenarios. A scenario is one conversation of steps:
+tool that hands on a page report, and the scenarios. Its `args`, the
+server's arguments, are read by `run` alone: a Compose run starts the server
+from `mcp.json`. A scenario is one conversation of steps:
 
 ```json
 { "name": "pull_request_diff_press", "title": "show, then Diff pressed on the card", "needs": ["bitbucket"],
