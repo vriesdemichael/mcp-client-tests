@@ -38,13 +38,15 @@ RUN npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 # A display, a session bus, a keyring, a window manager, the accessibility
-# bus and its Python binding, input and screenshots; the fonts Playwright's
-# image carries; Python for the drivers written in it. And git, which the
+# bus and its Python binding, input and screenshots; Python for the drivers
+# written in it. DejaVu, which Ubuntu's and Debian's desktops draw sans-serif
+# in, and without which ImageMagick's URW fonts would take its place; the
+# fonts Playwright's image carries, for what DejaVu lacks. And git, which the
 # ChatGPT package recommends and VS Code looks for: without it, VS Code's
 # Agents Window opens a Files panel beside the chat, and a view has less room.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates xvfb xauth xdotool imagemagick dbus dbus-x11 gnome-keyring procps openbox at-spi2-core git \
-      python3 python3-pip python3-gi gir1.2-atspi-2.0 \
+      python3 python3-pip python3-gi gir1.2-atspi-2.0 fonts-dejavu-core \
       fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-color-emoji fonts-tlwg-loma-otf \
       fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable \
  && rm -rf /var/lib/apt/lists/*
