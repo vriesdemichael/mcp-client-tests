@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "example": {
+      "command": "/usr/local/bin/example-server"
+    }
+  }
+}
