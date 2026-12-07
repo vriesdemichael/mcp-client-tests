@@ -11,13 +11,18 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Assumption | Status |
 |---|---|
 | One server per run, given as one `mcp.json` entry: a command for stdio, or a URL for HTTP. | limit |
-| The `mcp.json` names exactly one server, under `mcpServers` or `servers`. `${NAME}` and `${env:NAME}` in its arguments and environment are filled from the server container's environment, and a variable that is not set is an error. | limit |
-| A server is reached over stdio only. An entry with a URL is refused until the harness's HTTP proxy exists. | to lift |
+| The `mcp.json` names exactly one server, under `mcpServers` or `servers`. `${NAME}` and `${env:NAME}` in its arguments and environment, or in its URL and headers, are filled from the server container's environment, and a variable that is not set is an error. | limit |
+| An HTTP server serves Streamable HTTP. An entry of type `sse`, the HTTP+SSE transport that the specification replaced in its 2025-03-26 revision, is refused, because a server with views is written against a later specification. | limit |
 | A stdio server runs in a Linux container that the consumer chooses, on linux/amd64, because the relay mounted into that container is built for linux/amd64. The server's native modules are built there, not on a Windows or macOS host. | limit |
 | A stdio server gets one process per connection, and processes share nothing a scenario relies on. | limit |
-| The relay listens on port 7000 of the server's container without authentication, so anything on the project's network can start the server. | limit |
+| The relay listens on port 7000 of the server's container without authentication, so anything on the project's network can start a stdio server, or reach an HTTP server with the headers that the entry gives. | limit |
 | The server's container sees the whole consumer folder. A client's container sees only `clienttests.json` and `expected/`. | limit |
-| An HTTP server is one instance for the whole run. The record pairs requests with answers per server process, so HTTP needs pairing per session. | to lift |
+| An HTTP server is one instance for the whole run, and its MCP sessions share whatever the server keeps between them. The record pairs requests with answers per session (the `Mcp-Session-Id` header). | limit |
+| An HTTP server that gives no session ids tells its clients apart by nothing, so the record counts all its traffic as one connection: an answer is paired within the HTTP request that carried it, and a surface reads everything the client sent that server up to the surface's end. | limit |
+| An HTTP server is reached by the proxy in the server's container, not by the client: the client is given a loopback `http` URL, the proxy in its own container, and never the server's own URL or headers. A client that treats a remote `https` server differently from a loopback one is measured with the loopback one. | limit |
+| The proxies reach the server directly, without an HTTP proxy from the environment (`HTTP_PROXY`). An `https` URL needs CA certificates in the server service's image, which the harness image has. | limit |
+| The proxy waits up to 60 s for an HTTP server to listen, and then answers 502. A server that takes longer to start fails the run. | limit |
+| The client's container asks the relay which transport it serves (`GET /.clienttests/transport`), so the relay in the server's container comes from the same release as the client's image. | limit |
 | The server is configured by its environment; a credential is a token there. No interactive sign-in or OAuth flow runs. | limit |
 | The backend runs as services in the same Compose project or on the host, and is seeded so that it answers the same way in every run. | limit |
 

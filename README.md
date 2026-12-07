@@ -60,7 +60,9 @@ it got.
 
 - An MCP server on stdio, in any language, started by a command in an image
   that the consumer picks. The harness's relay starts it in that image once
-  for each conversation a client starts. An HTTP server is not supported yet.
+  for each conversation a client starts. Or an MCP server on Streamable HTTP,
+  given by its URL and reached through the harness's proxy
+  ([docs/agents/http-servers.md](docs/agents/http-servers.md)).
 - Views as MCP Apps: the tool names its page in `_meta.ui.resourceUri`, and
   the page is a `ui://` resource.
 - A server name that clients keep as written in their tool prefixes, such as
