@@ -118,11 +118,16 @@ downloading. The server's container runs the image's `clienttests host`,
 mounted from the image (Docker Engine 28 or later), which starts the
 `mcp.json` entry's command for each connection. Claude Desktop runs with
 `seccomp=unconfined`; Claude Desktop and Codex need internet access, their
-view frames being served from the vendors' domains. `DRIVE=calibrate` makes
-the Claude Desktop driver walk its steps without failing and keep a
-screenshot and the accessibility tree of each in `out/calibrate/`, from which
-an agent repairs its layout file (`clients/claude-desktop/layout-<version>.json`)
-when a release moves things.
+view frames being served from the vendors' domains.
+
+What a driver finds in its client's own window, by role and accessible name,
+is in the client's layout file for that release
+(`clients/<client>/layout-<version>.json`). When a release moves a target,
+the run stops with `layout drift at: <step>`, and a screenshot and the tree
+in `out/<client>/drift-*`. `DRIVE=calibrate` makes a driver walk its steps
+without stopping and keep a screenshot and the tree of each in
+`out/<client>/calibrate/`, from which an agent repairs the layout file. Claude
+Code's CLI has no window, so no layout.
 
 The harness's commands, run from this repository's root:
 
@@ -172,7 +177,7 @@ last tool is the client's own (Claude's `read_widget_context`).
 - `tap/`: the stdio logger;
 - `record/`: records, the matrix, `verify` and `stability`, and the readers of
   bb's and mm-mcp's view reports;
-- `clients/<client>/`: each client's driver and its entry point;
+- `clients/<client>/`: each client's driver, its entry point and its layout files;
 - `image/Dockerfile`: the one image;
 - `compose.yaml`: a run;
 - `main.go`, `client.go`, `relay.go`, `container.go`, `verify.go`, `pins.go`,
@@ -193,6 +198,8 @@ starts a driver that starts `clienttests model`, configures the client to
 start `clienttests serve` as the MCP server, runs each scenario of
 `/opt/clienttests/clienttests.json` in a conversation of its own, waits on
 events with `clienttests wait` (the model's answer, a view's call, the server
-answering a method, the server's traffic pausing; never a fixed time), and
-keeps its account with `clienttests account`. What the driver needs beyond
-what the client's package depends on goes in `image/Dockerfile`.
+answering a method, the server's traffic pausing; never a fixed time), finds
+what it presses by role and name from a `layout-<version>.json`, with a
+calibrate mode, and keeps its account with `clienttests account`. What the
+driver needs beyond what the client's package depends on goes in
+`image/Dockerfile`.

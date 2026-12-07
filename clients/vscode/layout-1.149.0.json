@@ -1,0 +1,20 @@
+{
+  "release": "1.149.0",
+  "about": "What driver.mjs finds in VS Code's own windows in this release, by ARIA role and accessible name, with screen reader optimized mode on. A name starting with ~ is a regular expression; {} in a name stands for what the step looks for (a command, a model, a message). level narrows a list item by its level, and within to inside another target. A step that does not find its target stops the run with layout drift at that step, a screenshot and the window's ARIA tree (/out/drift-*). Repair from a calibrate run's /out/calibrate/ (screenshot and tree per step).",
+  "targets": {
+    "workbench": {"role": "application"},
+    "welcome": {"role": "dialog", "name": "Welcome to Visual Studio Code"},
+    "welcome-close": {"role": "button", "name": "Close", "within": "welcome"},
+    "command-input": {"role": "textbox", "name": "Type the name of a command to run."},
+    "command": {"role": "option", "name": "~^{}(,|$)"},
+    "language-models": {"role": "dialog", "name": "Language Models"},
+    "chat-input": {"role": "textbox", "name": "~^Chat Input"},
+    "request": {"role": "listitem", "name": "~^{}", "level": 1},
+    "models": {"role": "button", "name": "~^Models, {}"},
+    "model": {"role": "menuitemradio", "name": "~^{}(,|$)"},
+    "allow": {"role": "button", "name": "~^(Allow Once|Allow in this Session|Allow)$"},
+    "new-chat": {"role": "button", "name": "~^New Chat \\("},
+    "new-session": {"role": "button", "name": "~^New Session\\b"},
+    "side-panel": {"role": "button", "name": "~^Toggle Side Panel\\b"}
+  }
+}

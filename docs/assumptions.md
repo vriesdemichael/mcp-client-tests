@@ -48,6 +48,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | The image installs each pinned client's Debian `Depends`, not its `Recommends`, apart from git. VS Code's come from Microsoft's `.deb` of the same release, a separate build from the archive that runs. An index that no longer lists the pin gives the newest version's. | limit |
 | A client's package scripts do not run (`dpkg-deb -x`): no AppArmor profile, apt source or desktop integration; `chrome-sandbox` keeps the setuid bit the `.deb` ships. | limit |
 | Each client keeps the desktop services and fonts its own image had: Codex no keyring; VS Code Playwright's fonts and no session bus; Claude Desktop a keyring and portal, with DejaVu. | limit |
+| VS Code runs with screen reader optimized mode on (`editor.accessibilitySupport`), without which its chat input has no name; what that mode changes in VS Code is measured with it. | limit |
 | VS Code's Agents Window is measured with its side panel closed: whether it opens at start depends on timing, and open it takes a view's room. | limit |
 | VS Code loses an Enter pressed while it lays out its window: when the message does not show in the conversation within 5 s, the driver presses Enter again, three times at most. | limit |
 | Codex starts server processes without the MCP Apps extension for work of its own; views count as declared when any process of the surface was told of them. | limit |

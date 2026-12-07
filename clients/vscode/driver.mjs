@@ -24,6 +24,72 @@ const doneCount = () => {
   }
 };
 
+// What the driver finds in VS Code's own windows is in this release's layout
+// file, by ARIA role and accessible name; a release without one tries the
+// newest, and a calibrate run makes it one.
+const HERE = "/harness/vscode";
+const layoutFile = (() => {
+  const exact = path.join(HERE, `layout-${version}.json`);
+  if (fs.existsSync(exact)) return exact;
+  const newest = fs.readdirSync(HERE).filter((f) => /^layout-.+\.json$/.test(f))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop();
+  log(`no layout for ${version}: trying ${newest}; run with DRIVE=calibrate to make one`);
+  return path.join(HERE, newest);
+})();
+const targets = JSON.parse(fs.readFileSync(layoutFile, "utf8")).targets;
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// find is the layout's target key on p: a name starting with ~ is a regular
+// expression, and {} in it stands for subject.
+const find = (p, key, subject = "") => {
+  const target = targets[key];
+  if (!target) throw new Error(`${path.basename(layoutFile)} has no target ${key}`);
+  const options = {};
+  if (target.name !== undefined) {
+    options.name = target.name.startsWith("~")
+      ? new RegExp(target.name.slice(1).replaceAll("{}", escape(subject)))
+      : target.name.replaceAll("{}", subject);
+    options.exact = true;
+  }
+  if (target.level !== undefined) options.level = target.level;
+  return (target.within ? find(p, target.within) : p).getByRole(target.role, options);
+};
+
+// A step finds and presses something in VS Code's own windows. One that does
+// not find it stops the run with "layout drift at: <step>", a screenshot and
+// the window's ARIA tree (/out/drift-*). DRIVE=calibrate walks every step
+// without stopping and keeps both for each in /out/calibrate/, with
+// steps.txt saying what each found, for whoever repairs the layout file.
+const CALIBRATE = process.env.DRIVE === "calibrate";
+if (CALIBRATE) fs.mkdirSync("/out/calibrate", { recursive: true });
+let evidenceCount = 0;
+const evidence = async (p, prefix, label) => {
+  const slug = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+  const stem = `${prefix}${String(++evidenceCount).padStart(2, "0")}-${slug}`;
+  await p.screenshot({ path: `${stem}.png` }).catch(() => {});
+  const tree = await p.locator("body").ariaSnapshot({ timeout: 10_000 }).catch((error) => `no tree: ${error.message}`);
+  fs.writeFileSync(`${stem}.aria.yml`, `${tree}\n`);
+  return path.basename(stem);
+};
+// keep keeps the window as it is now, in a calibrate run: for what shows
+// only for a moment, such as a list to pick from.
+const keep = async (p, label) => {
+  if (CALIBRATE) await evidence(p, "/out/calibrate/", label);
+};
+const step = async (p, name, act) => {
+  try {
+    const result = await act();
+    if (CALIBRATE) fs.appendFileSync("/out/calibrate/steps.txt", `${await evidence(p, "/out/calibrate/", name)}: ${name}: found\n`);
+    return result;
+  } catch (error) {
+    if (CALIBRATE) {
+      fs.appendFileSync("/out/calibrate/steps.txt", `${await evidence(p, "/out/calibrate/", name)}: ${name}: NOT FOUND: ${error.message}\n`);
+      return undefined;
+    }
+    await evidence(p, "/out/drift-", name);
+    throw new Error(`layout drift at: ${name}: ${error.message}`);
+  }
+};
+
 async function until(what, check, ms = 90_000, every = 500) {
   const deadline = Date.now() + ms;
   let last;
@@ -49,6 +115,9 @@ fs.writeFileSync(path.join(user, "settings.json"), JSON.stringify({
   "chat.mcp.autostart": "never", "chat.mcp.apps.enabled": true, "chat.tools.autoApprove": true,
   "security.workspace.trust.enabled": false, "telemetry.telemetryLevel": "off", "update.mode": "none",
   "extensions.autoUpdate": false, "workbench.startupEditor": "none",
+  // Screen reader optimized mode: without it an editor, the chat's input
+  // too, tells the accessibility tree only that it is not accessible.
+  "editor.accessibilitySupport": "on",
   "chat.mcp.discovery.enabled": { "claude-desktop": false, "copilot": false, "windsurf": false, "cursor-global": false, "cursor-workspace": false },
 }));
 fs.writeFileSync(path.join(user, "mcp.json"), JSON.stringify({ servers: { [config.server]: { type: "stdio", command: CT, args: ["serve"] } } }));
@@ -67,8 +136,8 @@ try {
   page = await until("the workbench", () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith("vscode-file")));
 
   const runCommand = async (name) => {
-    const input = page.locator(".quick-input-widget input");
-    const row = page.locator(".quick-input-widget .monaco-list-row", { hasText: name }).filter({ hasNotText: "Ask in Chat" }).first();
+    const input = find(page, "command-input");
+    const row = find(page, "command", name).first();
     await until(`the command ${name}`, async () => {
       if (await row.isVisible()) return true;
       if (!(await input.isVisible())) {
@@ -80,40 +149,48 @@ try {
       await input.fill(">" + name);
       return false;
     }, 90_000, 1000);
+    await keep(page, `the command ${name}`);
     await row.click();
   };
 
-  await until("the workbench to show", async () => page.locator(".monaco-workbench").isVisible());
-  await until("the welcome to be gone", async () => {
-    const overlay = page.locator(".onboarding-a-overlay.visible");
-    if (!(await overlay.count())) return true;
-    const choice = overlay.getByText(/Continue without Signing In|Skip|Continue|Next|Done|Get Started|Close/).last();
-    if (await choice.count()) await choice.click();
+  await step(page, "the workbench shows", () => until("the workbench to show", async () => find(page, "workbench").first().isVisible()));
+  await step(page, "get past the welcome", () => until("the welcome to be gone", async () => {
+    if (!(await find(page, "welcome").count())) return true;
+    await keep(page, "the welcome");
+    const close = find(page, "welcome-close").first();
+    if (await close.isVisible()) await close.click();
     else await page.keyboard.press("Escape");
     return false;
-  }, 60_000, 1000);
-  await runCommand("Chat: Open Chat");
-  await until("the chat's input", async () => page.locator(".interactive-input-editor").first().isVisible());
+  }, 60_000, 1000));
+  await step(page, "open the chat", async () => {
+    await runCommand("Chat: Open Chat");
+    await until("the chat's input", async () => find(page, "chat-input").first().isVisible());
+  });
   // A model an extension offers is listed once the models were managed once.
-  await runCommand("Chat: Manage Language Models");
-  const modal = page.locator(".monaco-modal-editor-block");
-  await until("the language models", async () => modal.isVisible());
-  await until("the language models to close", async () => {
-    if (!(await modal.count())) return true;
-    await page.keyboard.press("Escape");
-    return false;
-  }, 30_000);
-  await until("the scripted model, picked", async () => {
-    if (await page.locator('[aria-label^="Models, Scripted model"]').count()) return true;
-    await page.keyboard.press("Escape");
-    const picker = page.locator('[aria-label^="Models, "]').first();
+  await step(page, "manage the language models", async () => {
+    await runCommand("Chat: Manage Language Models");
+    const modal = find(page, "language-models");
+    await until("the language models", async () => modal.isVisible());
+    await keep(page, "the language models");
+    await until("the language models to close", async () => {
+      if (!(await modal.count())) return true;
+      await page.keyboard.press("Escape");
+      return false;
+    }, 30_000);
+  });
+  const pickModel = (p) => until("the scripted model, picked", async () => {
+    if (await find(p, "models", "Scripted model").count()) return true;
+    await p.keyboard.press("Escape");
+    const picker = find(p, "models").first();
     if (await picker.isVisible()) {
       await picker.click();
-      const row = page.locator(".quick-input-widget .monaco-list-row, .context-view .monaco-list-row, .context-view .action-item").filter({ hasText: /Scripted model/ }).first();
+      const row = find(p, "model", "Scripted model").first();
+      await keep(p, "the models to pick from");
       if (await row.isVisible()) await row.click();
     }
     return false;
   }, 60_000, 1000);
+  await step(page, "pick the scripted model", () => pickModel(page));
   log("ready");
 
   // What a surface is: the page it draws in, and how a new conversation starts
@@ -121,17 +198,17 @@ try {
   // Agents Window, the full-width sessions window that is taking its place.
   const surfaces = (process.env.VSCODE_SURFACES || "chat,agents").split(",").map((s) => s.trim()).filter(Boolean);
 
-  const send = async (p, message) => {
+  const send = (p, message) => step(p, "send a message", async () => {
     await p.keyboard.press("Escape");
-    const editor = p.locator(".interactive-input-editor").first();
-    await editor.click();
+    const editor = find(p, "chat-input").first();
+    await editor.focus();
     await p.keyboard.press("Control+A");
     await p.keyboard.press("Delete");
     await p.keyboard.insertText(message);
     // A message is sent when the conversation shows it as a request. An
     // Enter that lands while the window lays itself out is lost, and the
     // input keeps the message: Enter is pressed again.
-    const requests = p.locator(".interactive-request");
+    const requests = find(p, "request", message);
     const before = await requests.count();
     for (let attempt = 1; ; attempt++) {
       await p.keyboard.press("Enter");
@@ -140,12 +217,12 @@ try {
         return;
       } catch (error) {
         if (attempt === 3) throw error;
-        await editor.click();
+        await editor.focus();
       }
     }
-  };
+  });
   // VS Code's agent host asks before every call of the model's, a read too.
-  const allowOn = (p) => p.locator("button, a.monaco-button").filter({ hasText: /^(Allow Once|Allow in this Session|Allow)$/ }).last();
+  const allowOn = (p) => find(p, "allow").last();
 
   // The text of every frame below a window, with that of the frames inside
   // each from its own origin: VS Code draws a view in a frame inside its
@@ -249,26 +326,29 @@ try {
       try {
         await newConversation();
         await warmUp(surface, p);
-        for (const step of scenario.steps) {
-          if (step.say) {
+        for (const scripted of scenario.steps) {
+          if (scripted.say) {
             const done = doneCount();
             since = new Date().toISOString();
-            await send(p, step.say);
+            await send(p, scripted.say);
             const allow = allowOn(p);
-            await until(`the answer to ${step.say}`, async () => {
-              if (await allow.isVisible().catch(() => false)) await allow.click();
+            await until(`the answer to ${scripted.say}`, async () => {
+              if (await allow.isVisible().catch(() => false)) {
+                await keep(p, "a call to allow");
+                await allow.click();
+              }
               return doneCount() > done;
             }, 90_000);
-          } else if (step.press) {
+          } else if (scripted.press) {
             since = new Date().toISOString();
             try {
-              await press(p, step.press, framesBefore);
+              await press(p, scripted.press, framesBefore);
             } catch (error) {
               status = "failed";
               throw error;
             }
-          } else if (step.await_view_call) {
-            const awaited = step.await_view_call;
+          } else if (scripted.await_view_call) {
+            const awaited = scripted.await_view_call;
             try {
               execFileSync(CT, ["wait", "-view-call", awaited.tool, "-argument", awaited.argument ?? "", "-since", since, "-timeout", "90s"], { stdio: "pipe" });
             } catch {
@@ -294,43 +374,46 @@ try {
     }
   };
 
+  // A new conversation is ready once the last one's requests are gone: a
+  // request counted before that would hide the first one sent.
+  const emptied = (p) => until("an empty conversation", async () => (await find(p, "request").count()) === 0, 30_000, 200);
+
   if (surfaces.includes("chat")) {
-    await runSurface("chat", page, () => page.locator('a.action-label[aria-label^="New Chat"]').first().click());
+    await runSurface("chat", page, () => step(page, "start a new chat", async () => {
+      await find(page, "new-chat").first().click();
+      await emptied(page);
+    }));
   }
 
   if (surfaces.includes("agents")) {
-    await runCommand("Chat: Open Agents Window");
-    const agents = await until("the Agents Window", () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("/sessions/")), 60_000);
-    await agents.locator(".interactive-input-editor").first().waitFor({ timeout: 60_000 });
-    await until("the scripted model in the Agents Window", async () => {
-      if (await agents.locator('[aria-label^="Models, Scripted model"]').count()) return true;
-      await agents.keyboard.press("Escape");
-      const picker = agents.locator('[aria-label^="Models, "]').first();
-      if (await picker.isVisible()) {
-        await picker.click();
-        const row = agents.locator(".quick-input-widget .monaco-list-row, .context-view .monaco-list-row, .context-view .action-item").filter({ hasText: /Scripted model/ }).first();
-        if (await row.isVisible()) await row.click();
-      }
-      return false;
-    }, 60_000, 1000);
+    const agents = await step(page, "open the Agents Window", async () => {
+      await runCommand("Chat: Open Agents Window");
+      const window = await until("the Agents Window", () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("/sessions/")), 60_000);
+      await find(window, "chat-input").first().waitFor({ timeout: 60_000 });
+      return window;
+    });
+    await step(agents, "pick the scripted model in the Agents Window", () => pickModel(agents));
     // Whether the Agents Window has opened its side panel (Changes and Files)
     // when it is ready depends on timing, and the panel takes a view's room.
     // Each conversation starts with it closed, so what is measured does not
     // depend on that race. Opening it instead brings an editor into the side
     // pane as well, which moves the input as a message is sent.
-    const hideSidePanel = async () => {
-      const toggle = agents.getByRole("button", { name: /^Toggle Side Panel\b/ }).first();
+    const hideSidePanel = () => step(agents, "close the side panel", async () => {
+      const toggle = find(agents, "side-panel").first();
       await toggle.waitFor({ timeout: 30_000 });
       if ((await toggle.getAttribute("aria-pressed")) !== "true") return;
       await toggle.click();
       await until("the Agents Window's side panel to close", async () => (await toggle.getAttribute("aria-pressed")) === "false", 10_000, 200);
-    };
+    });
     await hideSidePanel();
     await agents.screenshot({ path: "/out/agents-ready.png" }).catch(() => {});
     await runSurface("agents", agents, async () => {
-      await agents.keyboard.press("Escape");
-      await agents.locator('[aria-label^="New Session"]').first().click();
-      await agents.locator(".interactive-input-editor").first().waitFor({ timeout: 30_000 });
+      await step(agents, "start a new session", async () => {
+        await agents.keyboard.press("Escape");
+        await find(agents, "new-session").first().click();
+        await find(agents, "chat-input").first().waitFor({ timeout: 30_000 });
+        await emptied(agents);
+      });
       await hideSidePanel();
     });
   }
