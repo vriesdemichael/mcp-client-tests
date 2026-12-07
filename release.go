@@ -50,7 +50,7 @@ var (
 )
 
 func runRelease(args []string) error {
-	usage := errors.New("usage: clienttests release check|notes|compose ...")
+	usage := errors.New("usage: clienttests release check|notes|compose [flags]")
 	if len(args) == 0 {
 		return usage
 	}
