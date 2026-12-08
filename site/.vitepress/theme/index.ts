@@ -1,10 +1,12 @@
-// The default theme, and mermaid diagrams drawn in the browser. The config
+// The default theme, mermaid diagrams drawn in the browser, and every page in
+// the menu that a phone opens (MobileMenu.vue). The config
 // turns each mermaid block into <div class="mermaid" data-source="...">; the
 // layout draws them after each page change, and again when the colour scheme
 // flips.
 // The theme without its Inter: style.css sets the fonts.
 import DefaultTheme from "vitepress/theme-without-fonts";
 import "./style.css";
+import MobileMenu from "./MobileMenu.vue";
 import { defineComponent, h, nextTick, onMounted, watch } from "vue";
 import { useData, useRoute } from "vitepress";
 import type { Theme } from "vitepress";
@@ -30,7 +32,7 @@ const Layout = defineComponent({
     onMounted(draw);
     watch(() => route.path, draw);
     watch(isDark, draw);
-    return () => h(DefaultTheme.Layout);
+    return () => h(DefaultTheme.Layout, null, { "nav-screen-content-before": () => h(MobileMenu) });
   },
 });
 

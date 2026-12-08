@@ -30,3 +30,15 @@
 .vp-doc img {
   border: 1px solid var(--vp-c-divider);
 }
+
+/* A phone has one menu, the one at the top right, which lists every page
+ * (MobileMenu.vue). Its own links to three of those pages, and the button
+ * that opens the sidebar, would be a second way to the same pages. On a
+ * tablet the sidebar's button stays, because the top links take its place
+ * there. */
+@media (max-width: 767px) {
+  .VPNavScreen .menu,
+  .VPLocalNav .menu {
+    display: none !important;
+  }
+}
