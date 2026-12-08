@@ -7,17 +7,19 @@ A run tests one client against your MCP server. This page explains what happens 
 A run is a Docker Compose project. It holds two containers, and a third when your server needs a backend such as a database.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph clientbox ["Client container (the harness's image)"]
-    driver["Driver"] -->|types, waits, presses| app["The client app"]
-    app -->|asks for the model's answer| model["Scripted model"]
+    direction LR
+    driver["Driver"] -->|"types, waits,<br>presses"| app["The client app"]
+    app -->|"asks for the<br>model's answer"| model["Scripted model"]
     app -->|MCP over stdio| near["Relay, client end"]
   end
   subgraph serverbox ["Server container (your image)"]
-    far["Relay, server end"] -->|starts one per connection| server["Your MCP server"]
+    direction LR
+    far["Relay, server end"] -->|"starts one per<br>connection"| server["Your MCP server"]
   end
-  near -->|Compose network| far
-  server --> backend[("Your backend, if any")]
+  clientbox -->|"relay, over the<br>Compose network"| serverbox
+  serverbox --> backend[("Your backend, if any")]
 ```
 
 - **The client container** runs the harness's image. The client app, a driver that uses the app, and the scripted model all run here.
