@@ -75,7 +75,7 @@ A step is exactly one of three things: `say`, `press` or `await_view_call`. The 
 { "say": "SCRIPT show {\"kind\":\"note\",\"id\":17}" }
 ```
 
-The driver types the message into the client and sends it. The step ends when the client has passed the tool's result back to the model and the model has answered it with `Done.`. The driver waits for the views once, after the scenario's last step, and before that only where a `press` or an `await_view_call` step needs a view.
+The driver types the message into the client and sends it. The step ends when the model ends its turn: when the client has passed the tool's result back to the model and the model has answered it with `Done.`, or when the client does not offer the script's tool and the model has said so (see [The script syntax](#the-script-syntax)). The driver waits for the views once, after the scenario's last step, and before that only where a `press` or an `await_view_call` step needs a view.
 
 The message must start with a script that calls a tool. The scripted model answers any other message with text and calls nothing, so no tool's result comes back, and the step times out.
 
@@ -115,6 +115,7 @@ SCRIPT_<tool>{JSON arguments}
 - `SCRIPT_a|b` names alternatives: the model calls the first of them that the client offers. In Codex, the model always calls the first alternative, because Codex does not list its tools one by one.
 - When the client offers its tools in a group or behind a search, the model opens the group or searches first, then calls the tool. In Codex, which offers tools through code, the model writes the code that calls the tool ([clients.md](clients.md#codex)).
 - After the tool's result, the model answers with the text `Done.`.
+- When the client does not offer the tool at all, the model answers `no tool offered is <tool>.` and calls nothing. That answer ends its turn as `Done.` does, so the scenario goes on, and the record says that the tool was not offered. This is how a scenario can name a client's own tool, such as Claude's `read_widget_context`, and still run in a client that has no such tool.
 - A message that does not start with a script gets an answer in text and calls no tool. So a client's side requests, such as asking for a conversation's title, never call a tool.
 
 A scenario may say several scripts, one per `say` step. The scenario's tool, which the checks measure, is the tool of its first script.

@@ -2,11 +2,13 @@
 
 This page sets up a first run of one client against your own MCP server. You write a folder with three small files and an empty folder, run one client, look at what it measured, and accept the result.
 
+If you would rather start from files that already work, the folder [`example/`](../example) in this repository is the same setup for a small server written in Go. The harness's own CI runs it in every client.
+
 ## What you need
 
-- An MCP server whose tools answer with views, as MCP Apps describes: a tool names its page in `_meta.ui.resourceUri`, and the page is a `ui://` resource. The harness starts the server over stdio, inside a Linux container.
+- An MCP server whose tools answer with views, as MCP Apps describes: a tool names its page in `_meta.ui.resourceUri`, and the page is a `ui://` resource. This page uses a server on stdio, which the harness starts inside a Linux container. A server on HTTP works too: its `mcp.json` gives its URL instead of a command ([An HTTP server](agents/http-servers.md)).
 - Docker Engine 28 or later, with Compose, on an amd64 machine.
-- The harness's image. Build it from a checkout of this repository:
+- The harness's image. Each release publishes one ([releases](agents/releases.md)). This page builds one from a checkout of this repository:
 
   ```sh
   docker build -f image/Dockerfile -t clienttests:local .
@@ -63,6 +65,8 @@ docker compose --project-directory tests/clients -p clienttests-vscode \
   up --exit-code-from vscode vscode
 ```
 
+With a release, use the `compose.yaml` from the release's assets in place of this repository's, and leave `CLIENTTESTS_IMAGE` unset, because that file names the release's image itself.
+
 The first run downloads VS Code into the project's volume. The run then fails, because `expected/` holds no file yet. Its last lines name a difference for each of VS Code's two client surfaces, the chat view and the Agents Window, such as `vscode (chat): expected an expected file /consumer/expected/vscode-chat.json, got none`. The path is the folder as the client container sees it.
 
 ## 3. Look at what it measured
@@ -90,7 +94,16 @@ Commit `tests/clients/expected/`. Run the client again, and the run now passes w
 
 Run the same command with `codex`, `claude-desktop` or `claude-code` in place of `vscode`, in all three places: the project name's last part, `--exit-code-from`, and the service. Give each client a project of its own, so that runs in parallel share nothing. Accept each client's results the same way.
 
-In CI, run the same commands on any runner that has Docker Compose. The exit code of each project is that client's verdict.
+In CI on GitHub, the harness's GitHub Action runs every client, each in a project of its own, and puts each client's table in the job's summary:
+
+```yaml
+      - uses: actions/checkout@v7
+      - uses: vriesdemichael/mcp-client-tests@<release tag>
+        with:
+          folder: tests/clients
+```
+
+[The GitHub Action](agents/github-action.md) describes its inputs and what the runner needs. On any other CI, run the same commands as above on a runner that has Docker Compose. The exit code of each project is that client's verdict.
 
 ## Next
 

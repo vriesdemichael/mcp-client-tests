@@ -1,20 +1,18 @@
 # Running clients and reading the result
 
-A run tests one client. It is a Docker Compose project made of the harness's `compose.yaml` and the consumer's own `compose.yaml` ([consumer-folder.md](consumer-folder.md)).
+A run tests one client. It is a Docker Compose project made of the harness's `compose.yaml` and the consumer's own `compose.yaml` ([consumer-folder.md](consumer-folder.md)). In GitHub Actions, the harness's action runs these same projects, one per client ([github-action.md](github-action.md)).
 
 ## What a run needs
 
 - Docker Engine 28 or later, with Compose, on an amd64 machine. The server's container mounts the harness's binary from the harness's image, and that kind of mount needs Docker Engine 28.
 - Internet access, because each client is downloaded from its vendor, and Claude Desktop and Codex load their view frames from their vendors' domains.
 - Permission to run a container with `seccomp=unconfined` and `apparmor=unconfined`, for Claude Desktop.
-- The harness's image, named in `CLIENTTESTS_IMAGE`. Build it from a checkout of mcp-client-tests:
+- The harness's image and its `compose.yaml`, from the same release or the same checkout. A release publishes both: the image on GHCR, and a `compose.yaml` that names that image by its digest, so `CLIENTTESTS_IMAGE` need not be set ([releases.md](releases.md#what-a-release-contains)). From a checkout of mcp-client-tests, build the image and name it in `CLIENTTESTS_IMAGE`:
 
   ```sh
   docker build -f image/Dockerfile -t clienttests:local .
   export CLIENTTESTS_IMAGE=clienttests:local
   ```
-
-- The harness's `compose.yaml`, from the same checkout.
 
 ## Run one client
 
@@ -25,8 +23,9 @@ docker compose --project-directory tests/clients -p clienttests-vscode \
   up --exit-code-from vscode vscode
 ```
 
+- `CLIENTTESTS_IMAGE` names the harness's image for a checkout's `compose.yaml`. Leave it unset with a release's `compose.yaml`, because a set variable replaces the image that the release names.
 - `--project-directory` is the consumer folder.
-- `-p` names the project. Give each client a project of its own, such as `clienttests-<client>`. The client cache is a volume of the project, so the client is downloaded once for each project name.
+- `-p` names the project. Give each client a project of its own, such as `clienttests-<client>`. The client cache is a volume of the project, so the client is downloaded once for each project name. To keep the clients in a folder on the host instead, set `CLIENTTESTS_CACHE` to that folder, one folder for each project; the GitHub Action does this to save the clients between jobs.
 - The two `-f` files are the harness's file first and the consumer's file second.
 - `up ... vscode` starts the client's service and, through its dependencies, the server and any backend.
 - `--exit-code-from vscode` makes the command's exit code the client's verdict: 0 when every client surface measured what is expected, and not 0 otherwise.
@@ -118,7 +117,7 @@ When a check fails, start with the screenshot and the `.view.txt` file of its sc
 
 ## The harness's commands
 
-The harness's image holds the `clienttests` command. Run it with the consumer folder mounted:
+The harness's image holds the `clienttests` command. Run it with the consumer folder mounted. In the commands on this page, `$CLIENTTESTS_IMAGE` is the harness's image: a local build, or a release's image, such as `ghcr.io/vriesdemichael/mcp-client-tests:v1.2.0`.
 
 ```sh
 docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
