@@ -437,6 +437,33 @@ def screen_pixels(node):
     return 1.0
 
 
+def line_above(view, turn):
+    """The line drawn just above the view in its turn, and the branch of the
+    turn that holds the view: walking up from the view to the turn, the
+    first element before the branch, among its siblings, that has a size,
+    ends above the view and has text, such as the tool's name. (None, None) when there is none."""
+    _, view_top, _, _ = extents(view)
+    node = view
+    while node is not None and not turn.matches(node):
+        parent = node.get_parent()
+        if parent is None or role_of(parent) in ("frame", "application", ""):
+            return None, None
+        try:
+            index = node.get_index_in_parent()
+        except Exception:  # noqa: BLE001 - gone while it was read
+            return None, None
+        for i in range(index - 1, -1, -1):
+            try:
+                sibling = parent.get_child_at_index(i)
+                _, y, w, h = extents(sibling)
+            except Exception:  # noqa: BLE001
+                continue
+            if w > 0 and h > 0 and y + h <= view_top + 1 and view_text(sibling):
+                return sibling, node
+        node = parent
+    return None, None
+
+
 def wheel_into_sight(boxes, ratio, area, stable):
     """Scrolls the conversation with the mouse wheel until the top of the
     area is in sight, with an eighth of the pane above it, as a person would
@@ -473,11 +500,16 @@ def view_image(path):
     if not drawn:
         return "no view drew text"
     view = drawn[-1]
-    # The part of the turn that holds the view: the turn can hold more
-    # before it, such as a notice of the app's, in a part of its own.
     turn, part = ancestor_and_child(view, Spec.of(conf["turn"]))
     if turn is None:
         return f"the view has no ancestor {Spec.of(conf['turn'])} (layout view-image turn)"
+    # The line of the call is drawn just before the view's branch of the
+    # turn. The turn can hold more before it, such as a notice of the app's,
+    # which the image leaves out. Without such a line, the image starts at
+    # the top of the part of the turn that holds the view.
+    line, branch = line_above(view, Spec.of(conf["turn"]))
+    if line is None:
+        line, branch = part, part
     bounds = []
     for within in conf.get("within", []):
         node = ancestor(view, Spec.of(within))
@@ -486,7 +518,7 @@ def view_image(path):
         bounds.append(node)
 
     def measure():
-        return [extents(view), extents(part)] + [extents(b) for b in bounds]
+        return [extents(view), extents(line), extents(branch)] + [extents(b) for b in bounds]
 
     def stable():
         """Measures until two measures a moment apart agree, so a view that
@@ -502,13 +534,13 @@ def view_image(path):
         return None
 
     def area(boxes):
-        (vx, vy, vw, vh), (tx, ty, tw, th) = boxes[0], boxes[1]
-        x1, y1 = min(vx, tx), min(vy, ty)
-        x2, y2 = max(vx + vw, tx + tw), vy + vh
+        (vx, vy, vw, vh), (lx, ly, lw, lh), (bx, by, bw, bh) = boxes[:3]
+        x1, y1 = min(vx, lx, bx), min(vy, ly)
+        x2, y2 = max(vx + vw, lx + lw, bx + bw), vy + vh
         return x1, y1, x2, y2
 
     def inside(x1, y1, x2, y2, boxes):
-        return all(bx <= x1 and by <= y1 and x2 <= bx + bw and y2 <= by + bh for bx, by, bw, bh in boxes[2:])
+        return all(bx <= x1 and by <= y1 and x2 <= bx + bw and y2 <= by + bh for bx, by, bw, bh in boxes[3:])
 
     boxes = stable()
     if boxes is None or boxes[0][2] <= 0 or boxes[0][3] <= 0:
@@ -523,7 +555,7 @@ def view_image(path):
     # The margin is in CSS pixels; an extent's pixel is SCALE / ratio of one.
     margin = VIEW_MARGIN * SCALE / ratio
     x1, y1, x2, y2 = x1 - margin, y1 - margin, x2 + margin, y2 + margin
-    for bx, by, bw, bh in boxes[2:]:
+    for bx, by, bw, bh in boxes[3:]:
         x1, y1, x2, y2 = max(x1, bx), max(y1, by), min(x2, bx + bw), min(y2, by + bh)
     if x2 <= x1 or y2 <= y1:
         return "the view is outside the conversation"
