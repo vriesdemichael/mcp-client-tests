@@ -2,6 +2,7 @@
   "client": "claude-desktop",
   "version": "18.35363.2",
   "surface": "code",
+  "mode": "3P gateway mode, scripted Anthropic Messages",
   "checks": [
     {
       "id": "connection.initialize",

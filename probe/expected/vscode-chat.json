@@ -2,6 +2,7 @@
   "client": "vscode",
   "version": "1.149.0",
   "surface": "chat",
+  "mode": "scripted model through a language-model provider extension",
   "checks": [
     {
       "id": "connection.initialize",

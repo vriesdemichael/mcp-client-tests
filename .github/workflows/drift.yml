@@ -260,7 +260,8 @@ jobs:
             shift 2
             git switch --quiet --force-create "$branch" "$start"
             go run . drift move -to "$newest" -only "$(echo "$*" | tr ' ' ',')" $FOLDERS
-            git add -A .github/tool-versions.env clients $(for folder in $FOLDERS; do echo "$folder/expected"; done)
+            # A folder's history holds the old versions' expected files.
+            git add -A .github/tool-versions.env clients $(for folder in $FOLDERS; do echo "$folder/expected"; if [ -d "$folder/history" ]; then echo "$folder/history"; fi; done)
             git commit --quiet -m "$(cat "$report/$name.title")"
           }
           # propose BRANCH NAME [--draft]: a pull request from BRANCH, or the

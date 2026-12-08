@@ -272,6 +272,7 @@ An expected file holds what one client surface is expected to measure. `verify -
   "client": "vscode",
   "version": "1.149.0",
   "surface": "chat",
+  "mode": "scripted model through a language-model provider extension",
   "checks": [
     { "id": "connection.initialize", "label": "Client starts the server", "status": "works", "value": "vscode-agent-host 1.149.0" },
     { "id": "note_card.view_calls", "label": "View's own calls reach the server", "status": "works", "value": "refresh_view" },
@@ -280,9 +281,18 @@ An expected file holds what one client surface is expected to measure. `verify -
 }
 ```
 
+- `mode` is how the client ran, as its driver says, such as Claude Desktop's gateway mode, because a signed-in mode of the same client can measure otherwise. A file without a `mode` is not compared by it, and `verify -accept` writes it.
 - Each check holds the expected status, and the expected value unless `match` is `"status"`.
 - `"match": "status"` compares the status alone, because the check's value varies from run to run. `stability -mark` sets it ([running.md](running.md#a-value-that-varies-between-runs)).
 - Notes are not kept, so a note never makes a run fail.
+
+### The history of earlier client versions
+
+A consumer folder may keep the expected files of the client versions that it ran before, in a folder `history/` beside `expected/`. Make the folder, empty, to turn this on; without it, nothing is kept. The harness's probe keeps its history so.
+
+When `verify -accept` writes an expected file whose client version differs from the version of the file it replaces, it first copies the old file, unchanged, to `history/<client>/<version>/<client>-<surface>.json`, and prints `kept <path>`. A character of the version that a file system may refuse, such as the colon of a Debian epoch, is `_` in the folder's name. A file that the history already holds for that version is replaced. `drift move` keeps the history in the same way when it moves a pin ([releases.md](releases.md#how-the-pins-move)).
+
+Each version's folder holds expected files named as in `expected/`, so `verify -expected history/<client>/<version>` judges a run of that version against them.
 
 ## Differences
 
@@ -291,6 +301,7 @@ The verdict compares each record with its expected file. These differences fail 
 | Difference | Printed as |
 |---|---|
 | The client's version changed | `<client> (<surface>) [client version]: expected 1.148.0, got 1.149.0` |
+| The client ran in another mode | `<client> (<surface>) [client mode]: expected 3P gateway mode, scripted Anthropic Messages, got <the driver's mode>` |
 | A check's status or value changed | `<client> (<surface>) <id> [<label>]: expected works: Buy milk, got fails (no view's text appeared)` |
 | An expected check was not measured | `... <id> [<label>]: expected works: ..., got no such check` |
 | A check was measured that is not expected | `... <id> [<label>]: expected no such check, got works: ...` |

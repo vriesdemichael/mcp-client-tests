@@ -8,10 +8,11 @@ The consumer folder holds everything that a run needs to know about one server. 
 | `mcp.json` | the server container | how to start the server, or where to reach it |
 | `compose.yaml` | Docker Compose | the server's service, and any backend or HTTP server |
 | `expected/` | the client container | one expected file for each client surface |
+| `history/` | written by `verify -accept` | optional: the expected files of the client versions the folder ran before ([records.md](records.md#the-history-of-earlier-client-versions)) |
 | `clienttests.env` | the client container | optional: what the run provides, and the values of variables |
 | `out/<client>/` | written by the run | the run's results and evidence ([running.md](running.md#the-runs-folder)) |
 
-Put `out/` in `.gitignore`, and also any file that holds a secret, such as a `server.env` with a backend's credentials, and a `clienttests.env` that a seeding step writes before each run. Commit `clienttests.json`, `mcp.json`, `compose.yaml`, `expected/` and any fixed test data.
+Put `out/` in `.gitignore`, and also any file that holds a secret, such as a `server.env` with a backend's credentials, and a `clienttests.env` that a seeding step writes before each run. Commit `clienttests.json`, `mcp.json`, `compose.yaml`, `expected/`, `history/` when you keep one, and any fixed test data.
 
 ## What each container sees
 

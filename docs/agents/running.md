@@ -171,7 +171,7 @@ docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clie
   "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
 ```
 
-This writes `expected/<client>-<surface>.json` for each client surface in the run. A check that the earlier file compared by status stays compared by status.
+This writes `expected/<client>-<surface>.json` for each client surface in the run. A check that the earlier file compared by status stays compared by status. In a consumer folder with a `history/` folder, an expected file of another client version than the run's is first kept there, unchanged ([The history of earlier client versions](records.md#the-history-of-earlier-client-versions)).
 
 Then:
 

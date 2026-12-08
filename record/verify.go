@@ -16,6 +16,10 @@ type Expected struct {
 	Client  string `json:"client"`
 	Version string `json:"version"`
 	Surface string `json:"surface"`
+	// Mode is how the client ran, as its driver says, such as Claude
+	// Desktop's gateway mode: a signed-in mode of the same client can
+	// measure otherwise. A file without one is not compared by it.
+	Mode string `json:"mode,omitempty"`
 	// Checks are the checks the surface measures, in the record's order.
 	Checks []ExpectedCheck `json:"checks"`
 }
@@ -104,6 +108,9 @@ func Verify(expected Expected, got Record, evidence string) []Difference {
 	if expected.Version != got.Version {
 		differ("", "client version", expected.Version, got.Version)
 	}
+	if expected.Mode != "" && expected.Mode != got.Mode {
+		differ("", "client mode", expected.Mode, got.Mode)
+	}
 	have := map[string]Check{}
 	for _, check := range got.Checks {
 		have[check.ID] = check
@@ -157,7 +164,7 @@ func Accept(got Record, earlier *Expected) Expected {
 			}
 		}
 	}
-	expected := Expected{Client: got.Client, Version: got.Version, Surface: got.Surface}
+	expected := Expected{Client: got.Client, Version: got.Version, Surface: got.Surface, Mode: got.Mode}
 	for _, check := range got.Checks {
 		want := ExpectedCheck{ID: check.ID, Label: check.Label, Status: check.Status, Value: check.Value}
 		if statusOnly[check.ID] {
