@@ -116,3 +116,30 @@ func TestSummarySaysWhereTheDifferencesAre(t *testing.T) {
 		t.Errorf("summary %q", got)
 	}
 }
+
+// The mode a client ran in is compared like its version, so an expected file
+// never names a mode that its client surface no longer runs in. A file that
+// names no mode, written before expected files held one, is not compared by
+// it.
+func TestVerifyComparesTheModeWhereTheFileNamesOne(t *testing.T) {
+	t.Parallel()
+	got := verifyRecord()
+	got.Mode = "scripted model through a language-model provider extension"
+	expected := Accept(got, nil)
+	if expected.Mode != got.Mode {
+		t.Fatalf("accept wrote the mode %q, want %q", expected.Mode, got.Mode)
+	}
+	if differences := Verify(expected, got, ""); len(differences) != 0 {
+		t.Errorf("a record differs from its own expectations: %v", differences)
+	}
+	signedIn := got
+	signedIn.Mode = "signed in"
+	differences := Verify(expected, signedIn, "")
+	if len(differences) != 1 || differences[0].String() != "vscode (chat) [client mode]: expected scripted model through a language-model provider extension, got signed in" {
+		t.Errorf("another mode gave %v", differences)
+	}
+	expected.Mode = ""
+	if differences := Verify(expected, signedIn, ""); len(differences) != 0 {
+		t.Errorf("a file without a mode was compared by it: %v", differences)
+	}
+}

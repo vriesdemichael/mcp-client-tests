@@ -17,8 +17,10 @@ package main
 // a check's value names it, as the client's name and version at initialize
 // do. A version is the client's own fact, so moving it is accepting the
 // difference that the pin move makes, with the move as the reason (ADR-005).
-// It renames the client's layout file to the new version. -only limits the
-// moves to some clients, by their folders under clients/.
+// A FOLDER that keeps a history (FOLDER/history, record.HistoryFolder) gets
+// each expected file that moves, as it was, in the history of the old
+// version first. It renames the client's layout file to the new version.
+// -only limits the moves to some clients, by their folders under clients/.
 //
 // report judges each client that T moves, in every FOLDER/out that a run of
 // the moved clients left, against FOLDER/expected with the version moved as
@@ -180,6 +182,9 @@ func driftMove(out io.Writer, pinsPath, toPath, layouts string, only, folders []
 		return fmt.Errorf("%s: %w", toPath, err)
 	}
 	for _, change := range changes {
+		if err := os.MkdirAll(filepath.Dir(change.Path), 0o755); err != nil {
+			return err
+		}
 		if err := os.WriteFile(change.Path, change.Content, 0o644); err != nil { //nolint:gosec // files of the repository
 			return err
 		}
@@ -220,12 +225,16 @@ func movedLayout(layouts string, move pinMove) (*fileChange, error) {
 
 // movedExpected are the expected files in folder/expected of the moved
 // client, with the new version written in place of the old one. A file the
-// move does not change is left out.
+// move does not change is left out. In a folder that keeps a history
+// (record.KeepsHistory), each file that moves from the old version is kept
+// there first, as it is.
 func movedExpected(folder string, move pinMove) ([]fileChange, error) {
-	files, err := filepath.Glob(filepath.Join(folder, "expected", "*.json"))
+	expectedDir := filepath.Join(folder, "expected")
+	files, err := filepath.Glob(filepath.Join(expectedDir, "*.json"))
 	if err != nil {
 		return nil, err
 	}
+	keep, history := record.KeepsHistory(expectedDir), record.HistoryFolder(expectedDir)
 	var changes []fileChange
 	for _, file := range files {
 		content, err := os.ReadFile(file) //nolint:gosec // an expected file of the repository
@@ -241,6 +250,9 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 		}
 		if expected.Version != move.Old {
 			fmt.Fprintf(os.Stderr, "%s expects %s %s, not the pin %s, so its version stays and the run will show it\n", file, expected.Client, expected.Version, move.Old)
+		} else if keep {
+			// The old version's results, as they were reviewed.
+			changes = append(changes, fileChange{Path: record.HistoryPath(history, expected.Client, expected.Version, expected.Surface), Content: content})
 		}
 		moveExpectedVersion(&expected, move.Old, move.New)
 		encoded, err := json.MarshalIndent(expected, "", "  ")
@@ -497,7 +509,11 @@ func passBody(passed, differed []driftVerdict, folders []string, runURL string) 
 	for _, v := range passed {
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", v.Move.Pin.Name, v.Move.Old, v.Move.New)
 	}
-	b.WriteString("\nThis pull request moves their pins, with the checksums their publishers give for the new versions. It writes the new version in their expected files, in the file's version and where a check's value names the version, and it renames each layout file to the new version, because the run found everything with it.\n\n")
+	b.WriteString("\nThis pull request moves their pins, with the checksums their publishers give for the new versions. It writes the new version in their expected files, in the file's version and where a check's value names the version, and it renames each layout file to the new version, because the run found everything with it.")
+	if kept := historyFolders(folders); len(kept) > 0 {
+		fmt.Fprintf(&b, " It keeps the expected files of the old versions, as they were, in %s.", codeList(kept))
+	}
+	b.WriteString("\n\n")
 	if runURL != "" {
 		fmt.Fprintf(&b, "The run: %s\n\n", runURL)
 	}
@@ -526,6 +542,13 @@ func differedBody(v driftVerdict, runURL string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "The drift check tried %s, the newest release, in place of the pin, %s. The run differs from the expected results, so the pin does not move until the difference is fixed, or accepted with its reason (ADR-005).\n\n", v.Move, v.Move.Old)
 	b.WriteString("This branch moves the pin as a pull request that passed would: the pin with its checksums, the version in the expected files, and the layout file renamed to the new version.")
+	folders := make([]string, 0, len(v.Runs))
+	for _, run := range v.Runs {
+		folders = append(folders, run.Folder)
+	}
+	if kept := historyFolders(folders); len(kept) > 0 {
+		fmt.Fprintf(&b, " It keeps the old version's expected files, as they were, in %s.", codeList(kept))
+	}
 	if runURL != "" {
 		fmt.Fprintf(&b, " The run: %s. Its artifacts `drift-out-<folder>` hold each folder's `out/`: the client's logs, screenshots, `records.json`, and the `drift-*` files of a layout drift.", runURL)
 	}
@@ -575,6 +598,17 @@ func differedBody(v driftVerdict, runURL string) string {
 	b.WriteString("- A check that changed because the harness misreads the new release is fixed in the harness, on this branch.\n\n")
 	b.WriteString(checksNote + " A push to this branch by a person starts them.\n")
 	return b.String()
+}
+
+// historyFolders are the history folders of those of folders that keep one.
+func historyFolders(folders []string) []string {
+	var kept []string
+	for _, folder := range folders {
+		if expected := filepath.Join(folder, "expected"); record.KeepsHistory(expected) {
+			kept = append(kept, filepath.ToSlash(record.HistoryFolder(expected)))
+		}
+	}
+	return kept
 }
 
 // codeList is names in code spans, separated by commas.

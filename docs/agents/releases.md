@@ -35,11 +35,12 @@ The workflow has three jobs:
 | `run` | Runs once for each consumer folder that `FOLDERS` names at the top of the workflow: `example` and `probe`. It moves the checkout with `go run . drift move -to <copy> <folders>`, builds the image, and runs the moved clients in the folder through the action in this repository (`uses: ./`), as `clients.yml` does. It uploads the folder's `out/` as the artifact `drift-out-<folder>`. A client that differs does not fail this job. An image that does not build does, and then the workflow fails and opens nothing. |
 | `report` | Judges every moved client with `go run . drift report`, writes the text of the pull requests to the job summary, and opens them, as described below. |
 
-`drift move` changes three things in the checkout for each client whose pin moves:
+`drift move` does these things in the checkout for each client whose pin moves:
 
 - **The pin**, its version and its checksums, taken from the copy, so it needs no network.
 - **The client's version in each folder's expected files.** It writes the new version in place of the old one in the file's `version`, and in every check's value where the old version stands as a version of its own, such as `claude-code 2.1.337` in "Client starts the server". Where the old version is part of a longer number, the value stays as it is.
 - **The client's layout file**, `clients/<client>/layout-<old>.json`. It renames the file to `layout-<new>.json` and sets its `release` to the new version. A client that has a layout file for the new version keeps it. Claude Code's CLI has no layout file.
+- **The old version's results**, in a folder that keeps a history, as `probe/` does. Before it writes the new version into an expected file, it copies the file, unchanged, to `<folder>/history/<client>/<old>/` ([The history of earlier client versions](records.md#the-history-of-earlier-client-versions)).
 
 The version in an expected file is a fact about the client, not about the server. Moving it this way accepts the one difference that a pin move is known to make, with the pin move as the reason in the pull request, as ADR-005 asks of every accepted difference. Everything else in the expected files is compared as it is, so any other difference is reported. The verdict itself does not change: `verify` and `clienttests client` still fail on a different client version.
 

@@ -98,24 +98,40 @@ func judgeAdjusted(dir string, found []record.FoundRecord, adjust func(*record.E
 	return differences, nil
 }
 
+// acceptAll writes the expected file of each record. In a consumer folder
+// that keeps a history (record.KeepsHistory), an expected file of another
+// client version than the record's is kept there first, as it was, so the
+// results of the version the client moved away from stay.
 func acceptAll(dir string, found []record.FoundRecord) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	keep := record.KeepsHistory(dir)
 	for _, f := range found {
 		earlier, ok, err := record.LoadExpected(dir, f.Record.Client, f.Record.Surface)
 		if err != nil {
 			return err
 		}
+		path := filepath.Join(dir, record.ExpectedName(f.Record.Client, f.Record.Surface))
 		var previous *record.Expected
 		if ok {
 			previous = &earlier
+			if keep && earlier.Version != f.Record.Version {
+				content, err := os.ReadFile(path) //nolint:gosec // a file of the repository
+				if err != nil {
+					return err
+				}
+				kept, err := record.KeepInHistory(dir, earlier, content)
+				if err != nil {
+					return err
+				}
+				fmt.Println("kept " + kept)
+			}
 		}
 		encoded, err := json.MarshalIndent(record.Accept(f.Record, previous), "", "  ")
 		if err != nil {
 			return err
 		}
-		path := filepath.Join(dir, record.ExpectedName(f.Record.Client, f.Record.Surface))
 		if err := os.WriteFile(path, append(encoded, '\n'), 0o644); err != nil { //nolint:gosec // a file of the repository
 			return err
 		}

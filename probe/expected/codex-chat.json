@@ -2,6 +2,7 @@
   "client": "codex",
   "version": "26.1201.41126",
   "surface": "chat",
+  "mode": "custom Responses provider, signed out, scripted model",
   "checks": [
     {
       "id": "connection.initialize",

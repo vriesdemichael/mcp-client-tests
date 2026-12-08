@@ -31,12 +31,24 @@ func TestReplaceVersion(t *testing.T) {
 }
 
 // The expected files are written as verify -accept writes them, so moving a
-// version in them changes nothing else in the file.
+// version in them changes nothing else in the file. Each names the mode its
+// client ran in, which the compatibility pages show.
 func TestExampleExpectedFilesRoundTrip(t *testing.T) {
 	t.Parallel()
-	files, err := filepath.Glob(filepath.Join("example", "expected", "*.json"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no expected files in example/expected: %v", err)
+	var files []string
+	for _, folder := range []string{"example", "probe"} {
+		found, err := filepath.Glob(filepath.Join(folder, "expected", "*.json"))
+		if err != nil || len(found) == 0 {
+			t.Fatalf("no expected files in %s/expected: %v", folder, err)
+		}
+		files = append(files, found...)
+	}
+	history, err := record.LoadHistory(filepath.Join("probe", "history"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kept := range history {
+		files = append(files, kept.Path)
 	}
 	for _, file := range files {
 		content, err := os.ReadFile(file)
@@ -46,6 +58,9 @@ func TestExampleExpectedFilesRoundTrip(t *testing.T) {
 		var expected record.Expected
 		if err := json.Unmarshal(content, &expected); err != nil {
 			t.Fatal(err)
+		}
+		if expected.Mode == "" {
+			t.Errorf("%s names no mode", file)
 		}
 		encoded, err := json.MarshalIndent(expected, "", "  ")
 		if err != nil {
@@ -408,5 +423,70 @@ func TestDriftBranchIsARefName(t *testing.T) {
 	pin, _ := clientPinOf("codex")
 	if got, want := (pinMove{Pin: pin, New: "1:26.1~rc1"}).branch(), "drift/codex-1_26.1_rc1"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A folder that keeps a history gets each expected file that moves, as it
+// was, under the old version, before the new version is written into it. A
+// folder without one gets none.
+func TestDriftMoveKeepsTheOldVersionsResultsInTheHistory(t *testing.T) {
+	t.Parallel()
+	root, to := driftTree(t)
+	probe := filepath.Join(root, "probe")
+	for _, rel := range []string{"expected", "history"} {
+		if err := os.MkdirAll(filepath.Join(probe, rel), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Not as accept writes it, so the history is seen to keep the bytes.
+	vscodeOld := `{"client": "vscode", "version": "1.149.0", "surface": "agents", "mode": "scripted model", "checks": [{"id": "connection.initialize", "label": "Client starts the server", "status": "works", "value": "vscode-agent-host 1.149.0"}]}` + "\n"
+	// A file that expects another version than the pin stays where it is.
+	stale := `{"client": "vscode", "version": "1.148.0", "surface": "chat", "checks": []}` + "\n"
+	codex := `{"client": "codex", "version": "26.1201.41126", "surface": "chat", "checks": []}` + "\n"
+	for name, content := range map[string]string{"vscode-agents.json": vscodeOld, "vscode-chat.json": stale, "codex-chat.json": codex} {
+		if err := os.WriteFile(filepath.Join(probe, "expected", name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := driftMove(&bytes.Buffer{}, filepath.Join(root, "pins.env"), to, filepath.Join(root, "clients"), []string{"vscode"}, []string{filepath.Join(root, "example"), probe}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTree(t, root, "probe/history/vscode/1.149.0/vscode-agents.json"); got != vscodeOld {
+		t.Errorf("the history keeps\n%s\nwant the file as it was:\n%s", got, vscodeOld)
+	}
+	if got := readTree(t, root, "probe/expected/vscode-agents.json"); !strings.Contains(got, `"version": "1.150.0"`) || !strings.Contains(got, `"mode": "scripted model"`) {
+		t.Errorf("the expected file did not move to 1.150.0 with its mode:\n%s", got)
+	}
+	files, err := record.LoadHistory(filepath.Join(probe, "history"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 {
+		t.Errorf("the history holds %d files, want VS Code's agents file alone: %+v", len(files), files)
+	}
+	if _, err := os.Stat(filepath.Join(root, "example", "history")); !os.IsNotExist(err) {
+		t.Errorf("a folder without a history got one: %v", err)
+	}
+}
+
+// The pull requests say where the old versions' results went.
+func TestDriftPullRequestsNameTheHistory(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	probe := filepath.Join(root, "probe")
+	if err := os.MkdirAll(filepath.Join(probe, "history"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	vscode, _ := clientPinOf("vscode")
+	verdict := driftVerdict{Move: pinMove{Pin: vscode, Old: "1.149.0", New: "1.150.0"}, Runs: []folderRun{{Folder: filepath.Join(root, "example")}, {Folder: probe}}}
+	want := "`" + filepath.ToSlash(filepath.Join(probe, "history")) + "`"
+	if body := passBody([]driftVerdict{verdict}, nil, []string{filepath.Join(root, "example"), probe}, ""); !strings.Contains(body, "It keeps the expected files of the old versions, as they were, in "+want+".") {
+		t.Errorf("pass.md does not name the history %s:\n%s", want, body)
+	}
+	if body := differedBody(verdict, ""); !strings.Contains(body, "It keeps the old version's expected files, as they were, in "+want+".") {
+		t.Errorf("the draft's text does not name the history %s:\n%s", want, body)
+	}
+	if body := passBody([]driftVerdict{verdict}, nil, []string{filepath.Join(root, "example")}, ""); strings.Contains(body, "It keeps") {
+		t.Errorf("pass.md names a history that no folder keeps:\n%s", body)
 	}
 }

@@ -2,6 +2,7 @@
   "client": "claude-code",
   "version": "2.1.337",
   "surface": "cli",
+  "mode": "ANTHROPIC_BASE_URL gateway, placeholder key, scripted Anthropic Messages",
   "checks": [
     {
       "id": "connection.initialize",
