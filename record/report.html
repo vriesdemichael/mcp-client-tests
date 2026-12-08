@@ -80,7 +80,10 @@ figcaption { font-size: 0.9em; color: #444; margin-top: 0.25rem; }
 {{with .ViewImage}}<figure><img {{.Src}}{{if .Width}} width="{{.Width}}"{{end}} alt="The scenario's last view, with the line of its tool call, as the client drew it"><figcaption>{{.Name}}, the last view as the client drew it</figcaption></figure>{{end}}
 {{if .ViewImageLeavesOut}}<p>The image does not show the whole view: {{.ViewImageLeavesOut}}.</p>{{end}}
 {{if .NoViewImage}}<p>{{.NoViewImage}}</p>{{end}}
-{{with .Screenshot}}<figure><img {{.Src}} alt="Screenshot of the scenario at its end"><figcaption>{{.Name}}, the whole window when the scenario ended</figcaption></figure>{{end}}
+{{range .Pictures}}{{with .Image}}<figure><img {{.Src}}{{if .Width}} width="{{.Width}}"{{end}} alt="The client's window after the press"><figcaption>{{.Name}}</figcaption></figure>{{end}}
+<p>The client's window after pressing &quot;{{.Button}}&quot; (picture {{.Name}}){{if .Note}}: {{.Note}}{{end}}.</p>
+{{if .Missing}}<p>{{.Missing}}</p>{{end}}
+{{end}}{{with .Screenshot}}<figure><img {{.Src}} alt="Screenshot of the scenario at its end"><figcaption>{{.Name}}, the whole window when the scenario ended</figcaption></figure>{{end}}
 {{if .NoShot}}<p>{{.NoShot}}</p>{{end}}
 </div>
 </div>

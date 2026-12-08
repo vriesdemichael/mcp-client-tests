@@ -132,14 +132,16 @@ run_surface() {
   sequence "$surface" "$surface"
   shot "02-$surface-ready"
   scenario=""
-  while IFS="$TAB" read -r name kind first second; do
+  step=0
+  while IFS="$TAB" read -r name kind first second third; do
     if [ "$name" != "$scenario" ]; then
       if [ -n "$scenario" ]; then
         finish
         sequence "new-$surface" "$surface"
       fi
-      scenario=$name; started=$(now); since=$started; status=answered; note=""
+      scenario=$name; started=$(now); since=$started; status=answered; note=""; step=0
     fi
+    step=$((step + 1))
     [ "$status" = answered ] || continue
     case $kind in
       say)
@@ -151,6 +153,11 @@ run_surface() {
         since=$(now)
         if pressed=$(ui press-in-view "$first" "$second"); then
           echo "pressed $first: $pressed" >&2
+          # A picture of the window once the press has had its effect.
+          if [ -n "$third" ]; then
+            pictured=$(ui picture "/out/$scenario-$surface.picture-$third" "$first" "$third" "$step")
+            echo "picture $third: $pictured" >&2
+          fi
         else
           status=failed; note="no button $first in a view showing \"$second\""
         fi

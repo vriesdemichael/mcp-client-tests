@@ -83,10 +83,23 @@ type reportGroup struct {
 	// ViewImageLeavesOut is what the driver said its image of the view
 	// leaves out, such as a part the conversation cuts off.
 	ViewImageLeavesOut string
-	Screenshot         *reportImage
-	NoShot             string
-	ViewText           string
-	HasViewText        bool
+	// Pictures are the client's window after each press that asked for one.
+	Pictures    []reportPicture
+	Screenshot  *reportImage
+	NoShot      string
+	ViewText    string
+	HasViewText bool
+}
+
+// reportPicture is a picture of the client's window after a press: the
+// press's button and the picture's name for its caption, and the picture or
+// why there is none.
+type reportPicture struct {
+	Button  string
+	Name    string
+	Image   *reportImage
+	Note    string
+	Missing string
 }
 
 type reportCheck struct {
@@ -204,6 +217,24 @@ func reportGroupOf(dir, surface string, check Check, ran map[string]RanScenario)
 		group.NoViewImage = "There is no image of this scenario's view, because the driver said: " + strings.TrimPrefix(said, "no image: ")
 	default:
 		group.NoViewImage = "The run's folder holds no image of this scenario's view: the driver could not find the view's area, and its line with \"view image:\" in the client's log says why."
+	}
+	for _, pressed := range PressPictures(dir, check.Scenario, surface) {
+		picture := reportPicture{Button: pressed.Button, Name: pressed.Picture}
+		switch {
+		case pressed.Path == "":
+			picture.Missing = "There is no picture, because the driver said: " + strings.TrimPrefix(pressed.Said, "no picture: ")
+		default:
+			if image, ok := embed(pressed.Path); ok {
+				image.Width = cssWidth(pressed.Path)
+				picture.Image = &image
+			} else {
+				picture.Missing = tooLarge(pressed.Path)
+			}
+			if note, ok := strings.CutPrefix(pressed.Said, "written; "); ok {
+				picture.Note = note
+			}
+		}
+		group.Pictures = append(group.Pictures, picture)
 	}
 	return group
 }

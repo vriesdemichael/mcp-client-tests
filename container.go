@@ -76,7 +76,7 @@ func loadEnv(path string) error {
 // tab-separated:
 //
 //	<scenario>	say	<message>
-//	<scenario>	press	<button>	<text of the view it is in, or empty>
+//	<scenario>	press	<button>	<text of the view it is in, or empty>	<picture's name, or empty>
 //	<scenario>	await	<tool the view calls>	<argument the call carries>
 func runScenarios(_ []string) error {
 	config, err := record.LoadConfig(configFile)
@@ -89,7 +89,7 @@ func runScenarios(_ []string) error {
 			case step.Say != "":
 				fmt.Printf("%s\tsay\t%s\t\n", scenario.Name, step.Say)
 			case step.Press != nil:
-				fmt.Printf("%s\tpress\t%s\t%s\n", scenario.Name, step.Press.Button, step.Press.ViewText)
+				fmt.Printf("%s\tpress\t%s\t%s\t%s\n", scenario.Name, step.Press.Button, step.Press.ViewText, step.Press.Picture)
 			case step.AwaitViewCall != nil:
 				fmt.Printf("%s\tawait\t%s\t%s\n", scenario.Name, step.AwaitViewCall.Tool, step.AwaitViewCall.Argument)
 			}

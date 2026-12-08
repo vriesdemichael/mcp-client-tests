@@ -469,6 +469,21 @@ def view_image(page, path):
                 pass
 
 
+# Scrolls the conversation to its end, when there is more below what is in
+# sight: its scroller is the tallest element in it, or around it, that
+# scrolls. Returns how far it scrolled.
+TO_THE_END = """(el) => {
+  const scrolls = (n) => /(auto|scroll)/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1;
+  const candidates = [...el.querySelectorAll("*"), el];
+  for (let n = el.parentElement; n; n = n.parentElement) candidates.push(n);
+  const scroller = candidates.filter(scrolls).sort((a, b) => b.clientHeight - a.clientHeight)[0];
+  if (!scroller) return 0;
+  const rest = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+  if (rest <= 2) return 0;
+  scroller.scrollTop = scroller.scrollHeight;
+  return rest;
+}"""
+
 # How much of the conversation is out of sight: what its scroller, the
 # nearest ancestor of the element that scrolls, holds beyond its height.
 UNSEEN = """(el) => {
@@ -492,6 +507,86 @@ COMPOSER_TOP = """(el) => {
   }
   return top;
 }"""
+
+
+def settled_picture(shoot, path):
+    """Takes screenshots until five in a row are the same, three tenths of a
+    second apart, and writes the last to path; after 15 s it writes the last
+    one and says the window was still changing."""
+    deadline = time.time() + 15
+    shots = []
+    while time.time() < deadline:
+        shots = (shots + [shoot()])[-5:]
+        if len(shots) == 5 and all(shot == shots[0] for shot in shots):
+            with open(path, "wb") as out:
+                out.write(shots[4])
+            return "written"
+        time.sleep(0.3)
+    if not shots:
+        return "no picture: no screenshot could be taken"
+    with open(path, "wb") as out:
+        out.write(shots[-1])
+    return "written; the window was still changing after 15 s"
+
+
+def external_opens():
+    """How many times the app's log says it handed something to the system
+    to open (openExternal), such as a link it does not show itself."""
+    try:
+        with open("/out/app.log", errors="replace") as log_file:
+            return log_file.read().count("method=openExternal")
+    except OSError:
+        return 0
+
+
+def press_picture(page, windows_before, targets_before, externals_before, windows, pressed, stem, step):
+    """Keeps a picture of the app's window once a press has had its effect:
+    stem.png, the whole window at device pixels, and stem.json, the press's
+    button and what happened. The app opens a link, or a view in full screen,
+    in a page of its own beside the conversation, which can take seconds to
+    load, so the driver first waits up to 5 s for a new target of the app's
+    debugging port. Then the press has had its effect when the window stops
+    changing (settled_picture). When the press opened a window of its own,
+    the picture is of that window. A picture that cannot be taken costs the
+    picture, never the run."""
+    try:
+        new_target = True
+        try:
+            until("a page that the press opened",
+                  lambda: any(t["id"] not in targets_before for t in json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))),
+                  5, 0.2)
+        except TimeoutError:
+            new_target = False  # a press that opens nothing, such as a view's message
+        handed = not new_target and external_opens() > externals_before
+        opened = [w for w in windows() if w not in windows_before]
+        shown = opened[-1] if opened else page
+        said = settled_picture(lambda: shown.screenshot(), stem + ".png")
+        if opened and said.startswith("written"):
+            said += "; of the window that the press opened"
+        elif said.startswith("written"):
+            # What a press adds to the conversation, such as a view's message,
+            # lands below the view, where the app shows a button to scroll
+            # down rather than scrolling. The picture then follows the
+            # conversation to its end, as a person who presses the button.
+            try:
+                scrolled = find(page, "conversation").first.evaluate(TO_THE_END)
+            except Exception:  # noqa: BLE001 - the picture as it was
+                scrolled = 0
+            if scrolled:
+                said = settled_picture(lambda: shown.screenshot(), stem + ".png")
+                if said.startswith("written"):
+                    said += "; the conversation scrolled to its end"
+        if handed and said.startswith("written"):
+            # The app's log says it gave a link to the system's own browser,
+            # which shows outside the app's window, and which the container
+            # does not have.
+            said += "; the app handed the link to the system's browser, outside its window"
+    except Exception as error:  # noqa: BLE001 - the picture is for people
+        said = "no picture: " + (str(error).splitlines()[0] if str(error) else type(error).__name__)
+    with open(stem + ".json", "w") as out:
+        json.dump({"step": step + 1, "button": pressed["button"], "picture": pressed["picture"], "said": said}, out)
+        out.write("\n")
+    log(f"picture {pressed['picture']}: {said}")
 
 
 def runtime_record(version):
@@ -590,6 +685,9 @@ default_tools_approval_mode = "approve"
                 return None
 
             until("the app's page", app_page, 120)
+
+            def windows():
+                return [p for context in browser.contexts for p in context.pages]
             page = app_page()
             if CALIBRATE:
                 os.makedirs("/out/calibrate", exist_ok=True)
@@ -663,11 +761,18 @@ default_tools_approval_mode = "approve"
                                 raise TimeoutError(f"timed out waiting for the answer to {message}")
                         elif scripted.get("press"):
                             since = now()
+                            windows_before = set(windows())
+                            pages_before = {t["id"] for t in json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))}
+                            externals_before = external_opens()
                             try:
                                 press(scripted["press"], targets_before)
                             except RuntimeError:
                                 status = "failed"
                                 raise
+                            if scripted["press"].get("picture"):
+                                press_picture(page, windows_before, pages_before, externals_before, windows, scripted["press"],
+                                              f"/out/{scenario['name']}-chat.picture-{scripted['press']['picture']}",
+                                              scenario["steps"].index(scripted))
                         elif scripted.get("await_view_call"):
                             awaited = scripted["await_view_call"]
                             waited = subprocess.run([CT, "wait", "-view-call", awaited["tool"], "-argument", awaited.get("argument", ""),

@@ -85,6 +85,26 @@ VS Code and Codex lay a view's webview over the conversation rather than inside 
 
 When a driver cannot find the area, it writes no image and goes on. Its line with `view image:` gives the reason, such as `no image: no line of a tool call above the view (layout target view-call)`. Such a line after a client release means that the layout file needs its view targets repaired.
 
+## Pictures after a press
+
+A press step with a `picture` ([scenarios.md](scenarios.md#press)) asks for a picture of the client's whole window once the press has had its effect, such as the view in full screen, the conversation after a view's message, or what a link opened. Unlike a view's image, the picture is of the window as it is: the driver neither grows the window nor cuts the picture. It is at two image pixels to a CSS pixel, as the view's images are.
+
+The driver takes it inside the scenario, right after the press and before the next step. It decides that the press has had its effect when the window stops changing:
+
+| Client | The window | Stops changing when |
+|---|---|---|
+| VS Code | the page that the surface runs in, through Playwright; a window that the press opened, when it opened one | five screenshots in a row, three tenths of a second apart, are the same |
+| Codex | the app's page, through Playwright; a page that the press opened, when it opened one | first, for up to 5 s, a new target on the app's debugging port, because Codex opens a link, and a view in full screen, in a page of its own beside the conversation, which can take seconds to load; then five screenshots in a row, three tenths of a second apart, are the same |
+| Claude Desktop | the app's X window, cut from the screen with ImageMagick's `import` | five screenshots in a row, three tenths of a second apart, differ by no more than 1000 screen pixels, which is what a blinking caret in the message box changes |
+
+Codex shows what a press adds to the conversation, such as a view's message, below the view, and draws a button to scroll down instead of scrolling to it. So when the conversation holds more below what is in sight, Codex's driver scrolls it to its end, as a person who presses that button, waits again until the window stops changing, and says `the conversation scrolled to its end`.
+
+Codex opens an `https` link in a browser beside the conversation, which the picture shows. It hands an `http` link to the system's own browser instead, and its log says `openExternal`; that browser shows outside the app's window, and the container has none. The picture then shows the window without the link, and the driver says `the app handed the link to the system's browser, outside its window`.
+
+When the window is still changing after 15 seconds, the driver keeps the last screenshot and says so. The next step, such as an `await_view_call` for what the press made the view call, then waits as it always does, so the record does not depend on the picture. A picture that cannot be taken costs only the picture.
+
+The driver writes `<scenario>-<surface>.picture-<name>.json` beside it, and prints a line `picture <name>: written`, `picture <name>: written; <note>` or `picture <name>: no picture: <why>`. The report shows the pictures under the view's image, each named by its button and its picture's name.
+
 ## What the clients download at run time
 
 A pinned client still fetches some things while it runs, such as vendor flags, and Claude Desktop's Claude Code engine. `runtime.json` names what the client got, where the driver can see it. These downloads are why a run needs internet access, and why a client can change a little between two runs of the same pinned version ([assumptions.md](../assumptions.md)).

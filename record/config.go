@@ -111,6 +111,10 @@ func (c Call) script() (string, error) {
 type Press struct {
 	Button   string `json:"button"`
 	ViewText string `json:"view_text,omitempty"`
+	// Picture, when given, names a picture of the client's whole window that
+	// the driver takes once the press has had its effect:
+	// <scenario>-<surface>.picture-<name>.png.
+	Picture string `json:"picture,omitempty"`
 }
 
 // ViewCall is a tool a view calls, with an argument that marks the call.
@@ -255,6 +259,8 @@ var (
 	serverName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 	// scenarioName is a name that can start a check's id and a file's name.
 	scenarioName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+	// pictureName is a name that ends a picture's file name.
+	pictureName = regexp.MustCompile(`^[a-z0-9_]+$`)
 	// toolName is what a script's tool may be: names, or alternatives a|b.
 	toolName = regexp.MustCompile(`^[\w.|-]+$`)
 	// variable is a ${NAME} that the run fills in before a scenario runs.
@@ -336,6 +342,7 @@ func (s Scenario) problems(where string) []string {
 		}
 	}
 	says := 0
+	pictures := map[string]int{}
 	for i, step := range s.Steps {
 		given := []string{}
 		if step.Call != nil {
@@ -369,8 +376,13 @@ func (s Scenario) problems(where string) []string {
 			if problem := scriptProblem(step.Say); problem != "" {
 				add("step %d, say: %s", i+1, problem)
 			}
-		case step.Press != nil && step.Press.Button == "":
-			add("step %d, press: button missing. Give the button's name, as a screen reader reads it.", i+1)
+		case step.Press != nil:
+			if step.Press.Button == "" {
+				add("step %d, press: button missing. Give the button's name, as a screen reader reads it.", i+1)
+			}
+			if problem := pictureProblem(step.Press.Picture, pictures, i); problem != "" {
+				add("step %d, press: picture: %s", i+1, problem)
+			}
 		case step.AwaitViewCall != nil && step.AwaitViewCall.Tool == "":
 			add("step %d, await_view_call: tool missing. Give the tool that the view calls.", i+1)
 		}
@@ -400,6 +412,25 @@ func (s Scenario) problems(where string) []string {
 		}
 	}
 	return out
+}
+
+// pictureProblem is what is wrong with a press's picture name, or "": name is
+// the picture's, step the press's index, and seen the steps of the
+// scenario's pictures so far, which it adds this one to.
+func pictureProblem(name string, seen map[string]int, step int) string {
+	switch {
+	case name == "":
+		return ""
+	case !pictureName.MatchString(name):
+		return fmt.Sprintf("%q holds characters other than lower case letters, digits and _. The name ends the picture's file name, such as show_note-chat.picture-fullscreen.png.", name)
+	case name == "view":
+		return "\"view\" is the name of the view's own image. Give the picture another name, such as fullscreen."
+	}
+	if first, ok := seen[name]; ok {
+		return fmt.Sprintf("%q is also step %d's picture. Each picture of a scenario needs a name of its own, because the name ends its file's name.", name, first+1)
+	}
+	seen[name] = step
+	return ""
 }
 
 // scriptedTools are the tools that the scenario's scripts name, each
