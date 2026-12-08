@@ -115,7 +115,7 @@ A client needs these pieces. Each one names where it goes.
 | `docs/clienttests.schema.json` | the JSON Schema of `clienttests.json`, which the site serves for editors; a test fails when it and `record/config.go` describe different fields |
 | `clients/<client>/` | each client's driver, entrypoint and layout files |
 | `example/` | the harness's own test server, a Go module of its own, and its consumer folder: what CI runs in every client, and the worked example for consumers |
-| `probe/` | the probe, a Go module of its own, whose view measures every host row a view can measure without a person and reports in the host-report shape, and its consumer folder, which CI runs in every client; `probe/images/` holds the picture of its card in each client surface, and `probe/history/` the expected files and pictures of the client versions pinned before |
+| `probe/` | the probe, a Go module of its own, whose view measures every host row a view can measure without a person and reports in the host-report shape, with a second view, the showcase, which measures nothing and shows what a client lets a view draw and offer; and its consumer folder, which CI runs in every client; `probe/images/` holds the picture of its card in each client surface, and `probe/history/` the expected files and pictures of the client versions pinned before |
 | `action.yml` | the GitHub Action, which runs a consumer folder in the clients, one Compose project each (`docs/agents/github-action.md`) |
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |

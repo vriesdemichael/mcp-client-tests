@@ -1,7 +1,8 @@
-# The server's image needs its Go source and its page alone (Dockerfile).
+# The server's image needs its Go source and its pages alone (Dockerfile).
 *
 !go.mod
 !go.sum
 !*.go
 !page.html
+!showcase.html
 *_test.go

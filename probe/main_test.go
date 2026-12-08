@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -53,6 +55,7 @@ func TestServer(t *testing.T) {
 			t.Run("the tools answer as the page expects", func(t *testing.T) { checkResults(t, session) })
 			t.Run("the page is a view that declares the listed address", func(t *testing.T) { checkPage(t, session) })
 			t.Run("the page's reads give what it compares them with", func(t *testing.T) { checkFixtures(t, session) })
+			t.Run("the showcase is a view with its picture", func(t *testing.T) { checkShowcase(t, session) })
 		})
 	}
 }
@@ -73,6 +76,7 @@ func checkTools(t *testing.T, session *mcp.ClientSession) {
 		"probe_echo":       app,
 		"probe_meta":       app,
 		"probe_model_only": map[string]any{"visibility": []any{"model"}},
+		"probe_showcase":   map[string]any{"resourceUri": showcaseURI},
 	}
 	if got, wanted := asJSON(t, ui), asJSON(t, want); got != wanted {
 		t.Errorf("the tools' _meta.ui are %s, want %s", got, wanted)
@@ -106,6 +110,9 @@ func checkResults(t *testing.T, session *mcp.ClientSession) {
 	}
 	if got := asJSON(t, call(t, session, "probe_model_only", map[string]any{}).StructuredContent); got != `{"reached":true}` {
 		t.Errorf("probe_model_only answered %s", got)
+	}
+	if got := asJSON(t, call(t, session, "probe_showcase", map[string]any{"label": "showcase"}).StructuredContent); got != `{"label":"showcase","summary":"four pictures, five buttons and a line from the server."}` {
+		t.Errorf("probe_showcase answered %s", got)
 	}
 
 	for _, kib := range []int{64, mostMetaKiB} {
@@ -202,6 +209,100 @@ func checkFixtures(t *testing.T, session *mcp.ClientSession) {
 	}
 }
 
+// The showcase is a view of its own, which asks to draw pictures from the
+// listed address, is served with its settings, and reads the picture that
+// the server serves at the listed address too. Its scenario waits for its
+// call of probe_echo and for its title.
+func checkShowcase(t *testing.T, session *mcp.ClientSession) {
+	read, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: showcaseURI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read.Contents) != 1 || read.Contents[0].MIMEType != viewMIMEType {
+		t.Fatalf("the showcase reads as %s, want one %s", asJSON(t, read), viewMIMEType)
+	}
+	content := read.Contents[0]
+	if got, want := asJSON(t, content.Meta["ui"]), `{"csp":{"resourceDomains":["`+listed+`"]}}`; got != want {
+		t.Errorf("the showcase's _meta.ui is %s, want %s", got, want)
+	}
+	for _, want := range []string{
+		`"listed":"` + listed + `"`, `"picture":"data:image/png;base64,`, "<h1>Probe showcase</h1>",
+		`ANSWER_TOOL = "probe_echo"`, "arguments: { token: ANSWER }", `"ui://probe/picture.png"`, `"/probe/picture.png"`,
+	} {
+		if !strings.Contains(content.Text, want) {
+			t.Errorf("the showcase lacks %s", want)
+		}
+	}
+	if strings.Contains(content.Text, settingsMark) {
+		t.Error("the showcase is served without its settings")
+	}
+	for _, want := range showcaseWaits(t) {
+		if !strings.Contains(content.Text, want) {
+			t.Errorf("clienttests.json waits for %q, which the showcase does not make", want)
+		}
+	}
+	shown, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: showcasePictureURI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := shown.Contents[0]; c.MIMEType != "image/png" || !bytes.Equal(c.Blob, picture) {
+		t.Errorf("the showcase's picture reads as %s", asJSON(t, c))
+	}
+}
+
+// showcaseWaits are what the scenario probe_showcase waits for: the text its
+// view shows and the tool of the view's call.
+func showcaseWaits(t *testing.T) []string {
+	t.Helper()
+	content, err := os.ReadFile("clienttests.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Scenarios []struct {
+			Name           string   `json:"name"`
+			ExpectViewText []string `json:"expect_view_text"`
+			Steps          []struct {
+				AwaitViewCall *struct {
+					Tool, Argument string
+				} `json:"await_view_call"`
+			} `json:"steps"`
+		} `json:"scenarios"`
+	}
+	if err := json.Unmarshal(content, &config); err != nil {
+		t.Fatal(err)
+	}
+	for _, scenario := range config.Scenarios {
+		if scenario.Name != "probe_showcase" {
+			continue
+		}
+		waits := append([]string(nil), scenario.ExpectViewText...)
+		for _, step := range scenario.Steps {
+			if step.AwaitViewCall != nil {
+				waits = append(waits, `ANSWER_TOOL = "`+step.AwaitViewCall.Tool+`"`, "arguments: { "+step.AwaitViewCall.Argument+": ANSWER }")
+			}
+		}
+		return waits
+	}
+	t.Fatal("clienttests.json has no scenario probe_showcase")
+	return nil
+}
+
+// The showcase's picture is a real one, the same bytes every time, at twice
+// the size the showcase shows it.
+func TestThePictureIsALandscape(t *testing.T) {
+	config, err := png.DecodeConfig(bytes.NewReader(picture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Width != pictureWidth || config.Height != pictureHeight {
+		t.Errorf("the picture is %dx%d, want %dx%d", config.Width, config.Height, pictureWidth, pictureHeight)
+	}
+	if !bytes.Equal(landscape(), picture) {
+		t.Error("the picture is not the same twice")
+	}
+}
+
 // The listed address is this server's HTTP handler, which answers the page's
 // fetch and picture, and a browser's question before either.
 func TestTheListedAddressAnswersThePage(t *testing.T) {
@@ -234,8 +335,10 @@ func TestTheListedAddressAnswersThePage(t *testing.T) {
 	if ping := get(http.MethodGet, "/probe/ping"); ping.status != http.StatusNoContent || ping.header.Get("Access-Control-Allow-Origin") != "*" {
 		t.Errorf("/probe/ping answered %d", ping.status)
 	}
-	if picture := get(http.MethodGet, "/probe/pixel.png"); picture.status != http.StatusOK || picture.header.Get("Content-Type") != "image/png" || picture.body != string(pixel) {
-		t.Errorf("/probe/pixel.png answered %d, %s, %d bytes", picture.status, picture.header.Get("Content-Type"), len(picture.body))
+	for path, want := range map[string][]byte{"/probe/pixel.png": pixel, "/probe/picture.png": picture} {
+		if got := get(http.MethodGet, path); got.status != http.StatusOK || got.header.Get("Content-Type") != "image/png" || got.body != string(want) {
+			t.Errorf("%s answered %d, %s, %d bytes", path, got.status, got.header.Get("Content-Type"), len(got.body))
+		}
 	}
 	if asked := get(http.MethodOptions, "/probe/ping"); asked.status != http.StatusNoContent || asked.header.Get("Access-Control-Allow-Private-Network") != "true" {
 		t.Errorf("a browser's question answered %d", asked.status)

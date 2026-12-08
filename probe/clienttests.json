@@ -78,6 +78,17 @@
       "expect": [
         { "label": "probe gives back its arguments", "path": "arguments.label", "equals": "links" }
       ]
+    },
+    {
+      "name": "probe_showcase",
+      "title": "probe_showcase: what this client lets a view draw and offer, shown as an app shows it",
+      "steps": [
+        { "call": { "tool": "probe_showcase", "arguments": { "label": "the showcase" } } },
+        { "await_view_call": { "tool": "probe_echo", "argument": "token" } }
+      ],
+      "expect_view_text": [
+        "Probe showcase"
+      ]
     }
   ]
 }
