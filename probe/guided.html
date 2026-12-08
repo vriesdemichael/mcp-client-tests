@@ -111,6 +111,9 @@ const SHAPE = "mcp-client-tests/host-report";
 const SHAPE_VERSION = 1;
 const PROBE = { name: "mcp-client-tests client check", version: "1.0.0" };
 const REPORT_TOOL = SETTINGS.report_tool || "probe_report";
+// How long the check waits after a press or an answer before it saves, so a
+// few quick clicks make one save.
+const SAVE_DELAY_MS = 1200;
 const PROTOCOL_VERSION = "2026-01-26";
 const CONNECT_TIMEOUT_MS = 10000;
 const CHECK_TIMEOUT_MS = 8000;
@@ -219,6 +222,14 @@ const report = {
   policy_violations: violations,
   methods: {},
   client: { user_agent: navigator.userAgent },
+  // One run of the check: each save of it replaces the one before.
+  run_id: (crypto.randomUUID && crypto.randomUUID()) || "run-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
+  // The furthest step the person reached, and whether they sent the result.
+  reached: 0,
+  finished: false,
+  saves: 0,
+  // The way the last save reached the server: "tool call" or "post".
+  delivery: null,
 };
 
 const host = { name: "", capabilities: {}, modes: [], mode: "inline", fullscreenCopy: false };
@@ -348,6 +359,7 @@ async function automatic() {
   report.checks.tool_input = inputGiven === null ? row("not here", "", "no tool input arrived") : row("works", JSON.stringify(inputGiven));
   await Promise.all([loadPictures(), checkToolCall(), checkModelOnly()]);
   render();
+  save();
 }
 
 // ---- The steps
@@ -483,16 +495,82 @@ const BEHIND = [
   ["tool_input", "Shows the app what the model asked for", { works: ["Works", "good"] }],
 ];
 
+// ---- Saving
+
+// The check saves its report as the person goes, so an unfinished run still
+// counts: once its own checks are done, after each press and answer, when the
+// page is hidden, and when the person sends the result. It saves as a tool
+// call through the host, and where the host does not pass that on, it posts
+// the report straight to the server's own address, which the page declares in
+// its policy. The way that worked is part of the report.
+
+let saveTimer = null;
+let saving = null;
+let saveAgain = false;
+
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, SAVE_DELAY_MS);
+}
+
+function save() {
+  clearTimeout(saveTimer);
+  if (saving) {
+    saveAgain = true;
+    return saving;
+  }
+  saving = (async () => {
+    let reached = false;
+    do {
+      saveAgain = false;
+      report.measured_at = new Date().toISOString();
+      report.saves += 1;
+      reached = await deliver(JSON.parse(JSON.stringify(report)));
+    } while (saveAgain);
+    saving = null;
+    return reached;
+  })();
+  return saving;
+}
+
+async function deliver(copy) {
+  if (report.delivery !== "post") {
+    try {
+      const answer = await tried("tools/call", { name: REPORT_TOOL, arguments: { report: copy } });
+      if (!answer.isError) {
+        report.delivery = "tool call";
+        return true;
+      }
+    } catch {
+      // The host did not pass the call on: try the server's own address.
+    }
+  }
+  if (!SETTINGS.listed) return false;
+  try {
+    // text/plain keeps this a simple request, with no preflight.
+    const response = await fetch(SETTINGS.listed + "/probe/report", {
+      method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(copy),
+      credentials: "omit", keepalive: true, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    if (response.ok) {
+      report.delivery = "post";
+      return true;
+    }
+  } catch {
+    // Neither way reached the server.
+  }
+  return false;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && report.saves > 0) save();
+});
+
 async function send() {
   state.sending = true;
   render();
-  report.measured_at = new Date().toISOString();
-  try {
-    await tried("tools/call", { name: REPORT_TOOL, arguments: { report: JSON.parse(JSON.stringify(report)) } });
-    state.sent = true;
-  } catch {
-    state.sent = false;
-  }
+  report.finished = true;
+  state.sent = await save();
   state.sending = false;
   render();
 }
@@ -551,7 +629,7 @@ function welcome() {
     el("div", { class: "icon" }, icon("spark", 22)),
     el("h1", {}, "What can apps do in " + hostName() + "?"),
     el("p", { class: "lead" }, "Six short steps. You press a button, then say what you saw. Some steps need nothing from you at all."),
-    el("p", { class: "small" }, "Nothing leaves this page until you choose to send the result at the end."),
+    el("p", { class: "small" }, "The check saves what it finds as you go, so even an unfinished run helps. It saves no conversation and nothing about your account."),
     el("div", { class: "row" }, el("button", { class: "primary", type: "button", onclick: () => go(1) }, "Start")));
 }
 
@@ -582,14 +660,17 @@ function options(step) {
   const question = typeof step.question === "function" ? step.question() : step.question;
   return el("div", { class: "question" }, el("b", {}, question),
     el("div", { class: "options", role: "group", "aria-label": question }, ...step.options.map(([id, label]) =>
-      el("button", { class: "option", type: "button", "aria-pressed": report.answers[step.id] === id ? "true" : "false", onclick: () => { report.answers[step.id] = id; render(); } }, label))));
+      el("button", { class: "option", type: "button", "aria-pressed": report.answers[step.id] === id ? "true" : "false", onclick: () => { report.answers[step.id] = id; render(); saveSoon(); } }, label))));
 }
 
 function clipboardPart() {
   if (!did.clipboard) return null;
   const pasted = state.pasted.trim().toLowerCase();
   const matched = pasted === word.clipboard;
-  if (matched) report.answers.clipboard = "pasted";
+  if (matched && report.answers.clipboard !== "pasted") {
+    report.answers.clipboard = "pasted";
+    saveSoon();
+  }
   return el("div", { class: "question" },
     el("b", {}, "Now paste it here:"),
     el("input", {
@@ -599,7 +680,7 @@ function clipboardPart() {
     matched ? el("div", { class: "said" }, icon("check", 18), el("span", { class: "result", "data-kind": "good" }, "That's the word. Copying works.")) :
       pasted ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "partly" }, "That isn't the word the check copied. Press Copy a word, then paste again.")) : null,
     matched ? null :
-      el("button", { class: "quiet", type: "button", onclick: () => { report.answers.clipboard = "could_not"; go(state.at + 1); } }, "Nothing pastes"));
+      el("button", { class: "quiet", type: "button", onclick: () => { report.answers.clipboard = "could_not"; saveSoon(); go(state.at + 1); } }, "Nothing pastes"));
 }
 
 function stepView(step) {
@@ -622,6 +703,7 @@ function stepView(step) {
           did[step.id] = true;
           await running;
           render();
+          saveSoon();
         },
       }, step.action.label)));
     }
@@ -671,11 +753,13 @@ function summaryView() {
     behind.length ? el("h3", {}, "What the check found by itself") : null,
     behind.length ? el("div", { class: "tiles" }, ...behind) : null,
     el("details", {},
-      el("summary", {}, "What the result holds"),
+      el("summary", {}, "What the check saves"),
       el("ul", {},
         el("li", {}, "What you answered, and what the app said back to each step"),
         el("li", {}, "The app's name and version, and your browser's version"),
-        el("li", {}, "No conversation, and nothing about your account"))),
+        el("li", {}, "No conversation, and nothing about your account"),
+        el("li", {}, "It saved as you went; sending marks your run as complete"))),
+    el("p", { class: "small" }, report.delivery ? "Saved as you went." : report.saves > 0 ? "The check couldn't save yet: " + hostName() + " didn't pass its report on." : "Saving…"),
     el("div", { class: "footer" },
       el("button", { class: "quiet", type: "button", onclick: () => go(STEPS.length) }, "Back"),
       sending));
@@ -713,8 +797,12 @@ function renderSoon() {
 
 function go(at) {
   state.at = Math.max(0, Math.min(at, STEPS.length + 1));
+  if (state.at > report.reached) {
+    report.reached = state.at;
+    saveSoon();
+  }
   const step = STEPS[state.at - 1];
-  if (step && step.enter && step.offered()) step.enter().then(render);
+  if (step && step.enter && step.offered()) step.enter().then(() => { render(); saveSoon(); });
   render();
   document.getElementById("app").scrollIntoView({ block: "start" });
 }
