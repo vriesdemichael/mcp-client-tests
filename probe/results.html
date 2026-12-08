@@ -28,7 +28,7 @@
 {{range .Groups}}
 <section>
 <h2>{{if .Client}}{{.Client}}{{else}}An app that did not say its name{{end}}{{if .Host}} <span class="muted">· the check met {{.Host}}</span>{{end}} <span class="muted">· {{.Month}}</span></h2>
-<p class="muted">{{.Runs}} run{{if ne .Runs 1}}s{{end}}, {{.Finished}} sent as complete, from {{.First.Format "2 Jan"}} to {{.Last.Format "2 Jan 2006"}}.{{range $via, $n := .Via}} {{$n}} by {{$via}}.{{end}}</p>
+<p class="muted">{{.Runs}} run{{if ne .Runs 1}}s{{end}}, {{.Finished}} sent as complete, from {{.First.Format "2 Jan"}} to {{.Last.Format "2 Jan 2006"}}.{{range $via, $n := .Via}} {{$n}} by {{$via}}.{{end}}{{if .Notes}} {{.Notes}} left a note, which stays with the reports.{{end}}</p>
 {{if .Answers}}<h3>What people answered</h3>
 <div class="scroll"><table><thead><tr><th>Step</th><th>Answers</th></tr></thead><tbody>
 {{range $step, $answers := .Answers}}<tr><td><code>{{$step}}</code></td><td>{{range $answer, $n := $answers}}<span class="count">{{$answer}}: {{$n}}</span> {{end}}</td></tr>

@@ -77,6 +77,8 @@
   .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .picture figcaption { font-size: 12px; margin-top: 4px; line-height: 1.35; }
   .picture figcaption span { display: block; }
+  .note { width: 100%; min-height: 4.5em; margin-top: 4px; padding: 8px 10px; font: inherit; color: inherit; background: var(--g-surface); border: 1px solid var(--g-border); border-radius: var(--g-radius-sm); resize: vertical; }
+  .hint { font-size: 12px; color: var(--g-muted); margin-top: 4px; }
   .paste { width: 100%; margin-top: 10px; padding: 8px 10px; font: inherit; color: inherit; background: var(--g-surface); border: 1px solid var(--g-border); border-radius: var(--g-radius-sm); }
   .word { font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--g-soft); }
   .ask { margin: 8px 0 0; padding: 10px 12px; border-left: 3px solid var(--g-accent); background: var(--g-soft); border-radius: 0; }
@@ -223,6 +225,9 @@ const report = {
   checks: {},
   presses: {},
   answers: {},
+  // What the person wrote in their own words: a note per step, and "general"
+  // for the summary's.
+  notes: {},
   policy_violations: violations,
   methods: {},
   client: { user_agent: navigator.userAgent },
@@ -238,7 +243,7 @@ const report = {
 
 const host = { name: "", capabilities: {}, modes: [], mode: "inline", fullscreenCopy: false };
 const pictures = {};
-const state = { at: 0, sent: null, sending: false, pasted: "" };
+const state = { at: 0, sent: null, sending: false, pasted: "", noteOpen: {} };
 
 let resultCame;
 const resultArrives = new Promise((resolve) => { resultCame = resolve; });
@@ -779,7 +784,7 @@ function clipboardPart() {
   return el("div", { class: "question" },
     el("b", {}, "Now paste it here:"),
     el("input", {
-      class: "paste", type: "text", value: state.pasted, placeholder: "Paste", "aria-label": "Paste the copied word",
+      class: "paste", type: "text", value: state.pasted, placeholder: "Paste", "aria-label": "Paste the copied word", "data-keep": "paste",
       oninput: (event) => { state.pasted = event.target.value; renderSoon(); },
     }),
     // The part keeps four children whatever was typed, so a redraw keeps the
@@ -794,6 +799,40 @@ function waitingLine() {
   return state.waiting
     ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "off" }, "Waiting for " + hostName() + ". If it asks you something, answer it there."))
     : el("div", { hidden: true });
+}
+
+// notePart is a place for the person's own words about a step, or about the
+// whole check: a link that opens it, or the field once open or written in.
+// A note goes into the report as it is typed.
+const NOTE_MOST = 1000;
+
+function notePart(key, prompt, open) {
+  if (!open && !state.noteOpen[key] && !report.notes[key]) {
+    return el("div", {}, el("button", { class: "quiet", type: "button", "data-note": key, onclick: openNote }, "Add a note"));
+  }
+  return el("div", { class: "question" },
+    el("label", { for: "note-" + key }, el("b", {}, prompt)),
+    el("textarea", {
+      id: "note-" + key, class: "note", "data-keep": "note-" + key, maxlength: String(NOTE_MOST),
+      placeholder: "For example, a question the app asked you, or something that looked wrong.",
+      oninput: (event) => {
+        const text = event.target.value.slice(0, NOTE_MOST);
+        if (text.trim()) report.notes[key] = text;
+        else delete report.notes[key];
+        saveSoon();
+      },
+    }, report.notes[key] || ""),
+    el("div", { class: "hint" }, "Your note is saved with the result. Leave out anything private."));
+}
+
+// openNote opens the note of the button's own step, read from the button,
+// so a button that a later drawing kept opens the right one.
+function openNote(event) {
+  const key = event.currentTarget.dataset.note;
+  state.noteOpen[key] = true;
+  render();
+  const field = document.getElementById("note-" + key);
+  if (field) field.focus();
 }
 
 function stepView(step) {
@@ -823,6 +862,7 @@ function stepView(step) {
     if (step.id === "clipboard") parts.push(clipboardPart());
     if (step.options && (did[step.id] || !step.action)) parts.push(options(step));
   }
+  parts.push(notePart(step.id, "Your note on this step"));
   const last = state.at === STEPS.length;
   parts.push(el("div", { class: "footer" },
     el("button", { class: "quiet", type: "button", onclick: () => go(state.at - 1) }, "Back"),
@@ -865,11 +905,13 @@ function summaryView() {
     el("div", { class: "tiles" }, ...tiles),
     behind.length ? el("h3", {}, "What the check found by itself") : null,
     behind.length ? el("div", { class: "tiles" }, ...behind) : null,
+    notePart("general", "Anything else you noticed about this app?", true),
     el("details", {},
       el("summary", {}, "What the check saves"),
       el("ul", {},
         el("li", {}, "What you answered, and what the app said back to each step"),
         el("li", {}, "The app's name and version, and your browser's version"),
+        el("li", {}, "Your notes, if you wrote any"),
         el("li", {}, "No conversation, and nothing about your account"),
         el("li", {}, "It saved as you went; sending marks your run as complete"))),
     el("p", { class: "small" }, report.delivery ? "Saved as you went." : report.saves > 0 ? "The check couldn't save yet: " + hostName() + " didn't pass its report on." : "Saving…"),
@@ -903,7 +945,7 @@ function patch(parent, fresh) {
       parent.replaceChild(node, was);
     } else if (node.nodeType !== Node.ELEMENT_NODE) {
       if (was.textContent !== node.textContent) was.textContent = node.textContent;
-    } else if (was.outerHTML === node.outerHTML || (node.tagName === "INPUT" && was.className === node.className)) {
+    } else if (was.outerHTML === node.outerHTML || ((node.tagName === "INPUT" || node.tagName === "TEXTAREA") && was.getAttribute("data-keep") !== null && was.getAttribute("data-keep") === node.getAttribute("data-keep"))) {
       // Drawn the same: kept.
     } else if (node.tagName === "BUTTON" || node.tagName === "IMG" || node.tagName === "svg") {
       parent.replaceChild(node, was);
@@ -925,13 +967,15 @@ function render() {
   else body = stepView(STEPS[state.at - 1]);
   // The paste field the person is typing in stays the same element, with its
   // focus and caret, even where a redraw replaced the part around it.
-  const typing = app.querySelector(".paste");
-  const focused = typing !== null && document.activeElement === typing;
+  const active = document.activeElement;
+  const typing = active && app.contains(active) && active.hasAttribute("data-keep") ? active : null;
   patch(app, [...header(), body]);
-  const drawn = app.querySelector(".paste");
-  if (typing && drawn && drawn !== typing) {
-    drawn.replaceWith(typing);
-    if (focused) typing.focus();
+  if (typing) {
+    const drawn = app.querySelector('[data-keep="' + typing.getAttribute("data-keep") + '"]');
+    if (drawn && drawn !== typing) {
+      drawn.replaceWith(typing);
+      typing.focus();
+    }
   }
 }
 

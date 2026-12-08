@@ -40,11 +40,15 @@ type ResultGroup struct {
 	Host   string `json:"host"`
 	// Month is when the runs were saved, as 2026-12: a web app reports one
 	// version for months, so the month tells its results apart.
-	Month    string    `json:"month"`
-	Runs     int       `json:"runs"`
-	Finished int       `json:"finished"`
-	First    time.Time `json:"first"`
-	Last     time.Time `json:"last"`
+	Month    string `json:"month"`
+	Runs     int    `json:"runs"`
+	Finished int    `json:"finished"`
+	// Notes counts the runs whose person wrote a note. The notes stay in the
+	// reports folder: free text may hold what a person did not mean to
+	// publish.
+	Notes int       `json:"notes"`
+	First time.Time `json:"first"`
+	Last  time.Time `json:"last"`
 	// Via counts how the reports reached the server: "tool call" or "post".
 	Via map[string]int `json:"via"`
 	// Checks and Presses count each row's statuses, Answers each step's
@@ -94,6 +98,9 @@ func (s *checkStore) summarize() (Results, error) {
 			group.Last = saved.SavedAt
 		}
 		group.Via[saved.Via]++
+		if notes := asMap(saved.Report["notes"]); len(notes) > 0 {
+			group.Notes++
+		}
 		countStatuses(group.Checks, asMap(saved.Report["checks"]))
 		countStatuses(group.Presses, asMap(saved.Report["presses"]))
 		for step, answer := range asMap(saved.Report["answers"]) {

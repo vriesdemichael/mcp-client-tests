@@ -206,7 +206,9 @@ func TestTheResultsAddUp(t *testing.T) {
 			"answers":    map[string]any{"fullscreen": answer},
 		}
 	}
-	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), report("run-bbbbbbbb", false, "nothing")} {
+	noted := report("run-cccccccc", false, "filled")
+	noted["notes"] = map[string]any{"message": "It asked me first: a private remark"}
+	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), report("run-bbbbbbbb", false, "nothing"), noted} {
 		if _, err := session.CallTool(ctx, &mcp.CallToolParams{Name: checkReportTool, Arguments: map[string]any{"report": r}}); err != nil {
 			t.Fatal(err)
 		}
@@ -225,12 +227,12 @@ func TestTheResultsAddUp(t *testing.T) {
 		t.Fatalf("the results are %s", body)
 	}
 	group := results.Groups[0]
-	if group.Client != "checking-client 4.2" || group.Host != "Host 1.0.0" || group.Runs != 2 || group.Finished != 1 ||
-		group.Checks["tools_call"]["works"] != 2 || group.Presses["fullscreen"]["works"] != 2 ||
-		group.Answers["fullscreen"]["filled"] != 1 || group.Answers["fullscreen"]["nothing"] != 1 || group.Via["tool call"] != 2 {
+	if group.Client != "checking-client 4.2" || group.Host != "Host 1.0.0" || group.Runs != 3 || group.Finished != 1 || group.Notes != 1 ||
+		group.Checks["tools_call"]["works"] != 3 || group.Presses["fullscreen"]["works"] != 3 ||
+		group.Answers["fullscreen"]["filled"] != 2 || group.Answers["fullscreen"]["nothing"] != 1 || group.Via["tool call"] != 3 {
 		t.Errorf("the group is %+v", group)
 	}
-	for _, private := range []string{"run-aaaaaaaa", "Mozilla", "user_agent"} {
+	for _, private := range []string{"run-aaaaaaaa", "Mozilla", "user_agent", "private remark"} {
 		if strings.Contains(string(body), private) {
 			t.Errorf("the results give away %q", private)
 		}
@@ -241,7 +243,7 @@ func TestTheResultsAddUp(t *testing.T) {
 	}
 	html, _ := io.ReadAll(page.Body)
 	_ = page.Body.Close()
-	if !strings.Contains(string(html), "checking-client 4.2") || !strings.Contains(string(html), "filled: 1") {
+	if !strings.Contains(string(html), "checking-client 4.2") || !strings.Contains(string(html), "filled: 2") || !strings.Contains(string(html), "1 left a note") {
 		t.Errorf("the page does not show the group: %s", html)
 	}
 }
