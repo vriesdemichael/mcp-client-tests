@@ -221,7 +221,15 @@ func Records(config Config, run Run) []Record {
 		record := Record{Client: run.Account.Client, Version: run.Account.Version, Surface: surface, Mode: run.Account.Mode, Date: ran[0].Start.UTC()}
 		// The client may have connected while it was being set up, before the
 		// first scenario: the last initialize before the surface ended counts.
-		end := ran[len(ran)-1].End
+		// The surface ends with the latest end of its scenarios: a scenario
+		// skipped for its needs is added after those that ran, with the time
+		// the run started.
+		end := ran[0].End
+		for _, r := range ran {
+			if r.End.After(end) {
+				end = r.End
+			}
+		}
 		record.Checks = append(record.Checks, connectionChecks(surfaceExchanges(all, previousEnd, end))...)
 		previousEnd = end
 		for _, scenario := range config.Scenarios {

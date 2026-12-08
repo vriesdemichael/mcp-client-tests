@@ -239,3 +239,36 @@ func TestPressRowsComeFromTheReportTheModelAskedAgainFor(t *testing.T) {
 		t.Errorf("host.press.fullscreen is %+v, want untested", got)
 	}
 }
+
+// A scenario skipped for its needs is added to the account after those that
+// ran, with the time the run started. The surface still ends with the last
+// scenario that ran, so the client's initialize before it counts.
+func TestASkippedScenarioLastDoesNotEndTheSurfaceEarly(t *testing.T) {
+	t.Parallel()
+	config, err := LoadConfig(writeConfig(t, `{"server": "probe", "scenarios": [
+	 {"name": "add", "title": "add", "messages": ["SCRIPT_add"]},
+	 {"name": "later", "title": "later", "messages": ["SCRIPT_add"], "needs": ["other"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 8, 14, 0, 0, 0, time.UTC)
+	at := func(seconds int) time.Time { return start.Add(time.Duration(seconds) * time.Second) }
+	initialize := []byte(`{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"a-client","version":"1"}}}`)
+	answer := []byte(`{"jsonrpc":"2.0","id":0,"result":{}}`)
+	run := Run{
+		Account: Account{Client: "a-client", Version: "1", Scenarios: []RanScenario{
+			{Name: "add", Surface: "chat", Start: at(10), End: at(20), Status: "answered"},
+			{Name: "later", Surface: "chat", Start: at(0), End: at(0), Status: "skipped", Note: "needs [other]"}}},
+		Tap: []tap.Entry{
+			{Time: at(5), Process: 1, From: "client", Message: initialize},
+			{Time: at(5), Process: 1, From: "server", Message: answer},
+		},
+	}
+	rows := hostRowsByID(Records(config, run)[0].Checks)
+	if got := rows["connection.initialize"]; got.Status != Works || got.Value != "a-client 1" {
+		t.Errorf("connection.initialize is %+v, want works: a-client 1", got)
+	}
+	if got := rows["later.ran"]; got.Status != Untested {
+		t.Errorf("later.ran is %+v, want untested", got)
+	}
+}
