@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client check</title>
+<style>
+  /* The guided check takes the host's theme where the host gives one, with a
+     plain light or dark fallback for each colour. A result is always a word
+     as well as a colour. */
+  :root {
+    color-scheme: light dark;
+    --g-text: var(--color-text-primary, CanvasText);
+    --g-muted: var(--color-text-secondary, color-mix(in srgb, CanvasText 64%, Canvas));
+    --g-surface: var(--color-background-primary, Canvas);
+    --g-soft: var(--color-background-secondary, color-mix(in srgb, CanvasText 5%, Canvas));
+    --g-border: var(--color-border-primary, color-mix(in srgb, CanvasText 15%, transparent));
+    --g-accent: var(--color-text-info, light-dark(#2f5bd3, #8fb0ff));
+    --g-good: var(--color-text-success, light-dark(#1a7f37, #4ac26b));
+    --g-warn: var(--color-text-warning, light-dark(#8a5a00, #d6a23a));
+    --g-bad: var(--color-text-danger, light-dark(#b42318, #f07a6f));
+    --g-radius: var(--border-radius-lg, 12px);
+    --g-radius-sm: var(--border-radius-md, 8px);
+    --g-font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 2px; font: 14px/1.5 var(--g-font); color: var(--g-text); background: transparent; }
+  main { border: 1px solid var(--g-border); border-radius: var(--g-radius); background: var(--g-surface); overflow: hidden; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 12px 16px 0; }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .brand svg { flex: none; color: var(--g-accent); }
+  .brand b { font-weight: 600; white-space: nowrap; }
+  .brand span { color: var(--g-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .count { color: var(--g-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bar { display: flex; gap: 4px; padding: 10px 16px 0; }
+  .bar i { flex: 1; height: 3px; border-radius: 2px; background: var(--g-border); }
+  .bar i.done { background: var(--g-accent); }
+  .bar i.now { background: color-mix(in srgb, var(--g-accent) 45%, var(--g-border)); }
+  .step { padding: 16px 16px 14px; }
+  @media (prefers-reduced-motion: no-preference) { .step { animation: arrive 180ms ease-out; } }
+  @keyframes arrive { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--g-soft); color: var(--g-accent); margin-bottom: 10px; }
+  h1, h2 { font-size: 17px; line-height: 1.3; margin: 0 0 4px; font-weight: 600; }
+  h3 { font-size: 12px; font-weight: 600; color: var(--g-muted); margin: 14px 0 6px; }
+  p { margin: 0 0 12px; }
+  .lead { color: var(--g-muted); }
+  .small { font-size: 12px; color: var(--g-muted); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 0; border-radius: var(--g-radius-sm); background: var(--g-text); color: var(--g-surface); font-weight: 600; }
+  .primary:disabled { opacity: 0.45; cursor: default; }
+  .secondary { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--g-border); border-radius: var(--g-radius-sm); background: none; }
+  .secondary:hover { border-color: var(--g-muted); }
+  .quiet { padding: 6px 2px; border: 0; background: none; color: var(--g-muted); }
+  /* With the whole window, the card keeps a readable width in the middle. */
+  html[data-mode="fullscreen"] body { max-width: none !important; min-height: 100vh; display: grid; align-items: start; justify-items: center; padding: 6vh 16px; }
+  html[data-mode="fullscreen"] main { width: min(100%, 640px); }
+  .quiet:hover { color: var(--g-text); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--g-accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--g-border); }
+  .question { margin-top: 14px; }
+  .question > b { display: block; font-weight: 600; margin-bottom: 8px; }
+  .options { display: grid; gap: 6px; }
+  .option { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 12px; border: 1px solid var(--g-border); border-radius: var(--g-radius-sm); background: none; }
+  .option::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--g-muted); }
+  .option[aria-pressed="true"] { border-color: var(--g-accent); background: color-mix(in srgb, var(--g-accent) 9%, transparent); }
+  .option[aria-pressed="true"]::before { border-color: var(--g-accent); background: radial-gradient(circle, var(--g-accent) 0 3.5px, transparent 4px); }
+  .said { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: var(--g-radius-sm); background: var(--g-soft); }
+  .result { font-weight: 600; }
+  [data-kind="good"] { color: var(--g-good); }
+  [data-kind="partly"] { color: var(--g-warn); }
+  [data-kind="off"] { color: var(--g-muted); }
+  [data-kind="bad"] { color: var(--g-bad); }
+  .pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin: 4px 0 2px; }
+  .picture { margin: 0; }
+  .frame { aspect-ratio: 4 / 3; border-radius: var(--g-radius-sm); overflow: hidden; background: var(--g-soft); display: grid; place-items: center; color: var(--g-muted); border: 1px solid var(--g-border); }
+  .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .picture figcaption { font-size: 12px; margin-top: 4px; line-height: 1.35; }
+  .picture figcaption span { display: block; }
+  .paste { width: 100%; margin-top: 10px; padding: 8px 10px; font: inherit; color: inherit; background: var(--g-surface); border: 1px solid var(--g-border); border-radius: var(--g-radius-sm); }
+  .word { font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--g-soft); }
+  .ask { margin: 8px 0 0; padding: 10px 12px; border-left: 3px solid var(--g-accent); background: var(--g-soft); border-radius: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 4px; }
+  .tile { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--g-border); border-radius: var(--g-radius-sm); }
+  .tile svg { flex: none; margin-top: 2px; color: var(--g-muted); }
+  .tile div { min-width: 0; }
+  .tile b { display: block; font-weight: 600; line-height: 1.3; }
+  .tile .result { font-size: 13px; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--g-muted); }
+  details ul { margin: 6px 0 0; padding-left: 18px; color: var(--g-muted); font-size: 13px; }
+  .sent { display: flex; gap: 8px; align-items: center; color: var(--g-good); font-weight: 600; }
+  @media (max-width: 300px) {
+    .top, .bar, .step { padding-left: 12px; padding-right: 12px; }
+    .primary { width: 100%; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<script>
+// The guided check: the probe's view for a person. It walks the person
+// through what an app may ask of the app it runs in, one step at a time: it
+// presses, measures the host's answer, and asks the person what they saw. At
+// the end it shows what it found and sends its report to the server only when
+// the person asks it to. It speaks MCP Apps itself: JSON-RPC 2.0 over
+// postMessage with the host, as page.html does.
+
+const SETTINGS = /*PROBE_SETTINGS*/{};
+const SHAPE = "mcp-client-tests/host-report";
+const SHAPE_VERSION = 1;
+const PROBE = { name: "mcp-client-tests client check", version: "1.0.0" };
+const REPORT_TOOL = SETTINGS.report_tool || "probe_report";
+const PROTOCOL_VERSION = "2026-01-26";
+const CONNECT_TIMEOUT_MS = 10000;
+const CHECK_TIMEOUT_MS = 8000;
+const RESULT_WAIT_MS = 6000;
+// An address the page declares nowhere, and which never resolves.
+const UNLISTED = "https://probe-unlisted.invalid";
+// A page reserved for documentation, so the link opens nothing of anyone's.
+const LINK = "https://example.com/?mcp-client-check";
+const MESSAGE = "Hello from the client check. You can ignore this message.";
+const WORDS = ["marmalade", "lighthouse", "origami", "tangerine", "harmonica", "pelican", "meadow", "lantern", "pistachio", "glacier"];
+const pick = () => WORDS[Math.floor(Math.random() * WORDS.length)];
+const word = { context: pick(), clipboard: "" };
+do word.clipboard = pick(); while (word.clipboard === word.context);
+
+// ---- The bridge to the host
+
+let nextID = 1;
+const pending = new Map();
+const listeners = new Map();
+const post = (message) => window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*");
+
+function request(method, params, timeout) {
+  const id = nextID++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      const error = new Error("no answer within " + Math.round(timeout / 1000) + " s");
+      error.unanswered = true;
+      reject(error);
+    }, timeout);
+    pending.set(id, {
+      resolve: (value) => { clearTimeout(timer); resolve(value || {}); },
+      reject: (error) => { clearTimeout(timer); reject(error); },
+    });
+    post({ id, method, params });
+  });
+}
+
+async function tried(method, params, timeout) {
+  const key = method === "tools/call" ? method + " " + params.name : method;
+  try {
+    const result = await request(method, params, timeout || CHECK_TIMEOUT_MS);
+    report.methods[key] = "answered";
+    return result;
+  } catch (error) {
+    report.methods[key] = error.unanswered ? "no answer" : error.code === -32601 ? "unknown" : "refused";
+    throw error;
+  }
+}
+
+function why(error, method) {
+  if (!error) return "";
+  if (error.unanswered) return error.message;
+  if (error.code === -32601) return "the host does not know " + method;
+  return "refused" + (error.code !== undefined ? " (" + error.code + ")" : "") + ": " + String(error.message).split("\n")[0].slice(0, 160);
+}
+
+function on(method, listener) {
+  listeners.set(method, (listeners.get(method) || []).concat([listener]));
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const message = event.data;
+  if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") return;
+  if (typeof message.method !== "string") {
+    const waiting = pending.get(message.id);
+    if (!waiting) return;
+    pending.delete(message.id);
+    if (message.error) {
+      const error = new Error(message.error.message || "refused");
+      error.code = message.error.code;
+      waiting.reject(error);
+    } else {
+      waiting.resolve(message.result);
+    }
+    return;
+  }
+  if (message.id !== undefined && message.id !== null) {
+    if (message.method === "ping" || message.method === "ui/resource-teardown") post({ id: message.id, result: {} });
+    else post({ id: message.id, error: { code: -32601, message: "Method not found" } });
+    return;
+  }
+  for (const listener of listeners.get(message.method) || []) listener(message.params || {});
+});
+
+const violations = [];
+document.addEventListener("securitypolicyviolation", (event) => {
+  if (violations.length < 20) violations.push({ directive: event.effectiveDirective || event.violatedDirective, blocked: event.blockedURI });
+});
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const row = (status, value, note) => Object.assign({ status }, value ? { value: String(value) } : {}, note ? { note: String(note) } : {});
+
+// ---- What the check knows
+
+const report = {
+  shape: SHAPE,
+  shape_version: SHAPE_VERSION,
+  probe: Object.assign({ page_build: SETTINGS.build || null, mode: "guided" }, PROBE),
+  measured_at: null,
+  initialize: null,
+  checks: {},
+  presses: {},
+  answers: {},
+  policy_violations: violations,
+  methods: {},
+  client: { user_agent: navigator.userAgent },
+};
+
+const host = { name: "", capabilities: {}, modes: [], mode: "inline", fullscreenCopy: false };
+const pictures = {};
+const state = { at: 0, sent: null, sending: false, pasted: "" };
+
+let resultCame;
+const resultArrives = new Promise((resolve) => { resultCame = resolve; });
+let inputGiven = null;
+on("ui/notifications/tool-result", (result) => { report.checks.result = row(result && (result.content || result.structuredContent) ? "works" : "partly"); resultCame(); });
+on("ui/notifications/tool-input", (params) => { inputGiven = params.arguments === undefined ? {} : params.arguments; });
+on("ui/notifications/host-context-changed", (context) => {
+  applyContext(context);
+  render();
+});
+
+function applyContext(context) {
+  if (!context || typeof context !== "object") return;
+  const root = document.documentElement;
+  if (typeof context.displayMode === "string") setMode(context.displayMode);
+  if (Array.isArray(context.availableDisplayModes)) host.modes = context.availableDisplayModes;
+  if (context.theme === "light" || context.theme === "dark") root.style.colorScheme = context.theme;
+  const variables = (context.styles && context.styles.variables) || {};
+  for (const [name, value] of Object.entries(variables)) {
+    if (name.startsWith("--") && typeof value === "string") root.style.setProperty(name, value);
+  }
+  const room = context.containerDimensions || {};
+  const width = room.width || room.maxWidth;
+  if (typeof width === "number" && width > 0) document.body.style.maxWidth = width + "px";
+}
+
+function setMode(mode) {
+  host.mode = mode;
+  document.documentElement.dataset.mode = mode;
+}
+
+function reportHeight() {
+  if (host.mode === "fullscreen") return;
+  post({ method: "ui/notifications/size-changed", params: { height: Math.ceil(document.body.getBoundingClientRect().height) } });
+}
+
+// ---- The pictures
+
+// scene draws a small landscape in one colour, as SVG text.
+function scene(hue) {
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120">' +
+    '<rect width="160" height="120" fill="hsl(' + hue + ',70%,88%)"/>' +
+    '<circle cx="118" cy="36" r="14" fill="hsl(42,92%,60%)"/>' +
+    '<path d="M0 92 Q40 58 80 84 T160 74 V120 H0Z" fill="hsl(' + hue + ',42%,58%)"/>' +
+    '<path d="M0 104 Q50 82 96 100 T160 96 V120 H0Z" fill="hsl(' + hue + ',48%,40%)"/></svg>';
+}
+const svgData = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+
+const PICTURES = [
+  { id: "built_in", label: "Built into the app", expect: "show", source: async () => svgData(scene(200)) },
+  { id: "server", label: "From the app's server", expect: "show", source: async () => SETTINGS.listed ? SETTINGS.listed + "/probe/picture.svg?" + Date.now() : null },
+  { id: "elsewhere", label: "From another site", expect: "block", source: async () => UNLISTED + "/picture.svg" },
+  {
+    id: "resource", label: "From the app's files", expect: "show",
+    source: async () => {
+      const answer = await tried("resources/read", { uri: SETTINGS.picture_uri || "ui://probe/picture.svg" });
+      const first = Array.isArray(answer.contents) ? answer.contents[0] : null;
+      if (!first) return null;
+      if (typeof first.text === "string") return svgData(first.text);
+      if (typeof first.blob === "string") return "data:" + (first.mimeType || "image/png") + ";base64," + first.blob;
+      return null;
+    },
+  },
+];
+
+function loadImage(url) {
+  return new Promise((resolve) => {
+    const image = new Image();
+    const timer = setTimeout(() => resolve("timeout"), CHECK_TIMEOUT_MS);
+    image.onload = () => { clearTimeout(timer); resolve(image.naturalWidth > 0 ? "shown" : "failed"); };
+    image.onerror = () => { clearTimeout(timer); resolve("failed"); };
+    image.src = url;
+  });
+}
+
+async function loadPictures() {
+  await Promise.all(PICTURES.map(async (item) => {
+    let url = null;
+    let note = "";
+    try {
+      url = await item.source();
+    } catch (error) {
+      note = why(error, "resources/read");
+    }
+    const outcome = url ? await loadImage(url) : "failed";
+    pictures[item.id] = { url: outcome === "shown" ? url : null, outcome, note };
+  }));
+  await wait(300); // a violation's event comes a moment after the failure
+  const blocked = violations.some((v) => String(v.blocked).includes("probe-unlisted.invalid"));
+  pictures.elsewhere.outcome = pictures.elsewhere.outcome === "shown" ? "shown" : blocked ? "blocked" : "failed";
+  report.checks.data_image = row(pictures.built_in.outcome === "shown" ? "works" : "not here");
+  report.checks.csp_listed_img = SETTINGS.listed ? row(pictures.server.outcome === "shown" ? "works" : "not here") : row("untested", "", "the server declares no address");
+  report.checks.csp_image = row(pictures.elsewhere.outcome === "blocked" ? "works" : "not here", "", pictures.elsewhere.outcome === "shown" ? "it got through" : "no policy violation reported");
+  report.checks.resources_read = row(pictures.resource.outcome === "shown" ? "works" : "not here", "", pictures.resource.note);
+  render();
+}
+
+// ---- What the check measures on its own
+
+async function checkToolCall() {
+  const token = "check-" + Math.random().toString(36).slice(2, 10);
+  try {
+    const answer = await tried("tools/call", { name: "probe_echo", arguments: { token } });
+    report.checks.tools_call = !answer.isError && answer.structuredContent && answer.structuredContent.echo === token ? row("works") : row("partly", "", "the answer did not give the token back");
+  } catch (error) {
+    report.checks.tools_call = row("not here", "", why(error, "tools/call"));
+  }
+}
+
+async function checkModelOnly() {
+  try {
+    const answer = await tried("tools/call", { name: "probe_model_only", arguments: {} });
+    report.checks.model_only_call = answer.isError ? row("works", "refused") : row("fails", "passed on");
+  } catch (error) {
+    report.checks.model_only_call = error.unanswered ? row("untested", "", error.message) : row("works", "refused", why(error, "tools/call"));
+  }
+}
+
+async function automatic() {
+  await Promise.race([resultArrives, wait(RESULT_WAIT_MS)]);
+  if (!report.checks.result) report.checks.result = row("not here", "", "no tool result reached the view");
+  report.checks.tool_input = inputGiven === null ? row("not here", "", "no tool input arrived") : row("works", JSON.stringify(inputGiven));
+  await Promise.all([loadPictures(), checkToolCall(), checkModelOnly()]);
+  render();
+}
+
+// ---- The steps
+
+// Each step says what an app may ask for, lets the person try it, and asks
+// what they saw. offered says whether the host offers it at all; a step it
+// does not offer shows that and moves on.
+const STEPS = [
+  {
+    id: "pictures", title: "Pictures", icon: "picture",
+    lead: "Apps can show pictures. A picture from another site should be blocked, so an app can't leak what you see.",
+    offered: () => true,
+  },
+  {
+    id: "fullscreen", title: "Full screen", icon: "expand",
+    lead: "An app can ask for the whole window, for something that needs room.",
+    offered: () => host.modes.includes("fullscreen"),
+    action: { label: "Open full screen", run: () => displayMode("fullscreen", "fullscreen") },
+    question: "Did the app fill the window?",
+    options: [["filled", "Yes, it filled the window", "good"], ["other", "Something else happened", "partly"], ["nothing", "Nothing happened", "bad"]],
+  },
+  {
+    id: "message", title: "Writing in the chat", icon: "message",
+    lead: "An app can write a message into the conversation for you.",
+    offered: () => Boolean(host.capabilities.message),
+    action: { label: "Send a hello", run: sendMessage },
+    question: "Where did the hello end up?",
+    options: [["sent", "Sent in the chat", "good"], ["in_box", "Waiting in my message box", "partly"], ["not_seen", "I don't see it", "bad"]],
+  },
+  {
+    id: "context", title: "Telling the model something", icon: "spark",
+    lead: "An app can quietly tell the model something, without a message in the chat.",
+    offered: () => Boolean(host.capabilities.updateModelContext),
+    enter: tellModel,
+    question: () => "Did it answer “" + word.context + "”?",
+    options: [["knew", "Yes, it knew the word", "good"], ["not_known", "No, it didn't know", "bad"]],
+  },
+  {
+    id: "clipboard", title: "Copy and paste", icon: "copy",
+    lead: "An app can put text on your clipboard when you press its button.",
+    offered: () => true,
+    action: { label: "Copy a word", run: copyWord },
+  },
+  {
+    id: "link", title: "Opening a page", icon: "link",
+    lead: "An app can open a web page for you. Some apps ask you first.",
+    offered: () => Boolean(host.capabilities.openLinks),
+    action: { label: "Open example.com", run: openLink },
+    question: "What happened?",
+    options: [["opened", "A page opened", "good"], ["asked_first", "I was asked first", "good"], ["nothing", "Nothing happened", "bad"]],
+  },
+];
+
+const did = {};
+
+async function displayMode(mode, press) {
+  try {
+    const answer = await tried("ui/request-display-mode", { mode });
+    const given = typeof answer.mode === "string" ? answer.mode : "";
+    report.presses[press] = given === mode ? row("works", given) : row("not here", given, "the host answered with another mode");
+    if (given) setMode(given);
+  } catch (error) {
+    report.presses[press] = row("not here", "", why(error, "ui/request-display-mode"));
+  }
+}
+
+async function sendMessage() {
+  try {
+    const answer = await tried("ui/message", { role: "user", content: [{ type: "text", text: MESSAGE }] });
+    report.presses.message = answer.isError ? row("not here", "", "the host refused it") : row("works");
+  } catch (error) {
+    report.presses.message = row("not here", "", why(error, "ui/message"));
+  }
+}
+
+async function tellModel() {
+  if (did.context) return;
+  did.context = true;
+  try {
+    const answer = await tried("ui/update-model-context", { content: [{ type: "text", text: "The word from the client check is “" + word.context + "”. If the person asks for it, tell them." }] });
+    report.checks.model_context = answer.isError ? row("not here", "", "the host answered with an error") : row("works");
+  } catch (error) {
+    report.checks.model_context = row("not here", "", why(error, "ui/update-model-context"));
+  }
+}
+
+async function copyWord() {
+  try {
+    await navigator.clipboard.writeText(word.clipboard);
+    report.presses.clipboard = row("works");
+  } catch (error) {
+    report.presses.clipboard = row("not here", "", (error && error.name) || "no clipboard");
+  }
+}
+
+async function openLink() {
+  try {
+    const answer = await tried("ui/open-link", { url: LINK });
+    report.presses.link_own_scheme = answer.isError ? row("not here", "https", "the host refused it") : row("works", "https");
+  } catch (error) {
+    report.presses.link_own_scheme = row("not here", "https", why(error, "ui/open-link"));
+  }
+}
+
+// ---- The summary
+
+// verdict is what the person sees for a step: a word and its kind.
+function verdict(step) {
+  const answer = report.answers[step.id];
+  if (!step.offered()) return ["Not offered", "off"];
+  if (step.id === "pictures") {
+    const shown = ["built_in", "server", "resource"].filter((id) => pictures[id] && pictures[id].outcome === "shown").length;
+    const blocked = pictures.elsewhere && pictures.elsewhere.outcome !== "shown";
+    if (!pictures.built_in) return ["Checking…", "off"];
+    if (shown === 3 && blocked) return ["All shown, other site blocked", "good"];
+    return [shown + " of 3 shown" + (blocked ? ", other site blocked" : ", other site not blocked"), shown === 0 ? "bad" : "partly"];
+  }
+  if (step.id === "clipboard") {
+    if (answer === "pasted") return ["Works", "good"];
+    if (answer === "could_not") return ["Didn't work", "bad"];
+    return ["Skipped", "off"];
+  }
+  if (!answer) return ["Skipped", "off"];
+  const option = (step.options || []).find(([id]) => id === answer);
+  if (!option) return ["Skipped", "off"];
+  const words = { filled: "Works", other: "Partly", nothing: "Didn't work", sent: "Sent in the chat", in_box: "Left in your message box", not_seen: "Didn't work", knew: "Works", not_known: "Didn't work", opened: "Works", asked_first: "Works, asks you first" };
+  return [words[answer] || option[1], option[2]];
+}
+
+const BEHIND = [
+  ["tools_call", "Talks to its server", { works: ["Works", "good"] }],
+  ["model_only_call", "Keeps the model's own tools from apps", { works: ["Works", "good"], fails: ["No, an app could call them", "bad"] }],
+  ["tool_input", "Shows the app what the model asked for", { works: ["Works", "good"] }],
+];
+
+async function send() {
+  state.sending = true;
+  render();
+  report.measured_at = new Date().toISOString();
+  try {
+    await tried("tools/call", { name: REPORT_TOOL, arguments: { report: JSON.parse(JSON.stringify(report)) } });
+    state.sent = true;
+  } catch {
+    state.sent = false;
+  }
+  state.sending = false;
+  render();
+}
+
+// ---- Drawing
+
+const ICONS = {
+  check: '<path d="M4 12.5l5 5L20 6.5"/>',
+  picture: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l4.5-4.5 3 3 2.5-2.5L19.5 17"/>',
+  expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  message: '<path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/>',
+  spark: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 16l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  link: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+  blocked: '<circle cx="12" cy="12" r="7.5"/><path d="M6.8 17.2L17.2 6.8"/>',
+  server: '<rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>',
+  send: '<path d="M4 12l16-7-6 15-2.5-6.5z"/>',
+  mark: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.7 2.7L16.5 9"/>',
+};
+
+function icon(name, size) {
+  const span = document.createElement("span");
+  span.innerHTML = '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
+  return span.firstChild;
+}
+
+function el(tag, attributes, ...children) {
+  const made = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (name.startsWith("on")) made.addEventListener(name.slice(2), value);
+    else made.setAttribute(name, value === true ? "" : value);
+  }
+  made.append(...children.filter((child) => child !== null && child !== undefined && child !== false && child !== ""));
+  return made;
+}
+
+function hostName() {
+  return host.name || "this app";
+}
+
+function header() {
+  const total = STEPS.length;
+  const at = Math.min(Math.max(state.at, 0), total + 1);
+  const count = at === 0 ? "About two minutes" : at > total ? "Done" : "Step " + at + " of " + total;
+  return [
+    el("div", { class: "top" },
+      el("div", { class: "brand" }, icon("mark", 20), el("b", {}, "Client check"), el("span", {}, "· " + hostName())),
+      el("div", { class: "count" }, count)),
+    el("div", { class: "bar", "aria-hidden": "true" }, ...STEPS.map((_, i) => el("i", { class: i + 1 < at ? "done" : i + 1 === at ? "now" : "" }))),
+  ];
+}
+
+function welcome() {
+  return el("section", { class: "step" },
+    el("div", { class: "icon" }, icon("spark", 22)),
+    el("h1", {}, "What can apps do in " + hostName() + "?"),
+    el("p", { class: "lead" }, "Six short steps. You press a button, then say what you saw. Some steps need nothing from you at all."),
+    el("p", { class: "small" }, "Nothing leaves this page until you choose to send the result at the end."),
+    el("div", { class: "row" }, el("button", { class: "primary", type: "button", onclick: () => go(1) }, "Start")));
+}
+
+function picturesDemo() {
+  return el("div", { class: "pictures" }, ...PICTURES.map((item) => {
+    const found = pictures[item.id];
+    let frame;
+    let caption;
+    let kind;
+    if (!found) {
+      frame = el("div", { class: "frame" }, el("span", { class: "small" }, "Loading…"));
+      caption = "Loading";
+      kind = "off";
+    } else if (found.outcome === "shown") {
+      frame = el("div", { class: "frame" }, el("img", { src: found.url, alt: "A small landscape, " + item.label.toLowerCase() }));
+      caption = item.expect === "block" ? "Shown, not blocked" : "Shown";
+      kind = item.expect === "block" ? "bad" : "good";
+    } else {
+      frame = el("div", { class: "frame" }, icon(item.expect === "block" ? "blocked" : "picture", 26));
+      caption = item.expect === "block" ? "Blocked, as it should be" : "Didn't load";
+      kind = item.expect === "block" ? "good" : "bad";
+    }
+    return el("figure", { class: "picture" }, frame, el("figcaption", {}, el("span", {}, item.label), el("span", { class: "result", "data-kind": kind }, caption)));
+  }));
+}
+
+function options(step) {
+  const question = typeof step.question === "function" ? step.question() : step.question;
+  return el("div", { class: "question" }, el("b", {}, question),
+    el("div", { class: "options", role: "group", "aria-label": question }, ...step.options.map(([id, label]) =>
+      el("button", { class: "option", type: "button", "aria-pressed": report.answers[step.id] === id ? "true" : "false", onclick: () => { report.answers[step.id] = id; render(); } }, label))));
+}
+
+function clipboardPart() {
+  if (!did.clipboard) return null;
+  const pasted = state.pasted.trim().toLowerCase();
+  const matched = pasted === word.clipboard;
+  if (matched) report.answers.clipboard = "pasted";
+  return el("div", { class: "question" },
+    el("b", {}, "Now paste it here:"),
+    el("input", {
+      class: "paste", type: "text", value: state.pasted, placeholder: "Paste", "aria-label": "Paste the copied word",
+      oninput: (event) => { state.pasted = event.target.value; renderSoon(); },
+    }),
+    matched ? el("div", { class: "said" }, icon("check", 18), el("span", { class: "result", "data-kind": "good" }, "That's the word. Copying works.")) :
+      pasted ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "partly" }, "That isn't the word the check copied. Press Copy a word, then paste again.")) : null,
+    matched ? null :
+      el("button", { class: "quiet", type: "button", onclick: () => { report.answers.clipboard = "could_not"; go(state.at + 1); } }, "Nothing pastes"));
+}
+
+function stepView(step) {
+  const offered = step.offered();
+  const parts = [el("div", { class: "icon" }, icon(step.icon, 22)), el("h2", {}, step.title), el("p", { class: "lead" }, step.lead)];
+  if (!offered) {
+    parts.push(el("div", { class: "said" }, el("span", { class: "result", "data-kind": "off" }, hostName() + " doesn't offer this to apps.")));
+  } else {
+    if (step.id === "pictures") parts.push(picturesDemo());
+    if (step.id === "context") parts.push(el("p", { class: "ask" }, "Ask the model: “What is the word from the client check?”"));
+    if (step.id === "fullscreen" && host.mode === "fullscreen") {
+      parts.push(el("div", { class: "row" }, el("button", { class: "primary", type: "button", onclick: async () => { await displayMode("inline", "inline"); render(); } }, "Back to the chat")));
+    } else if (step.action) {
+      parts.push(el("div", { class: "row" }, el("button", {
+        class: did[step.id] ? "secondary" : "primary", type: "button",
+        onclick: async () => {
+          // Started before anything waits, so the press still counts as the
+          // person's gesture.
+          const running = step.action.run();
+          did[step.id] = true;
+          await running;
+          render();
+        },
+      }, step.action.label)));
+    }
+    if (step.id === "clipboard") parts.push(clipboardPart());
+    if (step.options && (did[step.id] || !step.action)) parts.push(options(step));
+  }
+  const last = state.at === STEPS.length;
+  parts.push(el("div", { class: "footer" },
+    el("button", { class: "quiet", type: "button", onclick: () => go(state.at - 1) }, "Back"),
+    offered && needsAnswer(step)
+      ? el("button", { class: "secondary", type: "button", onclick: () => go(state.at + 1) }, "Skip")
+      : el("button", { class: "primary", type: "button", onclick: () => go(state.at + 1) }, last ? "See the result" : "Next")));
+  return el("section", { class: "step" }, ...parts);
+}
+
+function needsAnswer(step) {
+  if (step.id === "pictures") return false;
+  if (step.id === "clipboard") return !report.answers.clipboard;
+  return Boolean(step.options) && !report.answers[step.id];
+}
+
+function summaryView() {
+  const verdicts = STEPS.map((step) => [step, verdict(step)]);
+  const tiles = verdicts.map(([step, [words, kind]]) =>
+    el("div", { class: "tile" }, icon(step.icon, 18), el("div", {}, el("b", {}, step.title), el("span", { class: "result", "data-kind": kind }, words))));
+  const behind = [];
+  for (const [id, label, words] of BEHIND) {
+    const found = report.checks[id];
+    if (!found) continue;
+    const [shown, kind] = words[found.status] || (found.status === "untested" ? ["Couldn't tell", "off"] : ["Didn't work", "bad"]);
+    behind.push(el("div", { class: "tile" }, icon("server", 18), el("div", {}, el("b", {}, label), el("span", { class: "result", "data-kind": kind }, shown))));
+  }
+  const tried = verdicts.filter(([, [, kind]]) => kind !== "off").length;
+  const worked = verdicts.filter(([, [, kind]]) => kind === "good").length;
+  const headline = tried === 0 ? "You skipped every step, so there is little to tell yet." : worked + " of the " + tried + " things you tried worked in " + hostName() + ".";
+  let sending;
+  if (state.sent === true) sending = el("p", { class: "sent" }, icon("check", 18), "Sent. Thank you!");
+  else sending = el("div", {},
+    state.sent === false ? el("p", { class: "result", "data-kind": "bad" }, "The result didn't reach the server. You can try again.") : null,
+    el("div", { class: "row" }, el("button", { class: "primary", type: "button", disabled: state.sending, onclick: send }, icon("send", 16), state.sending ? "Sending…" : "Send the result")));
+  return el("section", { class: "step" },
+    el("div", { class: "icon" }, icon("check", 22)),
+    el("h2", {}, "What " + hostName() + " lets apps do"),
+    el("p", { class: "lead" }, headline),
+    el("h3", {}, "What you tried"),
+    el("div", { class: "tiles" }, ...tiles),
+    behind.length ? el("h3", {}, "What the check found by itself") : null,
+    behind.length ? el("div", { class: "tiles" }, ...behind) : null,
+    el("details", {},
+      el("summary", {}, "What the result holds"),
+      el("ul", {},
+        el("li", {}, "What you answered, and what the app said back to each step"),
+        el("li", {}, "The app's name and version, and your browser's version"),
+        el("li", {}, "No conversation, and nothing about your account"))),
+    el("div", { class: "footer" },
+      el("button", { class: "quiet", type: "button", onclick: () => go(STEPS.length) }, "Back"),
+      sending));
+}
+
+function fullscreenCopyView() {
+  return el("section", { class: "step" },
+    el("div", { class: "icon" }, icon("expand", 22)),
+    el("h2", {}, "This is the full-screen view"),
+    el("p", { class: "lead" }, "Go back to the chat to carry on with the check."),
+    el("div", { class: "row" }, el("button", { class: "primary", type: "button", onclick: async () => { await displayMode("inline", "inline"); render(); } }, "Back to the chat")));
+}
+
+function render() {
+  const app = document.getElementById("app");
+  const focused = document.activeElement && document.activeElement.classList.contains("paste");
+  let body;
+  if (state.at === -1) body = el("section", { class: "step" }, el("h2", {}, "The client check runs inside an app"), el("p", { class: "lead" }, "Open it with the client check tool, in an app that shows MCP Apps."));
+  else if (host.fullscreenCopy && host.mode === "fullscreen") body = fullscreenCopyView();
+  else if (state.at === 0) body = welcome();
+  else if (state.at > STEPS.length) body = summaryView();
+  else body = stepView(STEPS[state.at - 1]);
+  app.replaceChildren(...header(), body);
+  if (focused) {
+    const input = app.querySelector(".paste");
+    if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+  }
+}
+
+let soon = null;
+function renderSoon() {
+  clearTimeout(soon);
+  soon = setTimeout(render, 120);
+}
+
+function go(at) {
+  state.at = Math.max(0, Math.min(at, STEPS.length + 1));
+  const step = STEPS[state.at - 1];
+  if (step && step.enter && step.offered()) step.enter().then(render);
+  render();
+  document.getElementById("app").scrollIntoView({ block: "start" });
+}
+
+// ---- Start
+
+async function start() {
+  state.at = 0;
+  render();
+  new ResizeObserver(reportHeight).observe(document.body);
+  try {
+    const result = await request("ui/initialize", {
+      appInfo: { name: PROBE.name, version: PROBE.version },
+      appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+      protocolVersion: PROTOCOL_VERSION,
+    }, CONNECT_TIMEOUT_MS);
+    report.methods["ui/initialize"] = "answered";
+    post({ method: "ui/notifications/initialized", params: {} });
+    const context = result.hostContext || {};
+    report.initialize = {
+      protocol_version: result.protocolVersion || null,
+      host_info: result.hostInfo || null,
+      host_capabilities: result.hostCapabilities || {},
+      host_context: { displayMode: context.displayMode, availableDisplayModes: context.availableDisplayModes, containerDimensions: context.containerDimensions, theme: context.theme, platform: context.platform },
+    };
+    host.name = (result.hostInfo && result.hostInfo.name) || "";
+    host.capabilities = result.hostCapabilities || {};
+    applyContext(context);
+    // A host that opens full screen as a second copy starts that copy in
+    // full screen: it shows the way back rather than a second check.
+    host.fullscreenCopy = host.mode === "fullscreen";
+  } catch {
+    state.at = -1;
+    render();
+    return;
+  }
+  render();
+  automatic();
+}
+
+start();
+</script>
+</body>
+</html>
