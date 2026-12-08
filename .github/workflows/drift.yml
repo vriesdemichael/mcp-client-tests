@@ -19,6 +19,7 @@ on:
     paths:
       - drift.go
       - pins.go
+      - action.yml
       - .github/workflows/drift.yml
 
 permissions:

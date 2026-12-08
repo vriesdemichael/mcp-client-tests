@@ -52,7 +52,7 @@ A client that differs gets a draft pull request rather than an issue, because th
 
 The workflow uses its own token, `GITHUB_TOKEN`. GitHub starts no workflow for a push or a pull request made with that token, so the checks of these pull requests do not start on their own. The drift run is the evidence that the clients work with the moved files. To run the checks as well, a person closes the pull request and reopens it, or pushes to its branch. GitHub also lets this token open a pull request only when the repository's setting "Allow GitHub Actions to create and approve pull requests" is on. When it is off, the workflow still pushes the branch, and writes a warning with the link that opens the pull request by hand.
 
-On a pull request that changes `drift.go`, `pins.go` or the workflow, the workflow runs the same jobs, but it pushes no branch and opens no pull request. The text it would have used is in the job summary of `report`.
+On a pull request that changes `drift.go`, `pins.go`, `action.yml` or the workflow, the workflow runs the same jobs, but it pushes no branch and opens no pull request. The text it would have used is in the job summary of `report`.
 
 ### The drift check on your machine
 
