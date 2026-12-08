@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "probe": {
+      "type": "http",
+      "url": "http://probe:8080/mcp"
+    }
+  }
+}

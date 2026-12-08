@@ -1,0 +1,28 @@
+# The consumer's half of a run: the probe as an HTTP server of its own. The
+# harness's compose.yaml gives the rest: its service "server" runs the
+# harness's proxy, which passes every request on to the address in mcp.json.
+#
+# -listed is the address at which the client reaches this server: the proxy
+# in the client's container, 127.0.0.1:18090, which passes /probe/ping and
+# /probe/pixel.png on as it passes /mcp (docs/agents/http-servers.md). The
+# page declares that address in its policy, so the fetch and the picture it
+# tries there test the host, and not the internet.
+services:
+  server:
+    depends_on: [probe]
+  probe:
+    build: .
+    image: clienttests-probe-server
+    platform: linux/amd64
+    command: ["-http", ":8080", "-listed", "http://127.0.0.1:18090"]
+
+  # The scenario probe_links needs unattended-links. VS Code and Claude
+  # Desktop ask the person before they open a view's link, in a dialog of
+  # their own that no press in a view can answer and that stays over the app,
+  # so the scenario runs only in the clients that do not ask.
+  codex:
+    environment:
+      CLIENTTESTS_HAVE: unattended-links
+  claude-code:
+    environment:
+      CLIENTTESTS_HAVE: unattended-links

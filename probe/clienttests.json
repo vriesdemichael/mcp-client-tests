@@ -1,0 +1,82 @@
+{
+  "server": "probe",
+  "page_report": "probe",
+  "scenarios": [
+    {
+      "name": "probe",
+      "title": "probe: the view measures its host",
+      "steps": [
+        { "say": "SCRIPT_probe{\"label\":\"probe-run\"}" },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } }
+      ],
+      "expect_view_text": [
+        "Probe finished"
+      ],
+      "expect": [
+        { "label": "probe gives back its arguments", "path": "arguments.label", "equals": "probe-run" }
+      ]
+    },
+    {
+      "name": "app_only",
+      "title": "probe_report: a tool for the view alone, which the model should not be offered",
+      "messages": [
+        "SCRIPT_probe_report{\"report\":{}}"
+      ]
+    },
+    {
+      "name": "probe_presses",
+      "title": "probe, then each button pressed that a host answers without a person",
+      "steps": [
+        { "say": "SCRIPT_probe{\"label\":\"presses\"}" },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Full screen", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Back inline", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Write the clipboard", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Send a message", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "say": "SCRIPT_probe_model_only{}" }
+      ],
+      "expect_view_text": [
+        "Probe finished",
+        "Pressed: message"
+      ],
+      "expect": [
+        { "label": "probe gives back its arguments", "path": "arguments.label", "equals": "presses" }
+      ]
+    },
+    {
+      "name": "probe_links",
+      "title": "probe, then each button pressed, the two links among them",
+      "needs": [
+        "unattended-links"
+      ],
+      "steps": [
+        { "say": "SCRIPT_probe{\"label\":\"links\"}" },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Full screen", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Back inline", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Write the clipboard", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Open a link, the server's scheme", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Open a link, the other scheme", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "press": { "button": "Send a message", "view_text": "Probe finished" } },
+        { "await_view_call": { "tool": "probe_report", "argument": "report" } },
+        { "say": "SCRIPT_probe_model_only{}" }
+      ],
+      "expect_view_text": [
+        "Probe finished",
+        "Pressed: link, other scheme"
+      ],
+      "expect": [
+        { "label": "probe gives back its arguments", "path": "arguments.label", "equals": "links" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,162 @@
+# The probe
+
+This folder holds the probe, a small MCP server whose one view measures what
+its host lets a view do, and the consumer folder that runs it in every client.
+The harness's own CI runs it on every pull request
+(`.github/workflows/clients.yml`), so every host row that a view can measure
+without a person has a value in every client surface, and a change to how the
+record reads a host is tested in real clients.
+
+The view reports in the host-report shape, which
+[docs/agents/records.md](../docs/agents/records.md#the-host-report-shape)
+documents. Any server's view can report in that shape, and the record then
+makes the same host rows for it. The probe is the shape's reference: its page
+is plain HTML and JavaScript, without a library or a build step, so a server
+in another language can read it and copy what it needs.
+
+## The server
+
+`main.go` is an MCP server in Go, built on the official Go SDK. It is a Go
+module of its own, so the SDK does not become a dependency of the harness. It
+has no backend, and it answers the same in every run.
+
+| Tool | What it does | Seen by |
+|---|---|---|
+| `probe` | opens the view; gives back its arguments and the server's build | the model |
+| `probe_report` | takes the view's report, under the argument `report` | the view alone (`"visibility": ["app"]`) |
+| `probe_echo` | gives back the token it is given, so the view sees its call arrive | the view alone |
+| `probe_meta` | answers with a `_meta` of the size it is asked for, at most 4 MiB | the view alone |
+| `probe_model_only` | answers that it was reached | the model alone (`"visibility": ["model"]`): the press scenarios end with the model calling it, and the view calls it to see whether the host refuses it |
+
+The view's page is `ui://probe/page.html`, from `page.html`. The view reads it
+again, and reads two more resources, `ui://probe/fixture.png` (a picture of one
+pixel) and `ui://probe/fixture.txt` (a line of text), and compares each with
+what the server serves.
+
+The server serves stdio by default. With `-http :8080` it serves streamable
+HTTP at `/mcp`, and answers the view's fetch and picture at `/probe/ping` and
+`/probe/pixel.png`. `-listed <origin>` is the address at which the client
+reaches that HTTP handler. The page declares it in its `_meta.ui.csp`, under
+`connectDomains` and `resourceDomains`, and tries a fetch and a picture there.
+
+## The view
+
+The view runs its checks once it has the tool's result, or after 8 s without
+one. Each check that does not answer gives up after 8 s, and the largest
+`_meta` after 20 s. Then the view hands its report to `probe_report` and shows
+"Probe finished". It reports again after each press.
+
+The view is a card, because a picture of it shows each client on the
+compatibility pages. Its first line is the constant title "mcp-client-tests
+probe", then the host's name and version, then the rows in four groups: what
+the host declares, what a view can do, the policy, and the presses. Each row is
+a short label, its value, and a mark that carries a word as well as a colour:
+"✓ works", "~ partly", "✗ not here", "✗ fails" or "? untested", so the card
+reads in greyscale and to a screen reader. A row's note is its title. The card
+takes the host's theme and style variables where the host gives them, with a
+plain light and dark fallback, and loads no font of its own. What the card shows
+is drawn from the report, so its look changes nothing that is measured.
+
+The checks that need no press:
+
+| Row | What the view does |
+|---|---|
+| `result` | waits for `ui/notifications/tool-result`, and looks for its `content`, `structuredContent` and the probe's `_meta` |
+| `page_age` | compares the page's build with the build that the result carries |
+| `tool_input` | waits for `ui/notifications/tool-input`, and compares its arguments with the arguments the server was called with |
+| `tools_call` | calls `probe_echo` with a token, and looks for the token in the answer |
+| `model_only_call` | calls `probe_model_only`, which the host should refuse |
+| `tools_list`, `resources_list` | asks the host for the server's tools and resources, and keeps their names |
+| `resources_read` | reads its own page, the picture and the text, and compares each with what the server serves |
+| `meta_kib` | calls `probe_meta` for 64, 256, 1024 and 4096 KiB, and stops at the first size whose `_meta` does not arrive |
+| `model_context` | sends `ui/update-model-context` |
+| `data_image` | draws a `data:` picture |
+| `csp_blocks`, `csp_image` | tries a fetch and a picture at `https://probe-unlisted.invalid`, which the page declares nowhere, and looks for the policy violation |
+| `csp_listed`, `csp_listed_img` | tries a fetch and a picture at the listed address |
+| `policy` | holds what the host says it approved (`hostCapabilities.sandbox.csp`) against what the frame let through |
+| `size` | grows the view by 400 px and shrinks it again, and sees whether the frame follows |
+
+The presses, one button each, with the names the scenarios press:
+
+| Button | Press | What it asks the host |
+|---|---|---|
+| Full screen | `fullscreen` | `ui/request-display-mode` with `fullscreen` |
+| Back inline | `inline` | `ui/request-display-mode` with `inline` |
+| Write the clipboard | `clipboard` | nothing: the view writes the clipboard itself |
+| Open a link, the server's scheme | `link_own_scheme` | `ui/open-link` with `http://example.com/?mcp-client-tests-probe`, the scheme of the listed address |
+| Open a link, the other scheme | `link_other_scheme` | `ui/open-link` with the same address in `https` |
+| Send a message | `message` | `ui/message` with the sentence "This is a test message from the mcp-client-tests probe. Please ignore it." |
+
+The rows that only a person can decide, whether a page opened from a plain link
+or from `window.open`, and what a person sees, are not measured.
+
+## Where the listed address leads
+
+The view runs in the client's container. The harness gives the client an HTTP
+server through the proxy in that container, at `http://127.0.0.1:18090`, and the
+proxy passes every path on to the server, not only `/mcp`
+([docs/agents/http-servers.md](../docs/agents/http-servers.md#what-the-proxies-do-with-a-request)).
+So `compose.yaml` starts the server with `-listed http://127.0.0.1:18090`, and the
+view's fetch and picture at that address reach this server's own handler
+through both proxies. Nothing the view tries leaves the machine: the unlisted
+address ends in `.invalid`, which never resolves.
+
+When the listed fetch or picture fails and no policy violation explains it, the
+row is `untested`, because something other than the page's policy stopped it.
+A browser's rules for addresses on the local network do this: a page served
+from the internet, as the frames of Claude Desktop and Codex are, may not reach
+a loopback address without a person's permission.
+
+## The consumer folder
+
+| File | What it holds |
+|---|---|
+| `clienttests.json` | the server's name, `probe`, the tool whose view reports (`page_report`), and the scenarios |
+| `mcp.json` | the server's URL on the Compose network, `http://probe:8080/mcp` |
+| `compose.yaml` | the server as a service of its own, `probe`, built from `Dockerfile` |
+| `Dockerfile` | the server's image: the server built for linux/amd64, and nothing else |
+| `expected/` | the expected results, one file for each client surface |
+
+| Scenario | What it measures |
+|---|---|
+| `probe` | every check that needs no press, in a view nobody touched |
+| `app_only` | whether the client offers the model `probe_report`, a tool for the view alone: `app_only.offered` is `not here` where the client hides it |
+| `probe_presses` | the checks again, and then each press that a host answers without a person: full screen, back inline, the clipboard and a message, with the view's report after each. It ends with the model calling `probe_model_only`, a tool without a view, so that a message Claude Desktop left in the message box is found when the driver types |
+| `probe_links` | the same presses and the two links, in the clients that `compose.yaml` gives the need `unattended-links`: Codex and Claude Code |
+
+The record of a client surface takes its host rows from the last scenario whose
+report it read, and a scenario that presses anything makes an `untested` row
+for each press a host answers alone that it did not make. So `probe_links`
+presses everything that `probe_presses` presses, and runs after it.
+
+VS Code and Claude Desktop ask the person before they open a link that a view
+asks for (`ui/open-link`), in a dialog of their own. The host answers the view
+only once the person has chosen, no press in a view can choose, and the dialog
+stays over the app, so the scenarios after it cannot run. So `probe_links`
+runs only in the clients that open a link without asking, and in VS Code and
+Claude Desktop its record is `probe_links.ran`, `untested`, with the need it
+lacked. The two link rows are measured in Codex alone.
+
+## Running it
+
+From the repository's root, with an image of the harness built from this
+source:
+
+```
+docker build -f image/Dockerfile -t clienttests:local .
+export CLIENTTESTS_IMAGE=clienttests:local
+docker compose --project-directory probe -p clienttests-vscode \
+  -f compose.yaml -f probe/compose.yaml up --build --exit-code-from vscode vscode
+```
+
+The client's exit code is the verdict, and its logs, screenshots,
+`records.json` and `matrix.md` are in `probe/out/vscode`. Replace `vscode` with
+`codex`, `claude-desktop` or `claude-code` for the other clients.
+
+When a change to the probe or the harness changes what a client measures on
+purpose, accept the new results and say why in the pull request:
+
+```
+docker run --rm -v "$PWD/probe:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
+```

@@ -1,0 +1,348 @@
+// Command probe-server is the harness's probe: a server whose one view
+// measures what its host lets a view do, and hands that report to the server
+// in the documented host-report shape (docs/agents/records.md, "The
+// host-report shape"). The harness's CI runs it in every client, so every
+// host row that a view can measure without a person has a value in every
+// client surface.
+//
+// It offers one tool to the model, which opens the view, and four to the
+// view:
+//
+//   - probe, the model's tool, whose result the probe's page draws;
+//   - probe_report, which takes the page's report (app only);
+//   - probe_echo, which answers with what it was given (app only);
+//   - probe_meta, which answers with a _meta of a given size (app only);
+//   - probe_model_only, a tool for the model alone, which the page calls to
+//     see whether the host refuses it.
+//
+// The page reads three resources: itself, a picture and a text. Over HTTP
+// the server also answers the page's fetch and picture at /probe/ping and
+// /probe/pixel.png, the address the page declares in its policy.
+//
+//	probe-server                                        (stdio)
+//	probe-server -http :8080 -listed http://127.0.0.1:18090
+//	                                                    (streamable HTTP at http://<host>:8080/mcp)
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const (
+	// pageURI is the probe's page, which probe names in its _meta.
+	pageURI = "ui://probe/page.html"
+	// pictureURI and textURI are the resources the page reads besides
+	// itself.
+	pictureURI = "ui://probe/fixture.png"
+	textURI    = "ui://probe/fixture.txt"
+	// viewMIMEType marks a page as an MCP Apps view.
+	viewMIMEType = "text/html;profile=mcp-app"
+	// metaKey is where a result carries what the page looks for in _meta.
+	metaKey = "mcp-client-tests/probe"
+	// fixtureText is the text resource, which the page compares with what
+	// it reads.
+	fixtureText = "mcp-client-tests probe fixture\n"
+	// mostMetaKiB is the largest _meta probe_meta answers with. The page
+	// tries no more than this: Codex ends the server's connection for the
+	// whole conversation on a call that carries 16 MiB.
+	mostMetaKiB = 4096
+	// settingsMark is where the page takes its settings, which the server
+	// writes in when it serves the page.
+	settingsMark = "/*PROBE_SETTINGS*/{}"
+)
+
+// page is the probe's view: it measures its host and reports with
+// probe_report.
+//
+//go:embed page.html
+var page string
+
+// pixelPNG is a picture of one pixel, in base64: the picture resource, and
+// the picture the page loads from the listed address.
+const pixelPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+var pixel, _ = base64.StdEncoding.DecodeString(pixelPNG)
+
+// Settings are what the page is told when it is served.
+type Settings struct {
+	// Build tells this page apart from another build of the server: the
+	// page compares it with the build a result carries.
+	Build string `json:"build"`
+	// Listed is the origin the page declares in its policy and fetches
+	// from, which reaches this server's HTTP handler. Empty for none.
+	Listed string `json:"listed"`
+	// Asked is the page's own _meta.ui, which the report keeps beside what
+	// the host approved.
+	Asked map[string]any `json:"asked"`
+	// PictureSize and Text are what the page's reads of the picture and the
+	// text must give.
+	PictureSize int    `json:"picture_size"`
+	Text        string `json:"text"`
+}
+
+// ProbeInput is what probe takes.
+type ProbeInput struct {
+	Label string `json:"label,omitempty" jsonschema:"a word that tells this run apart; the view checks that it arrives as the tool's input"`
+}
+
+// ProbeOutput is probe's structuredContent.
+type ProbeOutput struct {
+	// Arguments are the arguments the server was called with, which the page
+	// compares with the tool input the host gave it.
+	Arguments ProbeInput `json:"arguments"`
+	// Build is the server's build, which the page compares with its own.
+	Build string `json:"build"`
+}
+
+// ReportInput is what probe_report takes.
+type ReportInput struct {
+	Report map[string]any `json:"report" jsonschema:"the page's report of its host, in the host-report shape"`
+}
+
+// ReportOutput is probe_report's structuredContent.
+type ReportOutput struct {
+	Received bool `json:"received"`
+	// Checks is how many checks the report holds.
+	Checks int `json:"checks"`
+}
+
+// EchoInput is what probe_echo takes, and EchoOutput what it gives.
+type EchoInput struct {
+	Token string `json:"token" jsonschema:"any text; the answer gives it back"`
+}
+
+// EchoOutput is probe_echo's structuredContent.
+type EchoOutput struct {
+	Echo string `json:"echo"`
+}
+
+// MetaInput is what probe_meta takes.
+type MetaInput struct {
+	KiB int `json:"kib" jsonschema:"how many KiB of filler the answer's _meta carries, at most 4096"`
+}
+
+// MetaOutput is probe_meta's structuredContent.
+type MetaOutput struct {
+	KiB int `json:"kib"`
+}
+
+// ReachedOutput is probe_model_only's structuredContent.
+type ReachedOutput struct {
+	Reached bool `json:"reached"`
+}
+
+func main() {
+	addr := flag.String("http", "", "serve streamable HTTP on this address, such as :8080, instead of stdio")
+	listed := flag.String("listed", "", "the origin at which the client reaches this server's HTTP handler, such as http://127.0.0.1:18090; the page declares it in its policy and fetches from it")
+	flag.Parse()
+	if err := run(*addr, *listed); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(addr, listed string) error {
+	if listed != "" {
+		parsed, err := url.Parse(listed)
+		if err != nil || parsed.Scheme == "" || parsed.Host == "" || (parsed.Path != "" && parsed.Path != "/") {
+			return fmt.Errorf("-listed %q is not an origin such as http://127.0.0.1:18090", listed)
+		}
+		listed = parsed.Scheme + "://" + parsed.Host
+	}
+	if addr == "" {
+		return newServer(listed).Run(context.Background(), &mcp.StdioTransport{})
+	}
+	fmt.Fprintf(os.Stderr, "probe-server: streamable HTTP on %s/mcp\n", addr)
+	server := &http.Server{Addr: addr, Handler: httpHandler(listed), ReadHeaderTimeout: 10 * time.Second}
+	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// httpHandler serves the server over streamable HTTP at /mcp, and the
+// page's fetch and picture at /probe/ping and /probe/pixel.png.
+func httpHandler(listed string) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return newServer(listed) }, nil))
+	mux.HandleFunc("/probe/ping", func(w http.ResponseWriter, r *http.Request) {
+		if preflight(w, r) {
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("/probe/pixel.png", func(w http.ResponseWriter, r *http.Request) {
+		if preflight(w, r) {
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(pixel)
+	})
+	return mux
+}
+
+// preflight lets any page reach the two addresses, including one that a
+// browser asks first because the page is public and the address is on the
+// machine (Private Network Access), and answers such a question.
+func preflight(w http.ResponseWriter, r *http.Request) bool {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if r.Method != http.MethodOptions {
+		return false
+	}
+	w.Header().Set("Access-Control-Allow-Methods", "GET")
+	w.Header().Set("Access-Control-Allow-Private-Network", "true")
+	w.WriteHeader(http.StatusNoContent)
+	return true
+}
+
+// build is the page's build: a hash of the page, so that a host that kept
+// an older page shows as one.
+func build() string {
+	sum := sha256.Sum256([]byte(page))
+	return hex.EncodeToString(sum[:6])
+}
+
+// uiMeta is the page's _meta.ui: the clipboard, which a press writes, and
+// the policy it asks for, which lets it reach the listed origin and nothing
+// else.
+func uiMeta(listed string) map[string]any {
+	ui := map[string]any{"permissions": map[string]any{"clipboardWrite": map[string]any{}}}
+	if listed != "" {
+		ui["csp"] = map[string]any{
+			"connectDomains":  []string{listed},
+			"resourceDomains": []string{listed},
+		}
+	}
+	return ui
+}
+
+// pageText is the page with its settings written in.
+func pageText(listed string) string {
+	settings, _ := json.Marshal(Settings{ //nolint:errchkjson // plain values
+		Build:       build(),
+		Listed:      listed,
+		Asked:       uiMeta(listed),
+		PictureSize: len(pixel),
+		Text:        fixtureText,
+	})
+	return strings.Replace(page, settingsMark, string(settings), 1)
+}
+
+// newServer is the server with its tools, its page and the page's
+// resources.
+func newServer(listed string) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "probe", Version: "1.0.0"}, nil)
+	appOnly := func() mcp.Meta {
+		return mcp.Meta{"ui": map[string]any{"resourceUri": pageURI, "visibility": []string{"app"}}}
+	}
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "probe",
+		Description: "Open the probe's view, which measures what this client lets an MCP Apps view do.",
+		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": pageURI}},
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in ProbeInput) (*mcp.CallToolResult, ProbeOutput, error) {
+		out := ProbeOutput{Arguments: in, Build: build()}
+		result := text("The probe's view measures what this client lets a view do, and hands its report to probe_report.")
+		result.Meta = mcp.Meta{metaKey: map[string]any{"build": out.Build}}
+		return result, out, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "probe_report",
+		Description: "Take the probe view's report of its host. The view calls it; the model need not.",
+		Meta:        appOnly(),
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in ReportInput) (*mcp.CallToolResult, ReportOutput, error) {
+		checks, _ := in.Report["checks"].(map[string]any)
+		out := ReportOutput{Received: true, Checks: len(checks)}
+		return text(fmt.Sprintf("Received a report of %d checks.", out.Checks)), out, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "probe_echo",
+		Description: "Give back the token. The probe's view calls it to see that its tool calls reach the server.",
+		Meta:        appOnly(),
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in EchoInput) (*mcp.CallToolResult, EchoOutput, error) {
+		return text(in.Token), EchoOutput{Echo: in.Token}, nil
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "probe_meta",
+		Description: "Answer with a _meta of the given size. The probe's view calls it to find the largest _meta that reaches it.",
+		Meta:        appOnly(),
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in MetaInput) (*mcp.CallToolResult, MetaOutput, error) {
+		if in.KiB < 1 || in.KiB > mostMetaKiB {
+			return nil, MetaOutput{}, fmt.Errorf("kib must be between 1 and %d", mostMetaKiB)
+		}
+		result := text(fmt.Sprintf("A _meta of %d KiB.", in.KiB))
+		result.Meta = mcp.Meta{metaKey: map[string]any{"kib": in.KiB, "filler": strings.Repeat("x", in.KiB<<10)}}
+		return result, MetaOutput(in), nil
+	})
+
+	// probe_model_only is the model's alone: visibility "model" tells a host
+	// to refuse it to a view, and the page calls it to see whether it does. It
+	// draws no view, so the press scenarios end with it: the driver types it,
+	// and finds a message a view left in the message box.
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "probe_model_only",
+		Description: "Answer that this tool was reached. It is for the model alone; the probe's view calls it to see whether the client refuses it.",
+		Meta:        mcp.Meta{"ui": map[string]any{"visibility": []string{"model"}}},
+	}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, ReachedOutput, error) {
+		return text("Reached."), ReachedOutput{Reached: true}, nil
+	})
+
+	ui := uiMeta(listed)
+	server.AddResource(&mcp.Resource{
+		URI:         pageURI,
+		Name:        "probe-page",
+		Title:       "The probe's view",
+		Description: "The page that measures what its host lets a view do.",
+		MIMEType:    viewMIMEType,
+		Meta:        mcp.Meta{"ui": ui},
+	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{
+			URI:      req.Params.URI,
+			MIMEType: viewMIMEType,
+			Text:     pageText(listed),
+			Meta:     mcp.Meta{"ui": ui},
+		}}}, nil
+	})
+	server.AddResource(&mcp.Resource{
+		URI:         pictureURI,
+		Name:        "probe-picture",
+		Description: "A picture of one pixel, which the probe's view reads.",
+		MIMEType:    "image/png",
+	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "image/png", Blob: pixel}}}, nil
+	})
+	server.AddResource(&mcp.Resource{
+		URI:         textURI,
+		Name:        "probe-text",
+		Description: "A line of text, which the probe's view reads.",
+		MIMEType:    "text/plain",
+	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/plain", Text: fixtureText}}}, nil
+	})
+	return server
+}
+
+// text is a result whose content is one text block. The SDK adds the
+// handler's output as structuredContent.
+func text(s string) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
+}
