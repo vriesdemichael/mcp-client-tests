@@ -57,7 +57,8 @@ source, check the folder, then run a client:
 ```
 docker build -f image/Dockerfile -t clienttests:local .
 export CLIENTTESTS_IMAGE=clienttests:local
-docker run --rm -v "$PWD/example:/consumer" -w /consumer --entrypoint clienttests \n  "$CLIENTTESTS_IMAGE" check
+docker run --rm -v "$PWD/example:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" check
 docker compose --project-directory example -p clienttests-vscode \
   -f compose.yaml -f example/compose.yaml up --exit-code-from vscode vscode
 ```

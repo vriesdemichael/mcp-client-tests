@@ -120,7 +120,8 @@ When a check fails, start with the screenshot and the `.view.txt` file of its sc
 `clienttests report` writes one HTML file from one or more run folders, so that a person can see what each view looked like in each client without opening the folders one by one. The GitHub Action writes it as `out/report.html` and uploads it ([github-action.md](github-action.md#the-artifact)). To write it after a local run:
 
 ```sh
-docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \n  "$CLIENTTESTS_IMAGE" report -expected expected -out out/report.html out
+docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" report -expected expected -out out/report.html out
 ```
 
 The page holds, for each client surface:
