@@ -21,7 +21,7 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 
 ## Codex
 
-- **Code mode.** Codex offers the model its tools through code. The model calls one tool, `exec`, with JavaScript that calls `tools.mcp__<server>__<tool>`. So the check "Model is offered the tool" has the value `exec (code mode)`, and "What the model gets back" is often `whole result`, because the code returns the tool's whole result.
+- **Code mode.** Codex offers the model its tools through code. The model calls one tool, `exec`, with JavaScript that calls `tools.mcp__<server>__<tool>`. So the check "Model is offered the tool" has the value `exec (code mode)`, and "What the model gets back" is often `whole result`, because the code returns the tool's whole result. A client's own tool, such as Claude's `read_widget_context`, is never offered here, because code mode names no tool, so its check "Model is offered the client's tool" is `not here`.
 - **Several server processes.** Codex starts more than one server process in a conversation, for example after a view's call. Some of those processes are not told that Codex draws views. The check "Declares MCP Apps views" therefore counts the views as declared when any of the surface's processes was told, and its note says how many were.
 - **The view runs in a webview of its own.** The driver reads and presses inside it over the DevTools Protocol.
 - **Internet access.** Codex serves the view's frame from OpenAI's domain, so a run needs internet access.

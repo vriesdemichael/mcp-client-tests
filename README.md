@@ -10,7 +10,7 @@ The only way to know is to try each client. By hand, that means you sign in to e
 
 ## What mcp-client-tests does
 
-It does that work in containers, with no account, no subscription and no API key. Your server needs no change, and it can be written in any language, because it runs in a container image that you choose. You add a folder of three small files to your repository and run it with Docker Compose.
+It does that work in containers, with no account, no subscription and no API key. Your server needs no change, and it can be written in any language. The harness starts a server on stdio in a container image that you choose, or reaches a server on HTTP at its URL. You add a folder of three small files to your repository and run it with Docker Compose, or with the GitHub Action on every pull request.
 
 1. It downloads the real clients from their vendors, at versions it has tested.
 2. It points each client at a scripted model in place of a paid one. The scripted model calls exactly the tool that your test names, so every run makes the same calls.
@@ -64,6 +64,8 @@ Each client reaches the scripted model through a setting that its vendor documen
 ## How to start
 
 - [Getting started](docs/getting-started.md) sets up a first run for your own server.
+- [example/](example) is a small server with a view, and the folder that tests it. The harness's own CI runs it in every client on every pull request, so it shows a working setup from end to end.
+- [The GitHub Action](docs/agents/github-action.md) runs your folder in every client in CI, and puts the results in the job's summary.
 - [How it works](docs/how-it-works.md) explains what a run does and why you can trust what it measures.
 - If an AI agent builds or maintains your views, point it at [docs/agents/](docs/agents/README.md). Those pages describe every file, field, check and message in full, so the agent can set up runs, read their results and fix what fails.
 

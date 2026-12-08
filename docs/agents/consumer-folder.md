@@ -5,8 +5,8 @@ The consumer folder holds everything that a run needs to know about one server. 
 | File | Read by | What it holds |
 |---|---|---|
 | `clienttests.json` | the client container | the name that clients give the server, and the scenarios ([scenarios.md](scenarios.md)) |
-| `mcp.json` | the server container | how to start the server |
-| `compose.yaml` | Docker Compose | the server's service, and any backend |
+| `mcp.json` | the server container | how to start the server, or where to reach it |
+| `compose.yaml` | Docker Compose | the server's service, and any backend or HTTP server |
 | `expected/` | the client container | one expected file for each client surface |
 | `clienttests.env` | the client container | optional: what the run provides, and the values of variables |
 | `out/<client>/` | written by the run | the run's results and evidence ([running.md](running.md#the-runs-folder)) |
@@ -19,7 +19,7 @@ Put `out/` in `.gitignore`, and also any file that holds a secret, such as a `se
 |---|---|---|
 | a client's container | `clienttests.json` and `expected/`, read-only | `/consumer/clienttests.json`, `/consumer/expected/` |
 | a client's container | its own run's folder, writable | `/out`, which is `out/<client>/` in the consumer folder |
-| a client's container | the cache of downloaded clients | `/cache`, the project's volume `cache` |
+| a client's container | the cache of downloaded clients | `/cache`: the project's volume `cache`, or the host folder that `CLIENTTESTS_CACHE` names |
 | the server's container | the whole consumer folder, read-only | `/consumer` |
 | the server's container | the harness's binary, from the harness's image | `/clienttests/clienttests` |
 
@@ -29,7 +29,7 @@ So anything that only the server needs, such as a backend's credentials, belongs
 
 `mcp.json` names one server, in the shape that most clients use. The server goes under `mcpServers`, as Claude's clients and most others write it, or under `servers`, as VS Code writes it. The harness tests one server, so a file that names none or more than one is refused.
 
-The harness starts the server over stdio, from its `command`. An entry with a `url`, or with `type` set to `http` or `sse`, is refused.
+The harness serves two kinds of server. It starts a stdio server from its `command`, once for each connection a client makes. It reaches an HTTP server at its `url`, through a proxy of its own. This page shows a stdio server. [http-servers.md](http-servers.md) covers an HTTP server: its fields, the proxy, and how its traffic is recorded. An entry of type `sse` is refused, because the harness passes on Streamable HTTP only.
 
 ```json
 {
@@ -50,11 +50,11 @@ The harness starts the server over stdio, from its `command`. An entry with a `u
 
 The name of the entry (`notes` above) is not what clients call the server. The `server` field of `clienttests.json` gives that name.
 
-The relay starts this command once for each connection that a client makes, the way a client starts a local server for each conversation. The server's standard error goes to the server container's log, which `docker compose logs server` shows.
+For a stdio server, the relay starts this command once for each connection that a client makes, the way a client starts a local server for each conversation. The server's standard error goes to the server container's log, which `docker compose logs server` shows.
 
 ## compose.yaml
 
-The consumer's `compose.yaml` completes the harness's `compose.yaml`. It defines the service `server`, with at least the image that the server runs in.
+The consumer's `compose.yaml` completes the harness's `compose.yaml`. For a stdio server, it gives the service `server` at least the image that the server runs in, as below. For an HTTP server, `server` runs the harness's proxy, so it needs no image of the consumer's, and the server is a service of its own ([http-servers.md](http-servers.md#giving-the-server)).
 
 ```yaml
 services:
@@ -68,7 +68,8 @@ services:
 
 The harness's file already sets these for `server`, so do not set them again:
 
-- `entrypoint`: the relay's server end, `/clienttests/clienttests host -mcp /consumer/mcp.json -listen :7000`.
+- `image`: the harness's image. A stdio server's file replaces it with the image that the server runs in.
+- `entrypoint`: the relay's server end, `/clienttests/clienttests host -mcp /consumer/mcp.json -listen :7000`. For an HTTP server, the same command runs the proxy.
 - `command`: empty.
 - `platform`: `linux/amd64`. The relay is built for that platform, so the server's image must offer it.
 - `init`: true.
