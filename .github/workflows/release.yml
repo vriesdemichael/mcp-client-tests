@@ -2,7 +2,8 @@ name: Release
 
 # A release (ADR-008), made when a person pushes a version tag vX.Y.Z to a
 # commit on main. It publishes the one image (ADR-002) as
-# ghcr.io/<owner>/<repo>:<tag>, and a GitHub release whose text is the
+# ghcr.io/<owner>/<repo>:<tag>, the probe's image, to host the client check,
+# as ghcr.io/<owner>/<repo>-probe:<tag>, and a GitHub release whose text is the
 # tag's hand-written note (docs/releases/<tag>.md) with the client versions,
 # and whose assets are compose.yaml with the image named by its digest
 # (ADR-004) and the pins, tool-versions.env. docs/agents/releases.md says how
@@ -141,9 +142,51 @@ jobs:
         if: always()
         run: docker logout ghcr.io
 
+  # The probe's image, to host the client check (probe/README.md), for
+  # linux/amd64 and linux/arm64. It carries the release's tag and no moving
+  # tag, so a host that follows version tags takes each release.
+  probe:
+    name: Build and publish the probe's image
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Both platforms in one build, which a builder of its own can do. The
+      # build stage cross-compiles, so neither platform is emulated.
+      - name: Build and push the probe's image
+        run: |
+          docker buildx create --use --name probe
+          docker buildx build --pull --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.url=https://github.com/$GITHUB_REPOSITORY/tree/$TAG/probe" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$TAG" \
+            --label "org.opencontainers.image.created=$(git log -1 --format=%cI)" \
+            --label "org.opencontainers.image.title=mcp-client-tests probe" \
+            --label "org.opencontainers.image.description=The probe, an MCP server whose views show what an app lets a view do; with -guided it hosts the client check." \
+            --label "org.opencontainers.image.licenses=Apache-2.0" \
+            -t "$IMAGE-probe:$TAG" --push probe
+          echo "Published $IMAGE-probe:$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+
   release:
     name: Publish the GitHub release
-    needs: image
+    needs: [image, probe]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -167,6 +210,7 @@ jobs:
           mkdir dist
           .github/release-compose.sh "$pinned" dist/compose.yaml
           go run . release notes -tag "$TAG" -image "$pinned" > dist/notes.md
+          printf '\nThe probe, to host the client check: `%s`\n' "$IMAGE-probe:$TAG" >> dist/notes.md
           cp .github/tool-versions.env dist/tool-versions.env
 
       - name: Publish the release
