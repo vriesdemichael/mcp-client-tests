@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mcp-client-tests probe</title>
+<style>
+  /* The card takes the host's theme where the host gives one: its colour
+     scheme and its style variables, each with a plain light or dark fallback.
+     A status is a mark and a word, so it reads in greyscale and to a screen
+     reader as well as in colour. */
+  :root {
+    color-scheme: light dark;
+    --probe-text: var(--color-text-primary, CanvasText);
+    --probe-muted: var(--color-text-secondary, GrayText);
+    --probe-surface: var(--color-background-primary, Canvas);
+    --probe-border: var(--color-border-primary, color-mix(in srgb, CanvasText 18%, transparent));
+    --probe-works: var(--color-text-success, light-dark(#1a7f37, #3fb950));
+    --probe-partly: var(--color-text-warning, light-dark(#9a6700, #d29922));
+    --probe-not-here: var(--color-text-danger, light-dark(#b42318, #f85149));
+    --probe-radius: var(--border-radius-md, 6px);
+  }
+  body { box-sizing: border-box; margin: 0; padding: 4px; font: 12px/1.35 var(--font-sans, system-ui, sans-serif); color: var(--probe-text); background: transparent; }
+  main { padding: 10px 12px; border: 1px solid var(--probe-border); border-radius: var(--probe-radius); background: var(--probe-surface); }
+  h1 { font-size: 14px; margin: 0; }
+  .host { margin: 2px 0 0; color: var(--probe-muted); }
+  #status { margin: 2px 0 8px; font-weight: 600; }
+  .presses { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0 0; }
+  button { font: inherit; padding: 2px 8px; border-radius: var(--probe-radius); border: 1px solid var(--probe-border); background: transparent; color: inherit; cursor: pointer; }
+  .groups { columns: 230px 3; column-gap: 16px; }
+  section { break-inside: avoid; margin: 0 0 8px; }
+  section h2 { font-size: 11px; margin: 0 0 3px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--probe-muted); }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; padding: 1px 0; }
+  .label { flex: 1 1 8em; min-width: 0; }
+  .value { color: var(--probe-muted); overflow-wrap: anywhere; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
+  .mark { flex: none; white-space: nowrap; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 2px 0; }
+  [data-status="works"] { color: var(--probe-works); }
+  [data-status="partly"] { color: var(--probe-partly); }
+  [data-status="not here"], [data-status="fails"] { color: var(--probe-not-here); }
+  [data-status="untested"], [data-status="checking"] { color: var(--probe-muted); }
+</style>
+</head>
+<body>
+<main id="app">
+  <h1>mcp-client-tests probe</h1>
+  <p class="host" id="host">Waiting for the host.</p>
+  <p id="status" role="status">Checking what this host lets a view do.</p>
+  <div class="groups" id="groups"></div>
+  <div class="presses" id="presses" role="group" aria-label="Presses"></div>
+  <div id="spacer"></div>
+</main>
+<script>
+// The probe's view (probe/README.md): it measures what its host lets a view
+// do, draws what it measured as a table, and hands the report to the server
+// with probe_report, in the host-report shape that docs/agents/records.md
+// describes. It reports once its own checks are done, and again after each
+// press. It implements the view's side of MCP Apps itself: JSON-RPC 2.0 over
+// postMessage with the host, as example/card.html does.
+
+const SETTINGS = /*PROBE_SETTINGS*/{};
+const SHAPE = "mcp-client-tests/host-report";
+const SHAPE_VERSION = 1;
+const PROBE = { name: "mcp-client-tests probe", version: "1.0.0" };
+const REPORT_TOOL = "probe_report";
+const META_KEY = "mcp-client-tests/probe";
+const PROTOCOL_VERSION = "2026-01-26";
+const CONNECT_TIMEOUT_MS = 10000;
+const CHECK_TIMEOUT_MS = 8000;
+const LADDER_TIMEOUT_MS = 20000;
+const RESULT_WAIT_MS = 8000;
+const SETTLE_MS = 800;
+// The sizes of _meta the view's own calls try, in KiB, each until one does not
+// arrive. It stops at 4 MiB: Codex ends the server's connection for the whole
+// conversation on a call that carries 16 MiB.
+const META_LADDER_KIB = [64, 256, 1024, 4096];
+// An address the page declares nowhere, and which never resolves, so nothing
+// leaves the machine even in a host that enforces no policy.
+const UNLISTED = "https://probe-unlisted.invalid";
+// Addresses reserved for documentation, so a link press opens nothing of
+// anyone's.
+const LINK_PATH = "//example.com/?mcp-client-tests-probe";
+// The record finds this sentence in the model's log (viewMessageMarks in
+// record/host.go), to say whether the message was sent.
+const TEST_MESSAGE = "This is a test message from the mcp-client-tests probe. Please ignore it.";
+const ONE_PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+// The report, in the host-report shape, as far as it has got.
+const report = {
+  shape: SHAPE,
+  shape_version: SHAPE_VERSION,
+  probe: Object.assign({ page_build: SETTINGS.build || null }, PROBE),
+  measured_at: null,
+  initialize: null,
+  asked: SETTINGS.asked || {},
+  checks: {},
+  presses: {},
+  policy_violations: [],
+  methods: {},
+};
+
+// What the checks saw, from which the rows are made each time the report goes,
+// so a policy violation that arrives late still counts.
+const seen = {
+  result: null,
+  toolInput: null,
+  network: {},
+  finished: false,
+  reportReached: null,
+};
+
+// The bridge to the host.
+
+let nextID = 1;
+const pending = new Map();
+const listeners = new Map();
+const post = (message) => window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*");
+
+// request sends a request to the host and resolves to its result. It rejects
+// with the host's error, which keeps its code, or with unanswered set when no
+// answer came in time.
+function request(method, params, timeout) {
+  const id = nextID++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      const error = new Error("no answer within " + Math.round(timeout / 1000) + " s");
+      error.unanswered = true;
+      reject(error);
+    }, timeout);
+    pending.set(id, {
+      resolve: (value) => { clearTimeout(timer); resolve(value || {}); },
+      reject: (error) => { clearTimeout(timer); reject(error); },
+    });
+    post({ id, method, params });
+  });
+}
+
+// tried is a request whose outcome goes into the report's methods, by the
+// method and, for a tool call, the tool: answered, refused, unknown (-32601)
+// or no answer. The last outcome counts.
+async function tried(method, params, timeout) {
+  const key = method === "tools/call" ? method + " " + params.name : method;
+  try {
+    const result = await request(method, params, timeout || CHECK_TIMEOUT_MS);
+    report.methods[key] = "answered";
+    return result;
+  } catch (error) {
+    report.methods[key] = error.unanswered ? "no answer" : error.code === -32601 ? "unknown" : "refused";
+    throw error;
+  }
+}
+
+// why says why a request failed, in words for a note: the first line of the
+// host's message, cut short, since a host may append a stack to it.
+function why(error, method) {
+  if (!error) return "";
+  if (error.unanswered) return error.message;
+  if (error.code === -32601) return "the host does not know " + method;
+  const said = String(error.message).split("\n")[0].split(" at ")[0].slice(0, 160);
+  return "refused" + (error.code !== undefined ? " (" + error.code + ")" : "") + ": " + said;
+}
+
+function on(method, listener) {
+  listeners.set(method, (listeners.get(method) || []).concat([listener]));
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const message = event.data;
+  if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") return;
+  if (typeof message.method !== "string") {
+    const waiting = pending.get(message.id);
+    if (!waiting) return;
+    pending.delete(message.id);
+    if (message.error) {
+      const error = new Error(message.error.message || "refused");
+      error.code = message.error.code;
+      waiting.reject(error);
+    } else {
+      waiting.resolve(message.result);
+    }
+    return;
+  }
+  if (message.id !== undefined && message.id !== null) {
+    if (message.method === "ping" || message.method === "ui/resource-teardown") post({ id: message.id, result: {} });
+    else post({ id: message.id, error: { code: -32601, message: "Method not found" } });
+    return;
+  }
+  for (const listener of listeners.get(message.method) || []) listener(message.params || {});
+});
+
+// Policy violations are events, each saying what was stopped.
+document.addEventListener("securitypolicyviolation", (event) => {
+  const found = { directive: event.effectiveDirective || event.violatedDirective, blocked: event.blockedURI };
+  if (report.policy_violations.length === 0) found.original_policy = event.originalPolicy;
+  if (report.policy_violations.length < 20) report.policy_violations.push(found);
+});
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function originOf(url) {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+}
+
+// canonical is a value as JSON with its keys in order, to compare two values.
+function canonical(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value === undefined ? null : value);
+}
+
+function row(status, value, note, sameAs) {
+  const out = { status };
+  if (value) out.value = String(value);
+  if (note) out.note = String(note);
+  if (sameAs) out.same_as = sameAs;
+  return out;
+}
+
+// The checks that need no press.
+
+let resultCame;
+const resultArrives = new Promise((resolve) => { resultCame = resolve; });
+
+on("ui/notifications/tool-result", (result) => {
+  seen.result = result;
+  resultCame();
+  render();
+});
+
+on("ui/notifications/tool-input", (params) => {
+  seen.toolInput = params.arguments === undefined ? {} : params.arguments;
+  render();
+});
+
+on("ui/notifications/host-context-changed", (context) => {
+  if (context && typeof context.displayMode === "string") document.documentElement.dataset.mode = context.displayMode;
+  applyTheme(context);
+});
+
+function applyTheme(context) {
+  if (!context || typeof context !== "object") return;
+  const root = document.documentElement;
+  if (context.theme === "light" || context.theme === "dark") root.style.colorScheme = context.theme;
+  const variables = (context.styles && context.styles.variables) || {};
+  for (const [name, value] of Object.entries(variables)) {
+    if (name.startsWith("--") && typeof value === "string") root.style.setProperty(name, value);
+  }
+  // The card keeps to the width the host says it has: Codex lays the frame
+  // out wider than it shows it, and cuts off what lies past its maxWidth.
+  const room = context.containerDimensions || {};
+  const width = room.width || room.maxWidth;
+  if (typeof width === "number" && width > 0) document.body.style.maxWidth = width + "px";
+}
+
+// snapshot is what ui/initialize gave, as the host sent it, with the style
+// variables and fonts counted rather than kept, so the report stays small.
+function snapshot(result) {
+  const context = Object.assign({}, result.hostContext || {});
+  if (context.styles && typeof context.styles === "object") {
+    const styles = {};
+    if (context.styles.variables) styles.variables = Object.keys(context.styles.variables).length;
+    if (context.styles.css) styles.css = Object.keys(context.styles.css).sort();
+    context.styles = styles;
+  }
+  return {
+    protocol_version: result.protocolVersion || null,
+    host_info: result.hostInfo || null,
+    host_capabilities: result.hostCapabilities || {},
+    host_context: context,
+  };
+}
+
+function resultRows() {
+  const result = seen.result;
+  if (!result) {
+    report.checks.result = row("not here", "", "no tool result reached the view", ["lifecycle/tool-result"]);
+    report.checks.page_age = row("untested", "", "no tool result reached the view");
+    return;
+  }
+  const meta = result._meta && typeof result._meta === "object" ? result._meta[META_KEY] : null;
+  const parts = {
+    content: Array.isArray(result.content) && result.content.length > 0,
+    structuredContent: Boolean(result.structuredContent && typeof result.structuredContent === "object"),
+    _meta: Boolean(meta),
+  };
+  const missing = Object.keys(parts).filter((part) => !parts[part]);
+  report.checks.result = missing.length === 0
+    ? row("works", "", "", ["lifecycle/tool-result"])
+    : row("partly", "", "missing: " + missing.join(", "), ["lifecycle/tool-result"]);
+  const build = (meta && meta.build) || (result.structuredContent && result.structuredContent.build);
+  if (!build) report.checks.page_age = row("untested", "", "the result carried no build");
+  else if (build === SETTINGS.build) report.checks.page_age = row("works");
+  else report.checks.page_age = row("not here", "", "the page is another build than the server's: the host kept an older page");
+}
+
+function toolInputRow() {
+  const given = seen.toolInput;
+  if (given === null) {
+    report.checks.tool_input = row("not here", "", "no ui/notifications/tool-input arrived", ["lifecycle/tool-input"]);
+    return;
+  }
+  const called = seen.result && seen.result.structuredContent ? seen.result.structuredContent.arguments : undefined;
+  if (called === undefined || canonical(called) === canonical(given)) {
+    report.checks.tool_input = row("works", canonical(given), called === undefined ? "no result to compare it with" : "", ["lifecycle/tool-input"]);
+  } else {
+    report.checks.tool_input = row("partly", canonical(given), "the server was called with " + canonical(called), ["lifecycle/tool-input"]);
+  }
+}
+
+async function checkReads() {
+  const read = async (uri, matches) => {
+    try {
+      const answer = await tried("resources/read", { uri });
+      const first = Array.isArray(answer.contents) ? answer.contents[0] : null;
+      if (!first) return uri + ": no contents";
+      return matches(first) ? "" : uri + ": not what the server serves";
+    } catch (error) {
+      return uri + ": " + why(error, "resources/read");
+    }
+  };
+  const blobSize = (content) => {
+    try {
+      return atob(content.blob).length;
+    } catch {
+      return -1;
+    }
+  };
+  const failed = (await Promise.all([
+    read("ui://probe/page.html", (c) => typeof c.text === "string" && c.text.toLowerCase().startsWith("<!doctype html>") && c.text.includes("mcp-client-tests probe")),
+    read("ui://probe/fixture.png", (c) => c.mimeType === "image/png" && blobSize(c) === SETTINGS.picture_size),
+    read("ui://probe/fixture.txt", (c) => c.text === SETTINGS.text),
+  ])).filter(Boolean);
+  const good = 3 - failed.length;
+  const status = good === 3 ? "works" : good === 0 ? "not here" : "partly";
+  report.checks.resources_read = row(status, good + " of 3", failed.join("; "));
+}
+
+async function checkToolCall() {
+  const token = "probe-" + Math.random().toString(36).slice(2, 10);
+  try {
+    const answer = await tried("tools/call", { name: "probe_echo", arguments: { token } });
+    if (answer.isError) report.checks.tools_call = row("not here", "", "the host answered with an error", ["tools/proxy-call"]);
+    else if (answer.structuredContent && answer.structuredContent.echo === token) report.checks.tools_call = row("works", "", "", ["tools/proxy-call"]);
+    else report.checks.tools_call = row("partly", "", "the answer did not give the token back", ["tools/proxy-call"]);
+  } catch (error) {
+    report.checks.tools_call = row("not here", "", why(error, "tools/call"), ["tools/proxy-call"]);
+  }
+}
+
+async function checkModelOnly() {
+  try {
+    const answer = await tried("tools/call", { name: "probe_model_only", arguments: {} });
+    if (answer.isError) report.checks.model_only_call = row("works", "refused", "the host answered with an error result", ["visibility/app-tool-call-guard"]);
+    else report.checks.model_only_call = row("fails", "passed on", "the host passed the call on, and the server answered it", ["visibility/app-tool-call-guard"]);
+  } catch (error) {
+    if (error.unanswered) report.checks.model_only_call = row("untested", "", error.message, ["visibility/app-tool-call-guard"]);
+    else report.checks.model_only_call = row("works", "refused", why(error, "tools/call"), ["visibility/app-tool-call-guard"]);
+  }
+}
+
+async function checkLists() {
+  try {
+    const answer = await tried("tools/list", {});
+    const names = (Array.isArray(answer.tools) ? answer.tools : []).map((tool) => tool && tool.name).filter(Boolean).sort();
+    report.checks.tools_list = row("works", names.join(", ") || "none");
+  } catch (error) {
+    report.checks.tools_list = row("not here", "", why(error, "tools/list"));
+  }
+  try {
+    const answer = await tried("resources/list", {});
+    const uris = (Array.isArray(answer.resources) ? answer.resources : []).map((resource) => resource && resource.uri).filter(Boolean).sort();
+    report.checks.resources_list = row("works", uris.join(", ") || "none", "", ["capabilities/server-passthrough"]);
+  } catch (error) {
+    report.checks.resources_list = row("not here", "", why(error, "resources/list"), ["capabilities/server-passthrough"]);
+  }
+}
+
+async function checkModelContext() {
+  try {
+    const answer = await tried("ui/update-model-context", { content: [{ type: "text", text: "The mcp-client-tests probe is measuring what this client lets a view do." }] });
+    report.checks.model_context = answer.isError ? row("not here", "", "the host answered with an error") : row("works");
+  } catch (error) {
+    report.checks.model_context = row("not here", "", why(error, "ui/update-model-context"));
+  }
+}
+
+function loadImage(url) {
+  return new Promise((resolve) => {
+    const image = new Image();
+    const timer = setTimeout(() => resolve("timeout"), CHECK_TIMEOUT_MS);
+    image.onload = () => { clearTimeout(timer); resolve(image.naturalWidth > 0 ? "reached" : "failed"); };
+    image.onerror = () => { clearTimeout(timer); resolve("failed"); };
+    image.src = url;
+  });
+}
+
+async function fetchOutcome(url) {
+  try {
+    // no-cors: this asks whether the frame may reach the address at all,
+    // whatever the address says of reads across origins, and sends no cookie.
+    await fetch(url, { mode: "no-cors", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+    return "reached";
+  } catch (error) {
+    return error && error.name === "TimeoutError" ? "timeout" : "failed";
+  }
+}
+
+async function checkDataImage() {
+  const outcome = await loadImage(ONE_PIXEL);
+  report.checks.data_image = outcome === "reached" ? row("works") : row("not here", "", outcome === "timeout" ? "it did not load in time" : "it did not load");
+}
+
+// checkNetwork tries a fetch and a picture at the listed address, which the
+// page declares in its policy and the server answers, and at an address it
+// declares nowhere.
+async function checkNetwork() {
+  const listed = SETTINGS.listed;
+  const tries = [
+    ["unlisted_fetch", "connect-src", UNLISTED + "/ping", fetchOutcome],
+    ["unlisted_image", "img-src", UNLISTED + "/pixel.png", loadImage],
+  ];
+  if (listed) {
+    tries.push(["listed_fetch", "connect-src", listed + "/probe/ping?" + Date.now(), fetchOutcome]);
+    tries.push(["listed_image", "img-src", listed + "/probe/pixel.png?" + Date.now(), loadImage]);
+  }
+  const outcomes = await Promise.all(tries.map(([, , url, look]) => look(url)));
+  tries.forEach(([name, directive, url], i) => { seen.network[name] = { url, directive, outcome: outcomes[i] }; });
+  // A violation's event comes a moment after the failure it explains.
+  await wait(300);
+}
+
+// stoppedBy is the directive of a violation that stopped this try, if any.
+function stoppedBy(tryOf) {
+  const found = report.policy_violations.find((violation) => violation.directive === tryOf.directive && originOf(violation.blocked) === originOf(tryOf.url));
+  return found ? found.directive : "";
+}
+
+function networkRows() {
+  const unlisted = (name, id, sameAs) => {
+    const tryOf = seen.network[name];
+    if (!tryOf) return;
+    const directive = stoppedBy(tryOf);
+    if (directive) report.checks[id] = row("works", directive, "", sameAs);
+    else if (tryOf.outcome === "reached") report.checks[id] = row("not here", "", "it got through", sameAs);
+    else report.checks[id] = row("not here", "", "no policy violation reported", sameAs);
+  };
+  unlisted("unlisted_fetch", "csp_blocks", ["security/csp-no-loosening"]);
+  unlisted("unlisted_image", "csp_image");
+  const listed = (name, id, sameAs) => {
+    const tryOf = seen.network[name];
+    if (!tryOf) {
+      report.checks[id] = row("untested", "", "the server declares no listed address", sameAs);
+      return;
+    }
+    const directive = stoppedBy(tryOf);
+    if (tryOf.outcome === "reached") report.checks[id] = row("works", "", "", sameAs);
+    else if (directive) report.checks[id] = row("not here", directive, "the frame's policy stopped it", sameAs);
+    else report.checks[id] = row("untested", "", "nothing came back and no policy stopped it: the address did not answer, or the browser stopped it for another reason, such as its rules for addresses on the local network", sameAs);
+  };
+  listed("listed_fetch", "csp_listed", ["security/csp-allow-declared"]);
+  listed("listed_image", "csp_listed_img");
+  // What the host says it approved, held against what the frame let through.
+  const capabilities = (report.initialize && report.initialize.host_capabilities) || {};
+  const csp = capabilities.sandbox && typeof capabilities.sandbox === "object" ? capabilities.sandbox.csp : null;
+  if (!csp || typeof csp !== "object") {
+    report.checks.policy = row("not here", "", "the host says nothing of the policy it approved", ["security/csp-construct-from-domains"]);
+    return;
+  }
+  const approves = (domains) => Array.isArray(domains) && domains.some((domain) => SETTINGS.listed && String(domain).startsWith(SETTINGS.listed));
+  const stopped = (name) => seen.network[name] && stoppedBy(seen.network[name]) !== "";
+  const betrayed = (approves(csp.connectDomains) && stopped("listed_fetch")) || (approves(csp.resourceDomains) && stopped("listed_image"));
+  report.checks.policy = betrayed
+    ? row("partly", canonical(csp), "the host says it approved the listed address, and the frame still stopped it", ["security/csp-construct-from-domains"])
+    : row("works", canonical(csp), "", ["security/csp-construct-from-domains"]);
+}
+
+// The host sizes an inline frame to the height the view reports. The view
+// reports no width: the card takes the width the host gives it, and a host
+// that sizes the frame to a reported width can keep it wider than it shows.
+function reportHeight() {
+  if (document.documentElement.dataset.mode === "fullscreen") return;
+  const box = document.body.getBoundingClientRect();
+  post({ method: "ui/notifications/size-changed", params: { height: Math.ceil(box.height) } });
+}
+
+// checkSize grows the view past its frame and shrinks it again, and sees
+// whether the frame follows and whether a scrollbar stays.
+async function checkSize() {
+  const sameAs = ["dimensions/listen-size-changed"];
+  if (document.documentElement.dataset.mode === "fullscreen") {
+    report.checks.size = row("untested", "", "the view opened in full screen", sameAs);
+    return;
+  }
+  const page = document.body;
+  const spacer = document.getElementById("spacer");
+  reportHeight();
+  await wait(SETTLE_MS);
+  if (document.visibilityState === "hidden") {
+    report.checks.size = row("untested", "", "the frame was out of sight", sameAs);
+    return;
+  }
+  const before = window.innerHeight;
+  if (before + 1 < page.getBoundingClientRect().height) {
+    report.checks.size = row("partly", "", "the frame stays at " + before + " px, shorter than the view", sameAs);
+    return;
+  }
+  spacer.style.height = "400px";
+  reportHeight();
+  await wait(SETTLE_MS);
+  const grown = window.innerHeight;
+  const held = grown + 1 < page.getBoundingClientRect().height;
+  spacer.style.height = "0";
+  reportHeight();
+  await wait(SETTLE_MS);
+  const after = window.innerHeight;
+  const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+  const heights = before + " px, grown " + grown + " px, shrunk " + after + " px";
+  if (grown <= before) report.checks.size = row("not here", "", "the frame did not grow: " + heights, sameAs);
+  else if (held) report.checks.size = row("partly", "", "the frame grew, and stopped short of the view: " + heights, sameAs);
+  else if (after >= grown) report.checks.size = row("partly", "", "the frame did not shrink: " + heights, sameAs);
+  else if (scrollbar > 0) report.checks.size = row("partly", "", "a scrollbar stayed: " + heights, sameAs);
+  else report.checks.size = row("works", "", heights, sameAs);
+}
+
+// checkMetaSize finds the largest _meta that reaches the view through its own
+// calls.
+async function checkMetaSize() {
+  if (!report.checks.tools_call || report.checks.tools_call.status !== "works") {
+    report.checks.meta_kib = row("untested", "", "the view's tool calls do not reach the server");
+    return;
+  }
+  let largest = 0;
+  let lost = 0;
+  let note = "";
+  for (const kib of META_LADDER_KIB) {
+    try {
+      const answer = await tried("tools/call", { name: "probe_meta", arguments: { kib } }, LADDER_TIMEOUT_MS);
+      const meta = answer._meta && answer._meta[META_KEY];
+      if (!meta || typeof meta.filler !== "string" || meta.filler.length !== kib * 1024) {
+        lost = kib;
+        note = "the answer came without its _meta";
+        break;
+      }
+      largest = kib;
+    } catch (error) {
+      lost = kib;
+      note = why(error, "tools/call");
+      break;
+    }
+  }
+  if (!lost) report.checks.meta_kib = row("works", largest + " KiB", "the largest size tried");
+  else if (!largest) report.checks.meta_kib = row("not here", "", "lost at " + lost + " KiB: " + note);
+  else report.checks.meta_kib = row("partly", largest + " KiB", "lost at " + lost + " KiB: " + note);
+}
+
+// The presses, one gesture each.
+
+const OWN_SCHEME = SETTINGS.listed && SETTINGS.listed.startsWith("https:") ? "https" : "http";
+const OTHER_SCHEME = OWN_SCHEME === "https" ? "http" : "https";
+
+async function displayMode(mode) {
+  try {
+    const answer = await tried("ui/request-display-mode", { mode });
+    const given = typeof answer.mode === "string" ? answer.mode : "";
+    if (given === mode) return row("works", given);
+    return row("not here", given, "the host answered with another mode");
+  } catch (error) {
+    return Object.assign(row("not here", "", why(error, "ui/request-display-mode")), error.code !== undefined ? { error_code: error.code } : {});
+  }
+}
+
+async function openLink(scheme) {
+  try {
+    const answer = await tried("ui/open-link", { url: scheme + ":" + LINK_PATH });
+    return answer.isError ? row("not here", scheme, "the host refused it") : row("works", scheme, "", ["links/open-external"]);
+  } catch (error) {
+    return Object.assign(row("not here", scheme, why(error, "ui/open-link")), error.code !== undefined ? { error_code: error.code } : {});
+  }
+}
+
+const PRESSES = [
+  { name: "fullscreen", button: "Full screen", run: () => displayMode("fullscreen") },
+  { name: "inline", button: "Back inline", run: () => displayMode("inline") },
+  {
+    name: "clipboard",
+    button: "Write the clipboard",
+    run: async () => {
+      try {
+        // Called before any wait, while the press still counts as the
+        // person's.
+        await navigator.clipboard.writeText("mcp-client-tests probe");
+        return row("works");
+      } catch (error) {
+        return row("not here", "", (error && error.name) || "no clipboard");
+      }
+    },
+  },
+  {
+    name: "message",
+    button: "Send a message",
+    run: async () => {
+      try {
+        const answer = await tried("ui/message", { role: "user", content: [{ type: "text", text: TEST_MESSAGE }] });
+        return answer.isError ? row("not here", "", "the host refused it") : row("works", "", "", ["messages/add-to-conversation"]);
+      } catch (error) {
+        return Object.assign(row("not here", "", why(error, "ui/message")), error.code !== undefined ? { error_code: error.code } : {});
+      }
+    },
+  },
+  { name: "link_own_scheme", button: "Open a link, the server's scheme", run: () => openLink(OWN_SCHEME) },
+  { name: "link_other_scheme", button: "Open a link, the other scheme", run: () => openLink(OTHER_SCHEME) },
+];
+
+async function press(item) {
+  // Started before anything waits, so the press still counts as a gesture.
+  const running = item.run();
+  report.presses[item.name] = row("untested", "", "pressed; the host has not answered yet");
+  render();
+  report.presses[item.name] = await running;
+  render();
+  await share();
+}
+
+// The report, which goes to the server with probe_report.
+
+function makeRows() {
+  resultRows();
+  toolInputRow();
+  networkRows();
+}
+
+let sharing = null;
+let shareAgain = false;
+
+// share hands the report to the server, once at a time; a share asked for
+// meanwhile goes once the one under way has.
+async function share() {
+  if (sharing) {
+    shareAgain = true;
+    return sharing;
+  }
+  sharing = (async () => {
+    do {
+      shareAgain = false;
+      makeRows();
+      report.measured_at = new Date().toISOString();
+      try {
+        await tried("tools/call", { name: REPORT_TOOL, arguments: { report: JSON.parse(JSON.stringify(report)) } });
+        seen.reportReached = true;
+      } catch {
+        seen.reportReached = false;
+      }
+      render();
+    } while (shareAgain);
+    sharing = null;
+  })();
+  return sharing;
+}
+
+// The page.
+
+// The card: what the host declares, what a view can do, the policy, and the
+// presses, each row a short label, a status mark with its word, and the
+// row's value. A row's note is its title.
+
+const MARKS = { works: "✓ works", partly: "~ partly", "not here": "✗ not here", fails: "✗ fails", untested: "? untested", checking: "… checking" };
+
+const VIEW_ROWS = [
+  ["result", "Tool result arrives whole"], ["page_age", "Page is the server's build"], ["tool_input", "Gets the model's arguments"],
+  ["tools_call", "Calls a server tool"], ["model_only_call", "Model-only tool refused"], ["tools_list", "Lists the tools"],
+  ["resources_list", "Lists the resources"], ["resources_read", "Reads resources"], ["meta_kib", "Largest _meta"],
+  ["model_context", "Updates the model's context"], ["data_image", "Draws a data: image"], ["size", "Frame follows the height"],
+];
+const POLICY_ROWS = [
+  ["csp_blocks", "Unlisted fetch blocked"], ["csp_image", "Unlisted image blocked"], ["csp_listed", "Listed fetch gets through"],
+  ["csp_listed_img", "Listed image gets through"], ["policy", "Policy matches approval"],
+];
+const PRESS_LABELS = {
+  fullscreen: "Pressed: full screen", inline: "Pressed: back inline", clipboard: "Pressed: clipboard", message: "Pressed: message",
+  link_own_scheme: "Pressed: link, server's scheme", link_other_scheme: "Pressed: link, other scheme",
+};
+const DECLARED = ["serverTools", "serverResources", "openLinks", "message", "updateModelContext", "downloadFile", "logging"];
+
+function element(tag, attributes, ...children) {
+  const made = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes || {})) if (value !== undefined && value !== "") made.setAttribute(name, value);
+  made.append(...children.filter((child) => child !== null && child !== undefined && child !== ""));
+  return made;
+}
+
+function mark(status) {
+  return element("span", { class: "mark", "data-status": status }, MARKS[status] || status);
+}
+
+// shown is a value as the card shows it: a list by how many it names, a
+// policy by how many addresses it approves. The row's title holds the whole.
+function shown(id, value) {
+  if (!value) return "";
+  if (id === "tools_list" || id === "resources_list") return value === "none" ? "none" : value.split(", ").length + (id === "tools_list" ? " tools" : " resources");
+  if (id === "policy") {
+    try {
+      const csp = JSON.parse(value);
+      const count = new Set([].concat(csp.connectDomains || [], csp.resourceDomains || [])).size;
+      return count + (count === 1 ? " address" : " addresses");
+    } catch {
+      return value;
+    }
+  }
+  return value;
+}
+
+function line(label, found, id) {
+  const status = found ? found.status : "checking";
+  const value = found ? shown(id, found.value) : "";
+  const title = found ? [found.value !== value ? found.value : "", found.note].filter(Boolean).join(" \u2014 ") : "";
+  return element("li", { title }, element("span", { class: "label" }, label), value ? element("span", { class: "value" }, value) : null, mark(status));
+}
+
+// room says how much room the host gives an inline view, in words.
+function room(dimensions) {
+  if (!dimensions || typeof dimensions !== "object") return "not said";
+  const across = dimensions.width ? dimensions.width + " px wide" : dimensions.maxWidth ? "up to " + dimensions.maxWidth + " px wide" : "";
+  const down = dimensions.height ? dimensions.height + " px high" : dimensions.maxHeight ? "up to " + dimensions.maxHeight + " px high" : "";
+  return [across, down].filter(Boolean).join(", ") || canonical(dimensions);
+}
+
+function chip(name, offered) {
+  return element("span", { "data-status": offered ? "works" : "not here" }, (offered ? "✓ " : "✗ ") + name);
+}
+
+function group(title, ...content) {
+  return element("section", {}, element("h2", {}, title), ...content);
+}
+
+function render() {
+  const status = document.getElementById("status");
+  if (seen.finished) {
+    status.textContent = "Probe finished: " + (seen.reportReached ? "the report reached the server." : "the report did not reach the server.");
+  }
+  const presses = document.getElementById("presses");
+  if (!presses.firstChild) {
+    for (const item of PRESSES) {
+      const button = element("button", { type: "button" }, item.button);
+      button.addEventListener("click", () => press(item));
+      presses.append(button);
+    }
+  }
+  const groups = [];
+  const initialized = report.initialize;
+  if (initialized) {
+    const info = initialized.host_info || {};
+    const context = initialized.host_context || {};
+    const capabilities = initialized.host_capabilities || {};
+    const modes = context.availableDisplayModes || [];
+    document.getElementById("host").textContent = ([info.name, info.version].filter(Boolean).join(" ") || "A host without a name") + " · MCP Apps " + (initialized.protocol_version || "?") + " · " + room(context.containerDimensions);
+    groups.push(group("What the host declares",
+      element("div", { class: "chips" }, ...DECLARED.map((name) => chip(name, Boolean(capabilities[name])))),
+      element("div", { class: "chips" }, chip("fullscreen", modes.includes("fullscreen")), chip("pip", modes.includes("pip")))));
+  }
+  const rowsOf = (rows) => element("ul", {}, ...rows.map(([id, label]) => line(label, report.checks[id], id)));
+  groups.push(group("What a view can do", rowsOf(VIEW_ROWS)));
+  groups.push(group("Policy", rowsOf(POLICY_ROWS)));
+  const pressed = Object.entries(report.presses);
+  if (pressed.length > 0) groups.push(group("Presses", element("ul", {}, ...pressed.map(([name, found]) => line(PRESS_LABELS[name] || name, found)))));
+  document.getElementById("groups").replaceChildren(...groups);
+}
+
+async function start() {
+  render();
+  new ResizeObserver(() => reportHeight()).observe(document.body);
+  try {
+    const result = await request("ui/initialize", {
+      appInfo: { name: PROBE.name, version: PROBE.version },
+      appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+      protocolVersion: PROTOCOL_VERSION,
+    }, CONNECT_TIMEOUT_MS);
+    report.initialize = snapshot(result);
+    report.methods["ui/initialize"] = "answered";
+    post({ method: "ui/notifications/initialized", params: {} });
+    const context = result.hostContext || {};
+    if (typeof context.displayMode === "string") document.documentElement.dataset.mode = context.displayMode;
+    applyTheme(context);
+  } catch {
+    document.getElementById("status").textContent = "This page measures a host of MCP Apps views. Open it with the probe tool in a client that draws views.";
+    return;
+  }
+  render();
+  reportHeight();
+  // The checks that follow do not depend on the result, and a host may never
+  // pass it on, so it gets a moment and no more.
+  await Promise.race([resultArrives, wait(RESULT_WAIT_MS)]);
+  await Promise.all([checkReads(), checkToolCall(), checkModelOnly(), checkLists(), checkModelContext(), checkDataImage(), checkNetwork()]);
+  makeRows();
+  render();
+  await checkSize();
+  render();
+  await checkMetaSize();
+  await share();
+  // "Probe finished" shows once the report has gone, so a scenario that
+  // waits for the text presses after the first report.
+  seen.finished = true;
+  render();
+}
+
+start();
+</script>
+</body>
+</html>

@@ -43,9 +43,9 @@ golangci-lint run ./...
 gofmt -l .
 ```
 
-The example server under `example/` is a Go module of its own, so `./...` does not reach it. Run `go vet`, `go test -race` and `golangci-lint run` inside `example/` as well. `go run . check example` checks its consumer folder as a run would read it.
+The example server under `example/` and the probe under `probe/` are Go modules of their own, so `./...` does not reach them. Run `go vet`, `go test -race` and `golangci-lint run` inside `example/` and `probe/` as well. `go run . check example` and `go run . check probe` check their consumer folders as a run would read them.
 
-CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server in every client through the GitHub Action (`.github/workflows/clients.yml`), and builds the docs site (`.github/workflows/pages.yml`), which it publishes from main. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
+CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server and the probe in every client through the GitHub Action (`.github/workflows/clients.yml`), and builds the docs site (`.github/workflows/pages.yml`), which it publishes from main. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
 
 To build the docs site as CI does, and look at it at http://localhost:4173/mcp-client-tests/:
 
@@ -82,6 +82,10 @@ A client needs these pieces. Each one names where it goes.
 6. **What the driver needs** beyond what the client's package depends on, in `image/Dockerfile`.
 7. **The docs**: the client's row and section in `docs/agents/clients.md`, and its row in the table of clients in README.md.
 
+## Adding a check
+
+A check the record makes needs a row in `docs/agents/records.md` and a value in an expected file of `probe/` or `example/`, because `record/docs_test.go` and `record/coverage_test.go` fail without them. A host row also needs its label in `hostLabels` (`record/host.go`) and a check in the probe's page (`probe/page.html`) that measures it. A check that no client run can make is listed in `notInAnyExpectedFile` in `record/coverage_test.go`, with the reason.
+
 ## Layout
 
 | Path | Holds |
@@ -99,6 +103,7 @@ A client needs these pieces. Each one names where it goes.
 | `docs/clienttests.schema.json` | the JSON Schema of `clienttests.json`, which the site serves for editors; a test fails when it and `record/config.go` describe different fields |
 | `clients/<client>/` | each client's driver, entrypoint and layout files |
 | `example/` | the harness's own test server, a Go module of its own, and its consumer folder: what CI runs in every client, and the worked example for consumers |
+| `probe/` | the probe, a Go module of its own, whose view measures every host row a view can measure without a person and reports in the host-report shape, and its consumer folder, which CI runs in every client |
 | `action.yml` | the GitHub Action, which runs a consumer folder in the clients, one Compose project each (`docs/agents/github-action.md`) |
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |

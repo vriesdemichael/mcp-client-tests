@@ -256,7 +256,8 @@ jobs:
 ```
 
 The harness's own workflow, `.github/workflows/clients.yml`, builds the image
-from the repository's source and runs the action from the checkout:
+from the repository's source and runs the action from the checkout, once for
+the example server and once for the probe, each in a job of its own:
 
 ```yaml
       - name: Build the harness image from this source

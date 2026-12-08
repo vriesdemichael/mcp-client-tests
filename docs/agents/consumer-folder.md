@@ -125,7 +125,7 @@ CLIENTTESTS_HAVE=notes-api,seeded
 CLIENTTESTS_VAR_NOTE_ID=17
 ```
 
-- `CLIENTTESTS_HAVE` lists, separated by commas, what the run provides that scenarios may need. A scenario whose `needs` names something that is not listed is skipped, and its record says so ([scenarios.md](scenarios.md#needs)).
+- `CLIENTTESTS_HAVE` lists, separated by commas, what the run provides that scenarios may need. A scenario whose `needs` names something that is not listed is skipped, and its record says so ([scenarios.md](scenarios.md#needs)). `clienttests.env` gives every client the same list. To give one client a need that another lacks, set `CLIENTTESTS_HAVE` in the `environment` of that client's service in your `compose.yaml`, as the probe's folder does for a scenario that only some clients can run ([`probe/compose.yaml`](../../probe/compose.yaml)).
 - `CLIENTTESTS_VAR_<NAME>=value` fills `${NAME}` in the scenarios, for example with an id that the seeding made ([scenarios.md](scenarios.md#variables)).
 
 A step that seeds the backend can write this file before the run, so the scenarios use the ids that the seeding made.
