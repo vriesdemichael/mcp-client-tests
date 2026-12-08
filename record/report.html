@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP client tests: the run's report</title>
+<style>
+body { margin: 0 auto; padding: 1rem 1.5rem 3rem; max-width: 96rem; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1a1a1a; background: #fff; }
+h1 { font-size: 1.6rem; margin: 0.5rem 0; }
+h2 { font-size: 1.3rem; margin: 2.5rem 0 0.5rem; padding-top: 1rem; border-top: 2px solid #1a1a1a; }
+h3 { font-size: 1.05rem; margin: 1.75rem 0 0.5rem; }
+table { border-collapse: collapse; margin: 0.5rem 0; }
+th, td { border: 1px solid #c8c8c8; padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
+th { background: #f2f2f2; }
+td.value { word-break: break-word; }
+tr.differs td { background: #fdf0d5; }
+code, pre { font-family: ui-monospace, Consolas, "Liberation Mono", monospace; font-size: 0.9em; }
+pre { background: #f6f6f6; border: 1px solid #ddd; padding: 0.5rem; white-space: pre-wrap; word-break: break-word; max-height: 24rem; overflow: auto; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.1rem 1rem; margin: 0.5rem 0; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+.scenario { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1.5rem; align-items: start; }
+.scenario table { width: 100%; }
+figure { margin: 0; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid #999; }
+figcaption { font-size: 0.9em; color: #444; margin-top: 0.25rem; }
+.fail { color: #a30000; font-weight: 600; }
+@media (max-width: 70rem) { .scenario { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<h1>MCP client tests: the run's report</h1>
+<p>Made by <code>clienttests report</code> on {{.Made}}. For each client surface, the report gives its verdict against the expected files, and for each scenario the screenshot that the client's driver took when the scenario ended, the text that the views drew, and the scenario's checks. A surface is where a client runs a conversation, such as VS Code's chat or its agents window.</p>
+{{if .Surfaces}}
+<table>
+<thead><tr><th>Client surface</th><th>Version</th><th>Mode</th><th>Verdict</th></tr></thead>
+<tbody>
+{{range .Surfaces}}<tr><td><a href="#{{.Anchor}}">{{.Client}} ({{.Surface}})</a></td><td>{{.Version}}</td><td>{{.Mode}}</td><td{{if not .Pass}} class="fail"{{end}}>{{.Verdict}}</td></tr>
+{{end}}</tbody>
+</table>
+{{else}}
+<p>The run folders hold no records, so there is nothing to report.</p>
+{{end}}
+{{range .Surfaces}}
+<h2 id="{{.Anchor}}">{{.Column}}</h2>
+<dl>
+<dt>Mode</dt><dd>{{.Mode}}</dd>
+<dt>Run</dt><dd>{{.Date}}</dd>
+<dt>Folder</dt><dd><code>{{.Folder}}</code></dd>
+<dt>Verdict</dt><dd{{if not .Pass}} class="fail"{{end}}>{{.Verdict}}</dd>
+</dl>
+{{if .Differences}}
+<p>Each difference names the check, what the expected file holds, and what the run measured. A difference is a change of behaviour: fix it, or accept it when it is meant.</p>
+<ul>
+{{range .Differences}}<li><code>{{.}}</code></li>
+{{end}}</ul>
+{{end}}
+{{if .Stops}}
+<h3>Where the driver stopped</h3>
+<p>The driver took these screenshots where it could not go on: at a step whose control it could not find, or when it failed.</p>
+{{range .Stops}}<figure><img {{.Src}} alt="Screenshot {{.Name}}"><figcaption>{{.Name}}</figcaption></figure>
+{{end}}
+{{end}}
+{{range .Groups}}
+<h3>{{.Title}}</h3>
+{{if .Scenario}}
+<div class="scenario">
+<div>
+<p>Scenario <code>{{.Scenario}}</code>{{if .Ran}}, as the driver ran it: {{.Ran}}{{end}}.</p>
+{{template "checks" .Checks}}
+{{if .HasViewText}}
+<p>The text that the views drew:</p>
+{{if .ViewText}}<pre>{{.ViewText}}</pre>{{else}}<p>None: no view drew text in this scenario.</p>{{end}}
+{{end}}
+</div>
+<div>
+{{with .Screenshot}}<figure><img {{.Src}} alt="Screenshot of the scenario at its end"><figcaption>{{.Name}}, taken when the scenario ended</figcaption></figure>{{end}}
+{{if .NoShot}}<p>{{.NoShot}}</p>{{end}}
+</div>
+</div>
+{{else}}
+{{template "checks" .Checks}}
+{{end}}
+{{end}}
+{{end}}
+</body>
+</html>
+{{define "checks"}}
+<table>
+<thead><tr><th>Check</th><th>Status</th><th>Value</th><th>Note</th></tr></thead>
+<tbody>
+{{range .}}<tr{{if .Differs}} class="differs"{{end}}><td>{{.Label}}<br><code>{{.ID}}</code></td><td>{{.Status}}{{if .Differs}}<br>expected: {{.Expected}}{{end}}</td><td class="value">{{.Value}}</td><td>{{.Note}}</td></tr>
+{{end}}</tbody>
+</table>
+{{end}}

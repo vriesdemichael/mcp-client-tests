@@ -1,0 +1,197 @@
+package record
+
+import (
+	"bytes"
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const reportRuns = "testdata/report/out"
+
+// A scenario's screenshot is the one its driver took when it ended, not
+// one the driver took on the way, such as the client as it started.
+func TestScenarioScreenshotIsTheOneTakenAtTheEnd(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(reportRuns, "vscode")
+	path, ok := ScenarioScreenshot(dir, "greet", "chat")
+	if !ok || filepath.Base(path) != "greet-chat.png" {
+		t.Errorf("greet in chat gave %q, %v", path, ok)
+	}
+	for _, missing := range [][2]string{{"greet", "agents"}, {"greet_press", "chat"}} {
+		if path, ok := ScenarioScreenshot(dir, missing[0], missing[1]); ok {
+			t.Errorf("%s in %s, which has no screenshot, gave %q", missing[0], missing[1], path)
+		}
+	}
+	if path, ok := ScenarioScreenshot(filepath.Join(reportRuns, "claude-code"), "greet", "cli"); ok {
+		t.Errorf("a client that takes no screenshots gave %q", path)
+	}
+	stops := StopScreenshots(dir)
+	if len(stops) != 1 || filepath.Base(stops[0]) != "drift-01-send-a-message.png" {
+		t.Errorf("the screenshots where the driver stopped are %v", stops)
+	}
+}
+
+func TestViewTextTellsNoneFromEmpty(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(reportRuns, "vscode")
+	if text, ok := ViewText(dir, "add", "chat"); !ok || strings.TrimSpace(text) != "" {
+		t.Errorf("an empty view text gave %q, %v", text, ok)
+	}
+	if text, ok := ViewText(dir, "greet", "chat"); !ok || !strings.HasPrefix(text, "Example greeting card") {
+		t.Errorf("greet's view text gave %q, %v", text, ok)
+	}
+	if _, ok := ViewText(dir, "greet_press", "chat"); ok {
+		t.Error("a scenario with no view text gave some")
+	}
+}
+
+// report makes the fixture's report, judged against its expected files.
+func report(t *testing.T) string {
+	t.Helper()
+	found, err := FindRecords(reportRuns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 2 {
+		t.Fatalf("found %d records, want 2", len(found))
+	}
+	var differences []Difference
+	for _, f := range found {
+		expected, ok, err := LoadExpected("testdata/report/expected", f.Record.Client, f.Record.Surface)
+		if err != nil || !ok {
+			t.Fatalf("expected file of %s: %v, %v", f.Record.Column(), ok, err)
+		}
+		differences = append(differences, Verify(expected, f.Record, f.Dir)...)
+	}
+	var out bytes.Buffer
+	if err := Report(&out, found, differences, time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func dataURI(t *testing.T, name string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(reportRuns, "vscode", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(content)
+}
+
+// Each scenario's screenshot is in the page, under that scenario's heading
+// and before the next one's; screenshots that are no scenario's are not.
+func TestReportPutsEachScreenshotUnderItsScenario(t *testing.T) {
+	t.Parallel()
+	page := report(t)
+	// The vscode surface's section, from its heading on: the claude-code
+	// surface before it has scenarios of the same titles.
+	page = page[strings.Index(page, `<h2 id="vscode-1-149-0-chat">`):]
+	sections := map[string][2]string{
+		"add-chat.png":   {"<h3>add: a tool without a view</h3>", "<h3>greet: the greeting card</h3>"},
+		"greet-chat.png": {"<h3>greet: the greeting card</h3>", "<h3>greet, then Greet again pressed on the card</h3>"},
+	}
+	for name, bounds := range sections {
+		start, end := strings.Index(page, bounds[0]), strings.Index(page, bounds[1])
+		at := strings.Index(page, dataURI(t, name))
+		if start < 0 || end < 0 || at < start || at > end {
+			t.Errorf("%s is at %d, not between %q (%d) and %q (%d)", name, at, bounds[0], start, bounds[1], end)
+		}
+	}
+	if strings.Contains(page, dataURI(t, "00-home.png")) {
+		t.Error("the screenshot of the client as it started is in the page")
+	}
+	stops := strings.Index(page, "<h3>Where the driver stopped</h3>")
+	if at := strings.Index(page, dataURI(t, "drift-01-send-a-message.png")); stops < 0 || at < stops {
+		t.Errorf("the drift screenshot is at %d, the section where the driver stopped at %d", at, stops)
+	}
+	if !strings.Contains(page, "holds no screenshot of this scenario") {
+		t.Error("a scenario without a screenshot does not say so")
+	}
+}
+
+func TestReportGivesEachVerdictAndDifference(t *testing.T) {
+	t.Parallel()
+	page := report(t)
+	for _, want := range []string{
+		`<a href="#vscode-1-149-0-chat">vscode (chat)</a>`,
+		`<h2 id="vscode-1-149-0-chat">vscode 1.149.0 (chat)</h2>`,
+		`<h2 id="claude-code-2-1-337-cli">claude-code 2.1.337 (cli)</h2>`,
+		"1 difference",
+		"as expected",
+		"expected: works: Example greeting card",
+		"timeout: the views never showed Hello, Ada!",
+		"scripted model through ANTHROPIC_BASE_URL",
+		"None: no view drew text in this scenario.",
+		"Made by <code>clienttests report</code> on 2026-12-08 11:00 UTC",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	if got := strings.Count(page, `<tr class="differs">`); got != 1 {
+		t.Errorf("%d rows are marked as differing, want 1", got)
+	}
+}
+
+// The page stands alone: it loads nothing, runs nothing, and what the views
+// drew is text in it, not markup.
+func TestReportLoadsNothingAndEscapesTheViewsText(t *testing.T) {
+	t.Parallel()
+	page := report(t)
+	if strings.Contains(page, "<script>") {
+		t.Error("the page holds a script: the view's text was not escaped")
+	}
+	if !strings.Contains(page, "&lt;script&gt;alert(1)&lt;/script&gt;") {
+		t.Error("the view's text is not in the page")
+	}
+	for _, loads := range []string{"<link", "http://", "https://", "@import", "url("} {
+		if strings.Contains(page, loads) {
+			t.Errorf("the page holds %q, so it would load something", loads)
+		}
+	}
+}
+
+func TestReportOfNoRecordsSaysSo(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	if err := Report(&out, nil, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "nothing to report") {
+		t.Error("an empty report does not say there is nothing to report")
+	}
+}
+
+func TestAnchorKeepsLettersAndDigits(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"vscode 1.149.0 (chat)":            "vscode-1-149-0-chat",
+		"claude-desktop 18.35363.2 (code)": "claude-desktop-18-35363-2-code",
+		"  Codex 26.1201.41126 (chat)  ":   "codex-26-1201-41126-chat",
+	} {
+		if got := anchor(in); got != want {
+			t.Errorf("anchor(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A file larger than any window's screenshot is left out, so one stray file
+// cannot make the page too large to open.
+func TestEmbedLeavesOutAFileTooLargeForAScreenshot(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "huge-chat.png")
+	if err := os.WriteFile(path, make([]byte, MaxScreenshot+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := embed(path); ok {
+		t.Error("a file larger than MaxScreenshot was put in the page")
+	}
+	if _, ok := embed(filepath.Join(reportRuns, "vscode", "greet-chat.png")); !ok {
+		t.Error("a screenshot was left out")
+	}
+}
