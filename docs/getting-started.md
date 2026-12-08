@@ -18,7 +18,7 @@ If you would rather start from files that already work, the folder [`example/`](
 
 Make a folder in your server's repository, such as `tests/clients/`. It holds these files.
 
-**`clienttests.json`** gives the name that clients use for your server, and the scenarios. A scenario is one conversation. A message that starts with `SCRIPT <tool> <JSON arguments>` makes the scripted model call that tool with those arguments. This scenario asks the model to call a tool named `show_note`, and expects its view to draw the note's text:
+`clienttests.json` gives the name that clients use for your server, and the scenarios. A scenario is one conversation. A message that starts with `SCRIPT <tool> <JSON arguments>` makes the scripted model call that tool with those arguments. This scenario asks the model to call a tool named `show_note`, and expects its view to draw the note's text:
 
 ```json
 {
@@ -35,13 +35,13 @@ Make a folder in your server's repository, such as `tests/clients/`. It holds th
 }
 ```
 
-**`mcp.json`** says how to start your server, in the shape that most clients use:
+`mcp.json` says how to start your server, in the shape that most clients use:
 
 ```json
 { "mcpServers": { "notes": { "command": "/app/notes-server", "args": ["--stdio"] } } }
 ```
 
-**`compose.yaml`** gives the image that your server runs in. The harness adds the relay to it. This one runs a Linux build of the server in a plain Debian image:
+`compose.yaml` gives the image that your server runs in. The harness adds the relay to it. This one runs a Linux build of the server in a plain Debian image:
 
 ```yaml
 services:
@@ -50,7 +50,7 @@ services:
     volumes: [./bin/notes-server:/app/notes-server:ro]
 ```
 
-**`expected/`** is an empty folder for now. It will hold the results that you accept.
+`expected/` is an empty folder for now. It will hold the results that you accept.
 
 Add `out/` to your `.gitignore`, because each run writes its results there.
 

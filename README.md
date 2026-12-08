@@ -1,6 +1,6 @@
 # mcp-client-tests
 
-Your MCP server's views run inside other people's apps. mcp-client-tests runs them in those apps for you, on every change, and tells you what changed.
+Your MCP server's views run inside other people's apps. mcp-client-tests runs them in those apps on every change and tells you what changed.
 
 <!-- github-only -->
 The docs are also a site: [vriesdemichael.github.io/mcp-client-tests](https://vriesdemichael.github.io/mcp-client-tests/).
@@ -14,7 +14,7 @@ The only way to know is to try each client. By hand, that means you sign in to e
 
 ## What mcp-client-tests does
 
-It does that work in containers, with no account, no subscription and no API key. Your server needs no change, and it can be written in any language. The harness starts a server on stdio in a container image that you choose, or reaches a server on HTTP at its URL. You add a folder of three small files to your repository and run it with Docker Compose, or with the GitHub Action on every pull request.
+It does that work in containers, and no client needs an account or an API key. Your server needs no change, and it can be written in any language. The harness starts a server on stdio in a container image that you choose, or reaches a server on HTTP at its URL. You add a folder of three small files to your repository and run it with Docker Compose, or with the GitHub Action on every pull request.
 
 1. It downloads the real clients from their vendors, at versions it has tested.
 2. It points each client at a scripted model in place of a paid one. The scripted model calls exactly the tool that your test names, so every run makes the same calls.
