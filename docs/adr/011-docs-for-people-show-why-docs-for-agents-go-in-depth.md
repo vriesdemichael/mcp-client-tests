@@ -9,7 +9,7 @@ The site is built from the Markdown in the repository, so a page reads the same 
 
 A change that alters what a consumer writes, runs or reads updates the pages for agents in the same pull request. A test fails when a field of the config or a check that a record makes is missing from those pages.
 
-AGENTS.md is for an agent that changes the harness itself, and the decision records hold the rules for that work. Neither is written for a consumer.
+AGENTS.md is for an agent that changes the harness itself, and the decision records hold the rules for that work. Work on the harness that touches several places, such as adding a check, also has a guide in `docs/` for a person, because the tests that keep those places in agreement say what is missing only after the fact. AGENTS.md gives an agent the same steps in short and links to the guide. None of these is written for a consumer.
 
 ## Not chosen
 
