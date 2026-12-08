@@ -1,0 +1,253 @@
+name: Drift
+
+# The drift check (ADR-008): each client's newest release, tried with the
+# harness's own consumer folders before its pin moves. A client that measures
+# what its expected files hold, apart from its version, has its pin moved in
+# the pull request on drift/pins. A client that differs gets a draft pull
+# request of its own, which says what differed. The logic is in drift.go and
+# pins.go; this file runs it. docs/agents/releases.md says how the pins move.
+#
+# On a pull request that changes the drift check, it runs the same way but
+# opens no pull request: the job summary shows what it would have opened.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - drift.go
+      - pins.go
+      - .github/workflows/drift.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drift-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The consumer folders the clients run, separated by spaces. Each holds
+  # clienttests.json, mcp.json, compose.yaml and expected/.
+  FOLDERS: example
+
+jobs:
+  bump:
+    name: The clients' newest releases
+    runs-on: ubuntu-latest
+    outputs:
+      clients: ${{ steps.bump.outputs.clients }}
+      folders: ${{ steps.bump.outputs.folders }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # pins bump moves a copy of the pins, so the moves can be applied to
+      # any checkout of this commit without asking the publishers again.
+      - name: Move a copy of the pins to the newest releases
+        id: bump
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/newest"
+          cp .github/tool-versions.env "$RUNNER_TEMP/newest/tool-versions.env"
+          go run . pins bump -pins "$RUNNER_TEMP/newest/tool-versions.env" | tee "$RUNNER_TEMP/newest/moves"
+          clients=$(cut -d' ' -f1 "$RUNNER_TEMP/newest/moves" | xargs)
+          echo "clients=$clients" >> "$GITHUB_OUTPUT"
+          echo "folders=$(jq -cn --arg folders "$FOLDERS" '$folders | split(" ") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+          if [ -z "$clients" ]; then
+            echo "Every pin is at its publisher's newest release, so nothing is tried." >> "$GITHUB_STEP_SUMMARY"
+          else
+            { echo "Moved: client, pin, from, to"; echo '```'; cat "$RUNNER_TEMP/newest/moves"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the moved pins for the next jobs
+        if: steps.bump.outputs.clients != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drift-newest
+          path: ${{ runner.temp }}/newest
+
+  run:
+    name: The newest releases in ${{ matrix.folder }}
+    needs: bump
+    if: needs.bump.outputs.clients != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: ${{ fromJSON(needs.bump.outputs.folders) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Get the moved pins
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: drift-newest
+          path: ${{ runner.temp }}/newest
+
+      # The pins, the version in every folder's expected files, and the
+      # layout files, as the pull request would move them.
+      - name: Move the harness to the newest releases
+        run: go run . drift move -to "$RUNNER_TEMP/newest/tool-versions.env" $FOLDERS
+
+      - name: Build the harness image with the moved pins
+        run: docker build -f image/Dockerfile -t clienttests:drift .
+
+      # A client that differs fails the action; the report job reads every
+      # client's results, so the job goes on.
+      - name: Run the moved clients
+        id: clients
+        continue-on-error: true
+        uses: ./
+        with:
+          folder: ${{ matrix.folder }}
+          image: clienttests:drift
+          clients: ${{ needs.bump.outputs.clients }}
+
+      # The run's folder is written as root in the containers. The report
+      # job puts it back at <folder>/out.
+      - name: Keep the run's folder
+        id: keep
+        if: always()
+        env:
+          FOLDER: ${{ matrix.folder }}
+        run: |
+          set -euo pipefail
+          sudo chown -R "$(id -u):$(id -g)" "$FOLDER/out" || true
+          mkdir -p "$RUNNER_TEMP/results/$FOLDER"
+          if [ -d "$FOLDER/out" ]; then cp -a "$FOLDER/out" "$RUNNER_TEMP/results/$FOLDER/out"; fi
+          echo "name=drift-out-${FOLDER//\//-}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the run's folder
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.keep.outputs.name }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: error
+
+  # A run job that failed, such as an image that does not build with the
+  # moved pins, fails the workflow and opens nothing: a client's verdict
+  # never fails that job, so the failure is the harness's or the runner's.
+  report:
+    name: The pull requests
+    needs: [bump, run]
+    if: needs.bump.outputs.clients != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Get the moved pins
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: drift-newest
+          path: ${{ runner.temp }}/newest
+
+      - name: Get the runs' folders
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: drift-out-*
+          merge-multiple: true
+          path: .
+
+      - name: Judge the runs
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          go run . drift report -to "$RUNNER_TEMP/newest/tool-versions.env" -out "$RUNNER_TEMP/report" -run "$RUN_URL" $FOLDERS
+          report=$RUNNER_TEMP/report
+          {
+            for name in pass $(cut -d' ' -f1 "$report/differed"); do
+              [ -f "$report/$name.md" ] || continue
+              echo "## $(cat "$report/$name.title")"
+              echo
+              cat "$report/$name.md"
+              echo
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A branch for the clients that passed, written anew from this commit
+      # on every run, and a branch for each client that differed, made once
+      # for each version and then left to the person who fixes it. A pull
+      # request the workflow cannot open is a warning with the branch, so a
+      # person opens it.
+      - name: Open the pull requests
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          report=$RUNNER_TEMP/report
+          newest=$RUNNER_TEMP/newest/tool-versions.env
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          start=$(git rev-parse HEAD)
+          # branch BRANCH NAME CLIENTS...: BRANCH from this commit with the
+          # moves of CLIENTS, committed with the title in NAME.title.
+          branch() {
+            local branch=$1 name=$2
+            shift 2
+            git switch --quiet --force-create "$branch" "$start"
+            go run . drift move -to "$newest" -only "$(echo "$*" | tr ' ' ',')" $FOLDERS
+            git add -A .github/tool-versions.env clients $(for folder in $FOLDERS; do echo "$folder/expected"; done)
+            git commit --quiet -m "$(cat "$report/$name.title")"
+          }
+          # propose BRANCH NAME [--draft]: a pull request from BRANCH, or the
+          # open one updated.
+          propose() {
+            local branch=$1 name=$2
+            shift 2
+            local number
+            number=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+            if [ -n "$number" ]; then
+              gh pr edit "$number" --title "$(cat "$report/$name.title")" --body-file "$report/$name.md"
+            elif ! gh pr create --base "$BASE" --head "$branch" --title "$(cat "$report/$name.title")" --body-file "$report/$name.md" "$@"; then
+              echo "::warning::The workflow could not open a pull request from $branch; open it by hand: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$BASE...$branch"
+            fi
+          }
+          if [ -s "$report/passed" ]; then
+            branch drift/pins pass $(cut -d' ' -f1 "$report/passed")
+            git push --force origin drift/pins
+            propose drift/pins pass
+          fi
+          while read -r client _ new name <&3; do
+            if git ls-remote --exit-code --heads origin "$name" >/dev/null; then
+              echo "::notice::$name exists, so the workflow leaves it as it is: $client $new differed from the expected results again."
+              continue
+            fi
+            branch "$name" "$client" "$client"
+            git push origin "$name"
+            propose "$name" "$client" --draft
+          done 3< "$report/differed"
