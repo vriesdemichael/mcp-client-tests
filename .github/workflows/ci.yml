@@ -1,7 +1,7 @@
 name: CI
 
-# The harness's own tests and lint, and the example server's. The clients
-# themselves run in clients.yml.
+# The harness's own tests and lint, and the example server's and the probe's.
+# The clients themselves run in clients.yml.
 on:
   pull_request:
     branches:
@@ -81,4 +81,17 @@ jobs:
 
       - name: Lint the example server
         working-directory: example
+        run: ~/go/bin/golangci-lint run ./...
+
+      # The probe (probe/) is a Go module of its own too.
+      - name: Vet the probe
+        working-directory: probe
+        run: go vet ./...
+
+      - name: Test the probe
+        working-directory: probe
+        run: go test -race ./...
+
+      - name: Lint the probe
+        working-directory: probe
         run: ~/go/bin/golangci-lint run ./...
