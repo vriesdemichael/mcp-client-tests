@@ -159,8 +159,12 @@ jobs:
       contents: write
       pull-requests: write
     steps:
+      # The token that pushes the branches is set in the step that pushes
+      # them, so no step before it holds a token that can write.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -198,6 +202,37 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # GitHub starts no workflow for a push or a pull request made with
+      # GITHUB_TOKEN, so CI would not run on the drift pull requests. A
+      # GitHub App's token does start it. The App needs Contents and Pull
+      # requests, read and write, on this repository; its client ID is the
+      # DRIFT_APP_CLIENT_ID variable and its private key the
+      # DRIFT_APP_PRIVATE_KEY secret. Without them the workflow uses
+      # GITHUB_TOKEN and says that CI will not start.
+      - name: See whether the drift App is configured
+        id: app-configured
+        if: github.event_name != 'pull_request'
+        env:
+          CLIENT_ID: ${{ vars.DRIFT_APP_CLIENT_ID }}
+          HAS_KEY: ${{ secrets.DRIFT_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ -n "$CLIENT_ID" ] && [ "$HAS_KEY" = "true" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The drift App is not configured (the DRIFT_APP_CLIENT_ID variable and the DRIFT_APP_PRIVATE_KEY secret), so CI will not start on the drift pull requests by itself: close and reopen each to run it."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create the drift App's token
+        id: app
+        if: steps.app-configured.outputs.configured == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DRIFT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DRIFT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       # A branch for the clients that passed, written anew from this commit
       # on every run, and a branch for each client that differed, made once
       # for each version and then left to the person who fixes it. A pull
@@ -206,11 +241,14 @@ jobs:
       - name: Open the pull requests
         if: github.event_name != 'pull_request'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           BASE: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           report=$RUNNER_TEMP/report
+          # Pushes go with the same token as the pull requests, so that a
+          # push to an open pull request starts its CI as well.
+          git remote set-url origin "https://x-access-token:$GH_TOKEN@${GITHUB_SERVER_URL#https://}/$GITHUB_REPOSITORY.git"
           newest=$RUNNER_TEMP/newest/tool-versions.env
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

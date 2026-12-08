@@ -50,7 +50,9 @@ The version in an expected file is a fact about the client, not about the server
 
 A client that differs gets a draft pull request rather than an issue, because the fix has to land together with the pin move, the moved versions and the renamed layout file, and the branch already holds them.
 
-The workflow uses its own token, `GITHUB_TOKEN`. GitHub starts no workflow for a push or a pull request made with that token, so the checks of these pull requests do not start on their own. The drift run is the evidence that the clients work with the moved files. To run the checks as well, a person closes the pull request and reopens it, or pushes to its branch. GitHub also lets this token open a pull request only when the repository's setting "Allow GitHub Actions to create and approve pull requests" is on. When it is off, the workflow still pushes the branch, and writes a warning with the link that opens the pull request by hand.
+The workflow pushes the branches and opens the pull requests with the token of a GitHub App, the drift App, because GitHub starts no workflow for a push or a pull request made with the workflow's own token, `GITHUB_TOKEN`. With the App's token, CI runs on the drift pull requests like on any other. The App needs Contents and Pull requests, read and write, on this repository. Its client ID is the repository variable `DRIFT_APP_CLIENT_ID`, and its private key the secret `DRIFT_APP_PRIVATE_KEY`.
+
+Without them, the workflow uses `GITHUB_TOKEN` and warns that CI will not start: a person closes each pull request and reopens it, or pushes to its branch, to run CI. That token opens a pull request only when the repository's setting "Allow GitHub Actions to create and approve pull requests" is on. When it is off, the workflow still pushes the branch, and writes a warning with the link that opens the pull request by hand.
 
 On a pull request that changes `drift.go`, `pins.go`, `action.yml` or the workflow, the workflow runs the same jobs, but it pushes no branch and opens no pull request. The text it would have used is in the job summary of `report`.
 
