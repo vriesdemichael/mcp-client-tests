@@ -155,6 +155,7 @@ docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clie
 | `verify -expected expected out/vscode out/codex` | Compares every `records.json` under the given folders with its expected file, and prints the verdict and the folder that holds each difference's evidence. Exits with 1 when something differs. |
 | `verify -json -expected expected out/vscode` | The same, printed as JSON: `{"pass": ..., "summary": ..., "differences": [...]}`. |
 | `verify -accept -expected expected out/vscode` | Writes the expected files from the run's records ([Accepting a change](#accepting-a-change)). |
+| `images -expected expected out/vscode` | In a consumer folder with an `images/` folder, writes each client surface's image of its view from a run that measured what its expected file holds, and prints `wrote <path>`. Exits with 1, and names the surfaces, when a surface differs from its expected file; those keep their images ([The images of the view](records.md#the-images-of-the-view)). |
 | `stability <run folder> <run folder>...` | Compares repeated runs, and names every check that did not measure the same in all of them. Exits with 1 when one did not. |
 | `stability -mark expected <run folder> <run folder>...` | Compares repeated runs in the same way, and marks each check whose value varied in its expected file, to be compared by status ([A value that varies between runs](#a-value-that-varies-between-runs)). Exits with 0 when every varying check was marked. Exits with 1 when a check's status varied, or when a client surface has no expected file yet. |
 | `matrix -out matrix.md out` | Writes one matrix of every `records.json` under the given folders, so all clients appear side by side. |
@@ -171,7 +172,7 @@ docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clie
   "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
 ```
 
-This writes `expected/<client>-<surface>.json` for each client surface in the run. A check that the earlier file compared by status stays compared by status. In a consumer folder with a `history/` folder, an expected file of another client version than the run's is first kept there, unchanged ([The history of earlier client versions](records.md#the-history-of-earlier-client-versions)).
+This writes `expected/<client>-<surface>.json` for each client surface in the run. A check that the earlier file compared by status stays compared by status. In a consumer folder with a `history/` folder, an expected file of another client version than the run's is first kept there, unchanged ([The history of earlier client versions](records.md#the-history-of-earlier-client-versions)). In one with an `images/` folder, a client surface whose client version changes also gets the image of its view from the run ([The images of the view](records.md#the-images-of-the-view)).
 
 Then:
 

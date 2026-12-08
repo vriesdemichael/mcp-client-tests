@@ -47,7 +47,11 @@ type Record struct {
 	Surface string    `json:"surface"`
 	Mode    string    `json:"mode"`
 	Date    time.Time `json:"date"`
-	Checks  []Check   `json:"checks"`
+	// ReportScenario is the scenario whose view's report the host rows come
+	// from: the last one that reported. Its view's image is the picture of
+	// what the host rows measured. Empty when no view reported.
+	ReportScenario string  `json:"report_scenario,omitempty"`
+	Checks         []Check `json:"checks"`
 }
 
 // Column names the record in the matrix.
@@ -235,7 +239,13 @@ func Records(config Config, run Run) []Record {
 		for _, scenario := range config.Scenarios {
 			for _, r := range ran {
 				if r.Name == scenario.Name {
-					record.Checks = append(record.Checks, scenarioChecks(config, scenario, r, run, all)...)
+					checks := scenarioChecks(config, scenario, r, run, all)
+					// A later scenario's host rows take the earlier's places
+					// (lastOfEach), so the last that reported is the one.
+					if slices.ContainsFunc(checks, func(c Check) bool { return c.Group == HostGroup }) {
+						record.ReportScenario = scenario.Name
+					}
+					record.Checks = append(record.Checks, checks...)
 				}
 			}
 		}

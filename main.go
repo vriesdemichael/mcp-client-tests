@@ -3,6 +3,7 @@
 // what it measured as records and a compatibility matrix.
 //
 //	clienttests verify [-accept] -expected E D... (the records against the expected results)
+//	clienttests images -expected E D...         (each client surface's view image, for a run as expected; see verify.go)
 //	clienttests record -config C -run D          (records.json from a run's logs)
 //	clienttests matrix -out M.md D...            (the matrix of every records.json found)
 //	clienttests report -expected E -out R.html D... (one HTML page: verdicts, screenshots, checks)
@@ -50,7 +51,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: clienttests check|client|fetch|host|serve|verify|stability|matrix|report|pins|drift|compat|release|run|record|model|tap|wait|scenarios|account ...")
+		fmt.Fprintln(os.Stderr, "usage: clienttests check|client|fetch|host|serve|verify|stability|matrix|report|pins|drift|compat|images|release|run|record|model|tap|wait|scenarios|account ...")
 		os.Exit(2)
 	}
 	var err error
@@ -85,6 +86,8 @@ func main() {
 		err = runDrift(os.Args[2:])
 	case "compat":
 		err = runCompat(os.Args[2:])
+	case "images":
+		err = runImages(os.Args[2:])
 	case "release":
 		err = runRelease(os.Args[2:])
 	case "verify":
