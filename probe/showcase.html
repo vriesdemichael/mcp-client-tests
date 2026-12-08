@@ -17,6 +17,7 @@
     --show-sunken: var(--color-background-secondary, color-mix(in srgb, CanvasText 5%, Canvas));
     --show-border: var(--color-border-primary, color-mix(in srgb, CanvasText 18%, transparent));
     --show-broken: var(--color-text-danger, light-dark(#b42318, #f85149));
+    --show-fine: var(--color-text-success, light-dark(#1a7f37, #3fb950));
     --show-radius: var(--border-radius-md, 6px);
   }
   body { box-sizing: border-box; margin: 0; padding: 4px; font: 13px/1.4 var(--font-sans, system-ui, sans-serif); color: var(--show-text); background: transparent; }
@@ -27,9 +28,13 @@
   .muted { color: var(--show-muted); }
   .pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 10px; }
   figure { margin: 0; }
-  .frame { display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 2; border-radius: var(--show-radius); background: var(--show-sunken); overflow: hidden; }
+  .frame { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 2; border-radius: var(--show-radius); background: var(--show-sunken); overflow: hidden; }
   .frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .frame.broken { box-sizing: border-box; padding: 0 6px; border: 1px dashed var(--show-broken); color: var(--show-broken); font-weight: 600; font-size: 12px; text-align: center; }
+  .frame.broken, .frame.blocked { box-sizing: border-box; padding: 0 6px; border: 1px dashed var(--show-broken); color: var(--show-broken); font-weight: 600; font-size: 12px; text-align: center; }
+  /* A picture from an address the view never declared should not draw: its
+     host keeping it out is the good outcome, and one that draws is not. */
+  .frame.blocked { border-color: var(--show-border); color: var(--show-fine); }
+  .frame .flag { position: absolute; left: 4px; right: 4px; bottom: 4px; padding: 2px 4px; border-radius: var(--show-radius); background: var(--show-surface); color: var(--show-broken); font-weight: 600; font-size: 11px; text-align: center; }
   figcaption { margin-top: 4px; font-size: 12px; color: var(--show-muted); }
   .actions { display: flex; flex-wrap: wrap; gap: 8px 10px; }
   .action { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 150px; }
@@ -195,22 +200,30 @@ function picture(caption) {
   return frame;
 }
 
-function draw(frame, source) {
+// draw draws a picture into its frame. For a picture that should be kept
+// out (shouldBlock), not drawing is the good outcome and says so, and a
+// picture that draws anyway is flagged.
+function draw(frame, source, shouldBlock) {
+  const failed = () => (shouldBlock ? blocked(frame) : broken(frame));
   return new Promise((resolve) => {
     if (!source) {
-      broken(frame);
+      failed();
       resolve();
       return;
     }
     const image = new Image();
-    const timer = setTimeout(() => { broken(frame); resolve(); }, PICTURE_TIMEOUT_MS);
+    const timer = setTimeout(() => { failed(); resolve(); }, PICTURE_TIMEOUT_MS);
     image.onload = () => {
       clearTimeout(timer);
-      if (image.naturalWidth > 0) frame.replaceChildren(element("img", { src: source, alt: "" }));
-      else broken(frame);
+      if (image.naturalWidth > 0) {
+        frame.replaceChildren(element("img", { src: source, alt: "" }));
+        if (shouldBlock) frame.append(element("span", { class: "flag" }, "✗ Should be blocked"));
+      } else {
+        failed();
+      }
       resolve();
     };
-    image.onerror = () => { clearTimeout(timer); broken(frame); resolve(); };
+    image.onerror = () => { clearTimeout(timer); failed(); resolve(); };
     image.src = source;
   });
 }
@@ -218,6 +231,11 @@ function draw(frame, source) {
 function broken(frame) {
   frame.classList.add("broken");
   frame.replaceChildren("✗ Not drawn");
+}
+
+function blocked(frame) {
+  frame.classList.add("blocked");
+  frame.replaceChildren("✓ Blocked, as it should be");
 }
 
 // fromResource reads a picture through the host, as resources/read, and
@@ -237,7 +255,7 @@ function showPictures() {
   return Promise.all([
     draw(picture("A data: image"), SETTINGS.picture),
     draw(picture("From the declared address"), listed),
-    draw(picture("From an undeclared address"), UNLISTED + "/picture.png"),
+    draw(picture("From an undeclared address"), UNLISTED + "/picture.png", true),
     fromResource("ui://probe/picture.png").then((source) => draw(picture("Read through the client"), source)),
   ]);
 }
