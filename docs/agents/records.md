@@ -83,48 +83,185 @@ A scenario with `client_tool: true` ([scenarios.md](scenarios.md#the-clients-own
 
 When `page_report` names a tool and its view reports on its host, the record holds a host row for each thing the report measured. Their ids start with `host.` and they appear under the heading "What the host lets a view do".
 
-The harness reads two shapes of report, both made by servers whose views measure their host. One is made by the `diagnose` view of bb, an MCP server for Bitbucket. The other is made by the `check_views` view of mm-mcp, an MCP server for Mattermost. A report in another shape gives one row, `host.report`, which is `untested` and names the report's keys. A documented shape that any server can use is not defined yet ([assumptions.md](../assumptions.md)). Some rows come from one shape alone: the `host.press.*` rows come from bb's view, whose links use Bitbucket's own scheme, and rows such as `host.sees.*` come from mm-mcp's view.
+A view hands its report to its server in a call of its own, and the harness reads it from that call ([scenarios.md](scenarios.md#a-view-that-reports-on-its-host)). The harness reads three shapes of report:
 
-| Id | Label |
-|---|---|
-| `host.info` | Host, as the view meets it |
-| `host.declares.serverTools` | Declares: a view's tool calls |
-| `host.declares.serverResources` | Declares: a view's resource reads |
-| `host.declares.openLinks` | Declares: open a link |
-| `host.declares.message` | Declares: send a message |
-| `host.declares.updateModelContext` | Declares: update the model's context |
-| `host.declares.downloadFile` | Declares: download a file |
-| `host.declares.logging` | Declares: a view's log messages |
-| `host.fullscreen` | Offers full screen |
-| `host.container` | Room for an inline view |
-| `host.tools_call` | A view's tool call reaches the server |
-| `host.resources_read` | A view's resource reads are answered |
-| `host.meta_kib` | Largest _meta a view's call carries |
-| `host.model_context` | A view's context update is taken |
-| `host.data_image` | A data: image draws |
-| `host.csp_blocks` | An unlisted address is blocked by policy |
-| `host.report` | The view's report is read |
-| `host.press.fullscreen` | Full screen on request |
-| `host.press.inline` | Back inline |
-| `host.press.clipboard` | A view writes the clipboard |
-| `host.press.message` | A view's message reaches the chat |
-| `host.press.link_own_scheme` | A view's link opens, Bitbucket's scheme |
-| `host.press.link_other_scheme` | A view's link opens, the other scheme |
-| `host.press.window_open` | window.open opens a page |
-| `host.press.plain_link` | A plain link opens a page |
-| `host.result` | The tool's result reaches the view whole |
-| `host.page_age` | The view's page is the server's build |
-| `host.csp_image` | An unlisted image is blocked by policy |
-| `host.csp_listed` | A declared address's fetch gets through |
-| `host.csp_listed_img` | A declared address's image gets through |
-| `host.policy` | The policy matches what the host approved |
-| `host.size` | The frame follows the view's height |
-| `host.sees.buttons` | A person sees: buttons |
-| `host.sees.pictures` | A person sees: pictures |
-| `host.sees.links` | A person sees: links |
-| `host.sees.fullscreen` | A person sees: full screen |
+- The host-report shape, which [the next section](#the-host-report-shape) documents, so that any server's view can make it. The harness's own probe ([`probe/`](../../probe)) makes it. A report whose `shape` names it is read as this shape, whatever else the report holds.
+- The shape of the `diagnose` view of bb, an MCP server for Bitbucket.
+- The shape of the `check_views` view of mm-mcp, an MCP server for Mattermost.
 
-`host.press.message` says where a message that the view sent ended up: `sent` when the model was given it in the scenario, `draft` when it waited unsent in the person's message box, or `not sent`.
+The readers of bb's and mm-mcp's shapes stay until those servers make the host-report shape. A report in any other shape gives one row, `host.report`, which is `untested` and names the report's keys.
+
+The column "In the shape" says where the host-report shape gives each row: from `initialize`, which the record reads itself, or from the view's own verdict under `checks` or `presses`. A row that only a person can decide is never made by the probe, whose runs have no person.
+
+| Id | Label | In the shape |
+|---|---|---|
+| `host.info` | Host, as the view meets it | `initialize` |
+| `host.declares.serverTools` | Declares: a view's tool calls | `initialize` |
+| `host.declares.serverResources` | Declares: a view's resource reads | `initialize` |
+| `host.declares.openLinks` | Declares: open a link | `initialize` |
+| `host.declares.message` | Declares: send a message | `initialize` |
+| `host.declares.updateModelContext` | Declares: update the model's context | `initialize` |
+| `host.declares.downloadFile` | Declares: download a file | `initialize` |
+| `host.declares.logging` | Declares: a view's log messages | `initialize` |
+| `host.fullscreen` | Offers full screen | `initialize` |
+| `host.pip` | Offers picture-in-picture | `initialize` |
+| `host.container` | Room for an inline view | `initialize` |
+| `host.result` | The tool's result reaches the view whole | `checks` |
+| `host.page_age` | The view's page is the server's build | `checks` |
+| `host.tool_input` | The view is given the model's arguments | `checks` |
+| `host.tools_call` | A view's tool call reaches the server | `checks` |
+| `host.model_only_call` | A view's call of a model-only tool is refused | `checks` |
+| `host.tools_list` | A view's tools/list is answered | `checks` |
+| `host.resources_list` | A view's resources/list is answered | `checks` |
+| `host.resources_read` | A view's resource reads are answered | `checks` |
+| `host.meta_kib` | Largest _meta a view's call carries | `checks` |
+| `host.model_context` | A view's context update is taken | `checks` |
+| `host.data_image` | A data: image draws | `checks` |
+| `host.csp_blocks` | An unlisted address is blocked by policy | `checks` |
+| `host.csp_image` | An unlisted image is blocked by policy | `checks` |
+| `host.csp_listed` | A declared address's fetch gets through | `checks` |
+| `host.csp_listed_img` | A declared address's image gets through | `checks` |
+| `host.policy` | The policy matches what the host approved | `checks` |
+| `host.size` | The frame follows the view's height | `checks` |
+| `host.press.fullscreen` | Full screen on request | `presses` |
+| `host.press.inline` | Back inline | `presses` |
+| `host.press.clipboard` | A view writes the clipboard | `presses` |
+| `host.press.message` | A view's message reaches the chat | `presses` |
+| `host.press.link_own_scheme` | A view's link opens, the server's scheme | `presses` |
+| `host.press.link_other_scheme` | A view's link opens, the other scheme | `presses` |
+| `host.press.window_open` | window.open opens a page | `presses`, by a person |
+| `host.press.plain_link` | A plain link opens a page | `presses`, by a person |
+| `host.sees.buttons` | A person sees: buttons | `checks`, by a person |
+| `host.sees.pictures` | A person sees: pictures | `checks`, by a person |
+| `host.sees.links` | A person sees: links | `checks`, by a person |
+| `host.sees.fullscreen` | A person sees: full screen | `checks`, by a person |
+| `host.report` | The view's report is read | made by the record |
+
+`host.press.message` says where a message that the view sent ended up: `sent` when the model was given it in the scenario, `draft` when it waited unsent in the person's message box, or `not sent`. The record decides this from the model's log and the client's message box, so the view reports only whether the host answered. The record finds the view's message in the model's log by a sentence it knows: the probe's "This is a test message from the mcp-client-tests probe", bb's "This is a test from bb's diagnose page", or Codex's own words for a message a view sent.
+
+A link press opens the link through the host (`ui/open-link`). "The server's scheme" is the scheme of the server's own address as the client reaches it, `http` for the probe, and of the site the server works with for bb. The other press tries the other of `http` and `https`. VS Code and Claude Desktop ask the person in a dialog of their own before they open the link, and answer the view only once the person has chosen, so the probe presses its links only in the clients that do not ask ([`probe/README.md`](../../probe/README.md#the-consumer-folder)).
+
+### The host-report shape
+
+A view that reports in this shape calls a tool of its server with the report as an argument, as a JSON object or as JSON text. The probe calls `probe_report` with the argument `report`. The scenario names that call in its `await_view_call` ([scenarios.md](scenarios.md#a-view-that-reports-on-its-host)). The view reports once its checks are done, and again after each press, each time the whole report.
+
+The top level:
+
+| Field | Required | What it holds |
+|---|---|---|
+| `shape` | yes | Always `"mcp-client-tests/host-report"`. The record picks its reader by this field alone. |
+| `shape_version` | yes | `1`. A record that reads a lower version than the report's gives one row, `host.report`, `untested`, and no other. |
+| `probe` | no | `{name, version, page_build}`: who made the report. `name` is the value of `host.report`. |
+| `measured_at` | no | When the view made the report, as an ISO 8601 time. |
+| `initialize` | yes | What the host's answer to `ui/initialize` gave, as the host sent it: `protocol_version`, `host_info`, `host_capabilities` and `host_context`. The record makes `host.info`, `host.declares.*`, `host.fullscreen`, `host.pip` and `host.container` from it. A view may count `host_context.styles.variables` rather than copy them, so the report stays small. |
+| `asked` | no | What the server asked for in the page's `_meta.ui`, such as `csp`, kept beside what the host approved. The record does not read it. |
+| `checks` | yes | The view's verdict on each row it measured without a press, keyed by the row's id without its start, so `tools_call` for `host.tools_call`. |
+| `presses` | no | The view's verdict on each press that was made, keyed by the row's id without its start, so `fullscreen` for `host.press.fullscreen`. |
+| `policy_violations` | no | Every `securitypolicyviolation` the page saw: `{directive, blocked, original_policy}`. The first keeps `original_policy`. The record does not read it. |
+| `methods` | no | Each request the view sent the host, by its method and, for `tools/call`, the tool, with what came of the last one: `answered`, `refused`, `unknown` (the host answered `-32601`, method not found) or `no answer`. The record does not read it. |
+
+Each entry of `checks` and `presses` is an object:
+
+| Field | Required | What it holds |
+|---|---|---|
+| `status` | yes | The row's status, in the record's own words: `works`, `partly`, `not here`, `fails` or `untested` ([Statuses](#statuses)). |
+| `value` | no | The row's value, a string. It is compared, so it holds only what holds from run to run. |
+| `note` | no | The row's note, a string, such as why a check failed or a size in pixels. It is not compared. |
+| `same_as` | no | The ids of tests in alpic's MCP Apps conformance suite (and ext-apps issue #743) that mean the same or nearly the same. The record does not read it. |
+| `error_code` | no | For a press, the JSON-RPC error code the host answered with. The record does not read it. |
+
+The record reads the report this way:
+
+- Each key of `checks` becomes the host row of that id, such as `host.tools_call` for `tools_call`, with the label from the table above and the status, value and note the view gave. A key that is not in the table, or that names a row the record makes from `initialize`, makes no row.
+- Each key of `presses` becomes the press row of that id, such as `host.press.fullscreen` for `fullscreen`. When the report holds any press, each of `fullscreen`, `inline`, `clipboard` and `message` that was not pressed is a row too, `untested` with the note `not pressed`, because a host answers these without a person.
+- A status that is not one of the five makes the row `untested`, and its note says which status the view gave.
+- `host.report` comes last: `works`, with `probe.name` as the value. Its note names every key the record did not read, such as a check the record has no row for yet, so a newer view never breaks an older record.
+
+A full report, as the probe made it in VS Code's Agents Window after its four presses, with the policy cut to one line and the host's error cut short:
+
+```json
+{
+  "shape": "mcp-client-tests/host-report",
+  "shape_version": 1,
+  "probe": { "page_build": "69f9b0ff4555", "name": "mcp-client-tests probe", "version": "1.0.0" },
+  "measured_at": "2026-12-08T14:36:02.512Z",
+  "initialize": {
+    "protocol_version": "2026-01-26",
+    "host_info": { "name": "Visual Studio Code", "version": "1.149.0" },
+    "host_capabilities": {
+      "openLinks": {},
+      "serverTools": { "listChanged": true },
+      "serverResources": { "listChanged": true },
+      "logging": {},
+      "sandbox": {
+        "csp": { "connectDomains": ["http://127.0.0.1:18090"], "resourceDomains": ["http://127.0.0.1:18090"] },
+        "permissions": { "clipboardWrite": {} }
+      },
+      "updateModelContext": { "audio": {}, "image": {}, "resourceLink": {}, "resource": {}, "structuredContent": {} },
+      "downloadFile": {}
+    },
+    "host_context": {
+      "theme": "dark",
+      "styles": { "variables": 76 },
+      "displayMode": "inline",
+      "availableDisplayModes": ["inline", "fullscreen"],
+      "locale": "en-us",
+      "platform": "desktop",
+      "deviceCapabilities": { "touch": false, "hover": true },
+      "containerDimensions": { "width": 902, "maxHeight": 675 },
+      "toolCall": { "toolCallId": "call_21", "toolName": "probe-probe" }
+    }
+  },
+  "asked": {
+    "permissions": { "clipboardWrite": {} },
+    "csp": { "connectDomains": ["http://127.0.0.1:18090"], "resourceDomains": ["http://127.0.0.1:18090"] }
+  },
+  "checks": {
+    "data_image": { "status": "works" },
+    "tools_list": { "status": "not here", "note": "the host does not know tools/list" },
+    "model_context": { "status": "works" },
+    "resources_list": { "status": "not here", "note": "the host does not know resources/list", "same_as": ["capabilities/server-passthrough"] },
+    "resources_read": { "status": "works", "value": "3 of 3" },
+    "model_only_call": { "status": "works", "value": "refused", "note": "refused (-32000): Error: Request session.mcp.apps.callTool failed with message: Tool probe_model_only on probe is not callable from MCP Apps", "same_as": ["visibility/app-tool-call-guard"] },
+    "tools_call": { "status": "works", "same_as": ["tools/proxy-call"] },
+    "result": { "status": "works", "same_as": ["lifecycle/tool-result"] },
+    "page_age": { "status": "works" },
+    "tool_input": { "status": "works", "value": "{\"label\":\"presses\"}", "same_as": ["lifecycle/tool-input"] },
+    "csp_blocks": { "status": "works", "value": "connect-src", "same_as": ["security/csp-no-loosening"] },
+    "csp_image": { "status": "works", "value": "img-src" },
+    "csp_listed": { "status": "works", "same_as": ["security/csp-allow-declared"] },
+    "csp_listed_img": { "status": "works" },
+    "policy": { "status": "works", "value": "{\"connectDomains\":[\"http://127.0.0.1:18090\"],\"resourceDomains\":[\"http://127.0.0.1:18090\"]}", "same_as": ["security/csp-construct-from-domains"] },
+    "size": { "status": "partly", "note": "the frame grew, and stopped short of the view: 370 px, grown 675 px, shrunk 370 px", "same_as": ["dimensions/listen-size-changed"] },
+    "meta_kib": { "status": "works", "value": "4096 KiB", "note": "the largest size tried" }
+  },
+  "presses": {
+    "fullscreen": { "status": "works", "value": "fullscreen" },
+    "inline": { "status": "works", "value": "inline" },
+    "clipboard": { "status": "works" },
+    "message": { "status": "not here", "note": "the host refused it" }
+  },
+  "policy_violations": [
+    { "directive": "connect-src", "blocked": "https://probe-unlisted.invalid/ping", "original_policy": "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:18090; style-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:18090; connect-src 'self' http://127.0.0.1:18090; img-src 'self' data: http://127.0.0.1:18090; font-src 'self' http://127.0.0.1:18090; media-src 'self' data: http://127.0.0.1:18090; frame-src 'none'; object-src 'none'; base-uri 'self';" },
+    { "directive": "img-src", "blocked": "https://probe-unlisted.invalid/pixel.png" }
+  ],
+  "methods": {
+    "ui/initialize": "answered",
+    "tools/list": "unknown",
+    "ui/update-model-context": "answered",
+    "resources/list": "unknown",
+    "resources/read": "answered",
+    "tools/call probe_echo": "answered",
+    "tools/call probe_model_only": "refused",
+    "tools/call probe_meta": "answered",
+    "tools/call probe_report": "answered",
+    "ui/request-display-mode": "answered",
+    "ui/message": "answered"
+  }
+}
+```
+
+What each check of the probe tries, and what decides its status, is in [`probe/README.md`](../../probe/README.md). A view of another server gives the same rows the same meaning: `works` when the host did what the row's label says, `not here` when it did not or does not offer it, `partly` when it did in part, and `untested` when the view could not tell.
 
 ## The expected file
 
