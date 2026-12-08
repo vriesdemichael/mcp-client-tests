@@ -52,6 +52,28 @@ When a driver has no layout file for its client's version, it uses the layout fi
 
 `DRIVE=calibrate` makes a driver walk all its steps without stopping, and keep a screenshot and the accessibility tree of each step in `out/<client>/calibrate/`. The layout file is repaired from those. Set it in the environment of the `docker compose` command.
 
+The layout files also name what a driver needs to find the area of a view's image ([Images of the views](#images-of-the-views)). When a release moves those, the run goes on and the scenario has no image, because the image is for people and is not part of the verdict.
+
+## Images of the views
+
+When a scenario ends, the drivers for VS Code, Codex and Claude Desktop write `<scenario>-<surface>.view.png` beside the screenshot of the whole window. It shows the scenario's last view as the client drew it, inside the client's own conversation: the client's line for the tool call that drew the view, such as "greet – example (MCP Server)" in VS Code, and the view below it. The image is cut from the window with a margin of 12 CSS pixels, and nothing else of the window is in it. When a scenario drew several views, only the last one has an image. A scenario in which no view drew text has no image. Claude Code's CLI draws no views, so its driver writes none.
+
+The clients run with two device pixels to a CSS pixel (Chromium's `--force-device-scale-factor=2`) on a virtual screen twice the usual size. So the window keeps its size in CSS pixels, and everything a view measures in CSS pixels stays the same, while the image has two pixels to each CSS pixel and its text is sharp. The screenshots of the whole window are scaled back to one pixel to a CSS pixel, so they keep their size. Claude Desktop's accessibility tree gives the page's elements in screen pixels, so its driver presses and cuts at the right places at this scale too ([assumptions.md](../assumptions.md)).
+
+Before it takes the image, the driver scrolls the call's line into sight when part of the area is out of sight, and waits until the area stops moving. A view taller than the conversation's visible part is cut at the conversation's bottom edge, and the driver says so.
+
+Each driver finds the area in its client's own structure, as it finds everything else: by role and accessible name, through the frames that hold the views, and through the ancestors of what it found. It never uses a CSS path or a screen position.
+
+| Client | The view | The tool call's line | The area | Cut by |
+|---|---|---|---|---|
+| VS Code | the frame of the last view that drew text, up to the webview's frame in the window | the button named `<tool> – <server> (MCP Server)` closest above the view (layout target `view-call`), with the button's nearest ancestor that reaches further left, because the call's icon has no role | from the line's top left to the view's bottom right | the conversation turn that holds the line (`turn`, a list item of level 2), and the conversation, the list named `Chat` (`conversation`) |
+| Codex | the lowest `webview` element of the app's window that has a size | the button whose name starts with `Hide` closest above the view (`view-call`), which also collapses the view | from the line's top to the view's bottom, from the left of the line or the view to the right of either | the region named `Conversation` (`conversation`) |
+| Claude Desktop | the innermost document of the last view that drew text, as the accessibility tree gives it | the top of the view's turn, where the app draws the line | the view's nearest ancestor of role `article`, from its top to the view's bottom (`view-image.turn`) | the view's ancestors named in `view-image.within`: the `Chat messages` feed and the `Primary pane` region |
+
+VS Code and Codex lay a view's webview over the conversation rather than inside the turn that holds it, so their drivers find the line and the view each on its own and join them. A screenshot that Playwright clips to an area leaves out Codex's webviews, so Codex's driver takes the whole window and cuts the area out with ImageMagick. Claude Desktop's driver takes the screen with ImageMagick's `import` and cuts the area out the same way.
+
+When a driver cannot find the area, it writes no image and goes on. It prints a line with `view image:` and the reason, such as `no line of a tool call above the view (layout target view-call)`. Such a line after a client release means that the layout file needs its view targets repaired.
+
 ## What the clients download at run time
 
 A pinned client still fetches some things while it runs, such as vendor flags, and Claude Desktop's Claude Code engine. `runtime.json` names what the client got, where the driver can see it. These downloads are why a run needs internet access, and why a client can change a little between two runs of the same pinned version ([assumptions.md](../assumptions.md)).
