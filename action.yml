@@ -92,6 +92,12 @@ runs:
           mkdir -p "$CACHE_ROOT/$client"
         done
         mkdir -p "$folder/expected"
+        # A mistake in the folder, such as a misspelt field, stops the job
+        # here, in seconds, rather than once the clients have started.
+        if ! docker run --rm -v "$folder:/consumer:ro" -w /consumer --entrypoint clienttests "$image" check; then
+          echo "::error::The folder $INPUT_FOLDER has problems, listed above. clienttests check names each, with the scenario and step where it is."
+          exit 1
+        fi
         {
           echo "compose=$compose"
           echo "image=$image"

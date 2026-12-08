@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vriesdemichael.github.io/mcp-client-tests/clienttests.schema.json",
+  "title": "clienttests.json",
+  "description": "The scenarios that mcp-client-tests runs in every client. Reference: https://vriesdemichael.github.io/mcp-client-tests/agents/scenarios",
+  "type": "object",
+  "required": ["server", "scenarios"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The JSON Schema that your editor checks this file against. The harness ignores it."
+    },
+    "server": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$",
+      "description": "The name that clients give your server. Clients put it before the tool names they offer the model, such as mcp__notes__show. Use lowercase letters, digits, - and _, because clients rewrite other names."
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/scenario" },
+      "description": "The scenarios, in the order they run. Each scenario is one conversation in a new chat."
+    },
+    "page_report": {
+      "type": "string",
+      "description": "The tool whose view reports on its host. The record then holds a row for each thing the report measured. Leave it out when no view reports."
+    },
+    "args": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The server's arguments when the harness is run from its own source with run. A Compose run starts the server from mcp.json and ignores this field."
+    }
+  },
+  "$defs": {
+    "scenario": {
+      "type": "object",
+      "required": ["name", "title"],
+      "oneOf": [{ "required": ["steps"] }, { "required": ["messages"] }],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+$",
+          "description": "The scenario's id. It starts the id of each check the scenario makes, such as show_note.view_drew, and names its screenshots, such as show_note-chat.png. Use letters, digits and _."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The heading that the matrix shows above the scenario's checks."
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/step" },
+          "description": "What happens in the conversation, in order. Each step is a call, a say, a press or an await_view_call."
+        },
+        "messages": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^SCRIPT[ _]" },
+          "description": "The short form of a scenario that only sends scripts: each message is a say step."
+        },
+        "expect": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/expectation" },
+          "description": "Values that the result of the scenario's tool must hold, in its structuredContent."
+        },
+        "expect_view_text": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Texts that the views must show once the scenario is done."
+        },
+        "await_view_call": {
+          "$ref": "#/$defs/view_call",
+          "description": "With messages: a call that the view makes once it has done its work. The driver waits for it after each message but the last."
+        },
+        "needs": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "What the scenario needs besides the server, such as seeded. A run that does not provide it skips the scenario."
+        },
+        "client_tool": {
+          "type": "boolean",
+          "description": "true when the last tool that the scenario calls is the client's own, such as Claude's read_widget_context."
+        }
+      }
+    },
+    "step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["call"],
+          "additionalProperties": false,
+          "properties": { "call": { "$ref": "#/$defs/call" } }
+        },
+        {
+          "type": "object",
+          "required": ["say"],
+          "additionalProperties": false,
+          "properties": {
+            "say": {
+              "type": "string",
+              "pattern": "^SCRIPT[ _]",
+              "description": "A script for the scripted model, such as SCRIPT show_note {\"id\": 1}. A call step writes it for you."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["press"],
+          "additionalProperties": false,
+          "properties": { "press": { "$ref": "#/$defs/press" } }
+        },
+        {
+          "type": "object",
+          "required": ["await_view_call"],
+          "additionalProperties": false,
+          "properties": { "await_view_call": { "$ref": "#/$defs/view_call" } }
+        }
+      ]
+    },
+    "call": {
+      "type": "object",
+      "required": ["tool"],
+      "additionalProperties": false,
+      "description": "The model calls a tool of your server. The step ends when the model has the tool's result.",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "pattern": "^[\\w.|-]+$",
+          "description": "The tool's name, without a client's prefix, such as show_note. Alternatives as a|b: the model calls the first that the client offers."
+        },
+        "arguments": {
+          "type": "object",
+          "description": "The tool's arguments. Leave it out for none."
+        }
+      }
+    },
+    "press": {
+      "type": "object",
+      "required": ["button"],
+      "additionalProperties": false,
+      "description": "The driver presses a button inside a view.",
+      "properties": {
+        "button": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The button's name, as a screen reader reads it: its aria-label, or else its text."
+        },
+        "view_text": {
+          "type": "string",
+          "description": "When several views are drawn, the driver presses in the one that shows this text."
+        }
+      }
+    },
+    "view_call": {
+      "type": "object",
+      "required": ["tool"],
+      "additionalProperties": false,
+      "description": "The driver waits until a view calls this tool of your server.",
+      "properties": {
+        "tool": { "type": "string", "minLength": 1, "description": "The tool that the view calls." },
+        "argument": { "type": "string", "description": "An argument that the call must hold." }
+      }
+    },
+    "expectation": {
+      "type": "object",
+      "required": ["label", "path", "equals"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "description": "What the matrix calls the check." },
+        "path": { "type": "string", "minLength": 1, "description": "Where the value is in the result's structuredContent, such as note.id or notes.2.id." },
+        "equals": { "description": "The value that the result must hold there." },
+        "without_views": { "description": "The value expected instead in a client that draws no views." }
+      }
+    }
+  }
+}
