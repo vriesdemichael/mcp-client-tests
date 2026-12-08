@@ -47,6 +47,8 @@ The example server under `example/` and the probe under `probe/` are Go modules 
 
 CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server and the probe in every client through the GitHub Action (`.github/workflows/clients.yml`), and builds the docs site (`.github/workflows/pages.yml`), which it publishes from main. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
 
+Once a week the drift check (`.github/workflows/drift.yml`) tries each client's newest release in the example server. It opens a pull request that moves the pins of the clients that passed, and a draft pull request for each client that differed. [docs/agents/releases.md](docs/agents/releases.md#how-the-pins-move) says how it judges, and what to do with its pull requests.
+
 To build the docs site as CI does, and look at it at http://localhost:4173/mcp-client-tests/:
 
 ```sh
@@ -93,6 +95,7 @@ A check the record makes needs a row in `docs/agents/records.md` and a value in 
 | `compose.yaml` | the Compose project a run is, which a consumer's own file completes |
 | `image/` | the one image |
 | `main.go`, `verify.go`, `check.go`, `pins.go`, `fetch.go` | the command, the verdict, checking a consumer folder, the pins, and fetching a client from its vendor |
+| `drift.go` | the drift check: moving the pins, the expected versions and the layout files to a client's new release, and judging its run |
 | `client.go`, `container.go`, `relay.go` | a client's service, the helpers its driver calls, and the relay with the server's end |
 | `http.go` | an HTTP server: the host's proxy, the transport question, and the proxy in a client's container |
 | `proxy/` | the HTTP proxy, which passes requests on and logs every message in the tap's format |
@@ -110,6 +113,7 @@ A check the record makes needs a row in `docs/agents/records.md` and a value in 
 | `release.go` | the release commands: checking the notes, writing a release's text and its Compose file with the image's digest |
 | `.github/workflows/release.yml` | the release, made when a version tag `vX.Y.Z` on main is pushed: the image on GHCR and the GitHub release |
 | `.github/workflows/image.yml` | the image built without pushing it, on pull requests that change what it is built from |
+| `.github/workflows/drift.yml` | the drift check, once a week: each client's newest release run in the example server, and the pull requests that move the pins |
 | `.github/release-compose.sh` | writes a release's `compose.yaml` and checks it with Docker Compose |
 | `docs/releases/` | the hand-written release notes, one `vX.Y.Z.md` for each release |
 | `docs/agents/releases.md` | how a release is made, what it contains, and what a consumer does when it upgrades |

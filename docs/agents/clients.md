@@ -9,7 +9,7 @@ Each client runs in the harness's image, on Linux, in a mode that needs no accou
 | Claude Desktop | `chat` (Chat), `code` (the Code tab) | its gateway mode for third-party providers, set in `/etc/claude-desktop/managed-settings.json` | its accessibility tree (AT-SPI), because the app refuses a debugging port | yes, through the accessibility tree |
 | Claude Code's CLI | `cli` | `ANTHROPIC_BASE_URL` and a placeholder key | `claude -p`, then `claude -p --resume` for each later message | no, because a terminal draws no views |
 
-The versions that a run uses are pinned in the harness's `.github/tool-versions.env`. Each record names its client's version, and so does each expected file.
+The versions that a run uses are pinned in the harness's `.github/tool-versions.env`. Each record names its client's version, and so does each expected file. Once a week the harness's drift check tries each client's newest release, and a pin moves by pull request only when that release measured what the harness's own expected files hold ([releases.md](releases.md#how-the-pins-move)).
 
 ## VS Code
 
@@ -47,6 +47,8 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 A driver finds the buttons and fields of its client's own window by role and accessible name, from a layout file for the client's release: `clients/<client>/layout-<version>.json` in the harness. Claude Code's CLI has no window, so it has no layout file.
 
 When a client release moves or renames something that the driver looks for, the run stops with `layout drift at: <step>`. The driver writes a screenshot and the accessibility tree of that moment to `out/<client>/drift-*`. Layout drift comes from the client, never from the server under test. The fix is a new layout file in the harness, which comes with the harness release that moves the client's pin.
+
+When a driver has no layout file for its client's version, it uses the layout file with the highest version that it has, and logs `no layout for <version>: trying <file>; run with DRIVE=calibrate to make one`. The drift check renames the layout file to the new version when it moves a pin, so the file a driver uses carries the version it was tried with ([releases.md](releases.md#how-the-pins-move)).
 
 `DRIVE=calibrate` makes a driver walk all its steps without stopping, and keep a screenshot and the accessibility tree of each step in `out/<client>/calibrate/`. The layout file is repaired from those. Set it in the environment of the `docker compose` command.
 

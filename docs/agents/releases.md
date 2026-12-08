@@ -23,6 +23,53 @@ Docker pulls the image by its digest and ignores the tag in front of it, which i
 
 The repository's own `compose.yaml` has `${CLIENTTESTS_IMAGE:?name the harness image}` in those places, so a run from the repository must name its image. Only the released file has a default.
 
+## How the pins move
+
+A client's pin moves to its vendor's newest release only after that release has run the harness's own consumer folders and measured what their expected files hold, apart from the client's version. This is the drift check of ADR-008. The workflow `.github/workflows/drift.yml` runs it every Monday at 05:17 UTC, and when a person starts it from the repository's Actions tab (`workflow_dispatch`).
+
+The workflow has three jobs:
+
+| Job | What it does |
+|---|---|
+| `bump` | Copies the pins file and runs `go run . pins bump -pins <copy>`. That asks each publisher for its newest release, writes it into the copy with the checksums the publisher gives for it, and prints a line `client NAME old new` for each pin it moved. When no pin moved, the workflow ends here, and the job summary says so. |
+| `run` | Runs once for each consumer folder that `FOLDERS` names at the top of the workflow, which is `example` now. It moves the checkout with `go run . drift move -to <copy> <folders>`, builds the image, and runs the moved clients in the folder through the action in this repository (`uses: ./`), as `clients.yml` does. It uploads the folder's `out/` as the artifact `drift-out-<folder>`. A client that differs does not fail this job. An image that does not build does, and then the workflow fails and opens nothing. |
+| `report` | Judges every moved client with `go run . drift report`, writes the text of the pull requests to the job summary, and opens them, as described below. |
+
+`drift move` changes three things in the checkout for each client whose pin moves:
+
+- **The pin**, its version and its checksums, taken from the copy, so it needs no network.
+- **The client's version in each folder's expected files.** It writes the new version in place of the old one in the file's `version`, and in every check's value where the old version stands as a version of its own, such as `claude-code 2.1.337` in "Client starts the server". Where the old version is part of a longer number, the value stays as it is.
+- **The client's layout file**, `clients/<client>/layout-<old>.json`. It renames the file to `layout-<new>.json` and sets its `release` to the new version. A client that has a layout file for the new version keeps it. Claude Code's CLI has no layout file.
+
+The version in an expected file is a fact about the client, not about the server. Moving it this way accepts the one difference that a pin move is known to make, with the pin move as the reason in the pull request, as ADR-005 asks of every accepted difference. Everything else in the expected files is compared as it is, so any other difference is reported. The verdict itself does not change: `verify` and `clienttests client` still fail on a different client version.
+
+`drift report` judges each moved client in each folder against `<folder>/expected`, with the version moved in the same way. A client passes when it recorded at least one client surface in every folder, nothing differs, and the action's verdict for it was 0. The workflow then opens these pull requests into `main`:
+
+- **For the clients that passed**: one pull request from the branch `drift/pins`, with the moves of those clients alone. The workflow writes the branch anew from `main` on every run. When the pull request is open already, the workflow updates its title and text.
+- **For each client that differed**: a draft pull request of its own, from the branch `drift/<client>-<version>`, with that client's move. Its text says what differed in each folder: the differences, the lines of the log that say why the run failed, the names of the `drift-*` files of a layout drift, and the new version's matrix. The artifact `drift-out-<folder>` of the run holds the files themselves. The workflow makes this branch once for each version and never writes to it again, because a person fixes the difference there. The fix is a layout file repaired from a calibrate run ([clients.md](clients.md#layout-files)), a change that is meant and accepted with `verify -accept` and its reason, or a fix to the harness.
+
+A client that differs gets a draft pull request rather than an issue, because the fix has to land together with the pin move, the moved versions and the renamed layout file, and the branch already holds them.
+
+The workflow uses its own token, `GITHUB_TOKEN`. GitHub starts no workflow for a push or a pull request made with that token, so the checks of these pull requests do not start on their own. The drift run is the evidence that the clients work with the moved files. To run the checks as well, a person closes the pull request and reopens it, or pushes to its branch. GitHub also lets this token open a pull request only when the repository's setting "Allow GitHub Actions to create and approve pull requests" is on. When it is off, the workflow still pushes the branch, and writes a warning with the link that opens the pull request by hand.
+
+On a pull request that changes `drift.go`, `pins.go` or the workflow, the workflow runs the same jobs, but it pushes no branch and opens no pull request. The text it would have used is in the job summary of `report`.
+
+### The drift check on your machine
+
+Every step runs locally from a checkout of mcp-client-tests. `drift move` changes `.github/tool-versions.env`, so give `drift report` a copy of the pins that the moves start from:
+
+```bash
+cp .github/tool-versions.env /tmp/pinned.env
+cp .github/tool-versions.env /tmp/newest.env
+go run . pins bump -pins /tmp/newest.env
+go run . drift move -to /tmp/newest.env example
+docker build -f image/Dockerfile -t clienttests:drift .
+# Run each moved client in example/ as running.md says, with CLIENTTESTS_IMAGE=clienttests:drift.
+go run . drift report -pins /tmp/pinned.env -to /tmp/newest.env -out /tmp/report example
+```
+
+To try a version that is not the newest, move the copy with `go run . pins set -pins /tmp/newest.env NAME=version` in place of `pins bump`. A local run has no `out/logs/<client>.exit`, which the action writes, so `drift report` judges it by its records alone.
+
 ## How a release is made
 
 A person makes a release in two steps: a pull request with the note, then the tag.
@@ -185,3 +232,18 @@ ref="alpine:3@$(docker image inspect alpine:3 --format '{{index .RepoDigests 0}}
 ```
 
 The code is in `release.go`, with its tests in `release_test.go` and `testdata/release/`.
+
+The commands of the drift check also run from the repository's root:
+
+```text
+go run . pins bump [-pins FILE]
+go run . pins set [-pins FILE] NAME=version...
+go run . drift move -to NEWEST [-pins FILE] [-layouts DIR] [-only CLIENT,...] FOLDER...
+go run . drift report -to NEWEST [-pins FILE] -out DIR [-run URL] FOLDER...
+```
+
+- `pins bump` moves each pin in `FILE` (default `.github/tool-versions.env`) that its publisher has a newer release of, with the checksums the publisher gives, and prints `client NAME old new` for each pin it moved. `pins set` moves the named pins to the given versions in the same way.
+- `drift move` moves `FILE` (default `.github/tool-versions.env`) to every client pin that `NEWEST` holds at another version, and changes the expected files in `FOLDER/expected` and the layout files in `DIR` (default `clients`) as [How the pins move](#how-the-pins-move) says. `-only` limits it to the named clients, such as `vscode,claude-code`. It works out every change first, and writes nothing when a checksum in `NEWEST` cannot be checked. It prints the same lines as `pins bump`, and nothing when no pin moves.
+- `drift report` judges each client that `NEWEST` moves away from `FILE`, in `FOLDER/out`, and writes to `DIR`: `passed` and `differed`, with a line `client old new branch` for each client, `pass.title` and `pass.md` when a client passed, and `<client>.title` and `<client>.md` for each client that differed. `-run` is the address of the workflow run, which the texts link to. It fails when `NEWEST` moves no pin.
+
+The code is in `drift.go` and `pins.go`, with their tests in `drift_test.go` and `pins_test.go`.
