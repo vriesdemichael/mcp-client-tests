@@ -276,18 +276,18 @@ try {
   const VIEW_MARGIN = 12;
   const viewImage = async (p, file, shownBefore) => {
     const drawn = (await framesWithText(p)).filter((f) => !shownBefore.has(f.text));
-    if (!drawn.length) return "no view drew text";
+    if (!drawn.length) return "no image: no view drew text";
     let outer = drawn[drawn.length - 1].frame;
     while (outer.parentFrame() && outer.parentFrame() !== p.mainFrame()) outer = outer.parentFrame();
     const webview = await outer.frameElement().catch(() => null);
-    if (!webview) return "the view's frame is gone";
+    if (!webview) return "no image: the view's frame is gone";
     let calls, conversation, turns;
     try {
       calls = find(p, "view-call", config.server);
       conversation = find(p, "conversation").first();
       turns = find(p, "turn");
     } catch (error) {
-      return error.message;
+      return `no image: ${error.message}`;
     }
     // measure finds the call's line closest above the view.
     const measure = async () => {
@@ -337,27 +337,91 @@ try {
       }, 10_000, 200);
     };
     let at = await stable().catch(() => null);
-    if (!at) return "the view has no size, or kept moving";
-    if (!at.line) return `no line of a call to ${config.server} in a turn above the view (layout targets view-call and turn)`;
-    const top = Math.min(at.line.y, at.view.y), bottom = at.view.y + at.view.height;
-    if (top < at.room.y || bottom > at.room.y + at.room.height) {
-      // Scrolled out of sight in part: bring the call's line into sight,
-      // and the view under it as far as the conversation has room.
-      await at.call.evaluate((el) => el.scrollIntoView({ block: "start" })).catch(() => {});
-      at = await stable().catch(() => null);
-      if (!at || !at.line) return "the view went out of sight when it was scrolled to";
+    if (!at) return "no image: the view has no size, or kept moving";
+    if (!at.line) return `no image: no line of a call to ${config.server} in a turn above the view (layout targets view-call and turn)`;
+    const areaTop = (a) => Math.min(a.line.y, a.view.y) - VIEW_MARGIN;
+    const areaBottom = (a) => a.view.y + a.view.height + VIEW_MARGIN;
+    const fits = (a) => areaTop(a) >= a.room.y && areaBottom(a) <= a.room.y + a.room.height;
+    // How much of the conversation is out of sight: what its scroller, the
+    // ancestor of the call's line that holds the most beyond its height,
+    // holds beyond it.
+    const unseen = (a) => a.call.evaluate((el) => {
+      let most = 0;
+      for (let n = el.parentElement; n; n = n.parentElement) {
+        if (n.clientHeight > 0) most = Math.max(most, n.scrollHeight - n.clientHeight);
+      }
+      return most;
+    }).catch(() => 0);
+    // The page is made taller for the image until the whole conversation
+    // fits, and put back after, so the next scenario runs in the window as
+    // before. Emulation lays the page out at that size without moving the
+    // window. With nothing out of sight, VS Code draws no sticky copy of the
+    // request over the conversation's top and no button to scroll down. VS
+    // Code gives a view's frame more room in a taller window, so the page
+    // grows again, a few times at most, until all of it fits.
+    let grown, size;
+    try {
+      for (let round = 0; round < 6; round++) {
+        const rest = Math.max(await unseen(at), areaBottom(at) - areaTop(at) - at.room.height);
+        if (rest <= 1) break;
+        if (!grown) {
+          size = await p.evaluate(() => [innerWidth, innerHeight]);
+          grown = await p.context().newCDPSession(p);
+        }
+        const now = await p.evaluate(() => innerHeight);
+        const height = Math.round(Math.min(now + rest + 50, 8000));
+        if (height <= now) break;
+        await grown.send("Emulation.setDeviceMetricsOverride", { width: size[0], height, deviceScaleFactor: 0, mobile: false });
+        at = await stable().catch(() => null);
+        if (!at || !at.line) return "no image: the view went out of sight when the page grew";
+      }
+      if (!fits(at)) {
+        // Still out of sight in part: the mouse wheel over the conversation,
+        // as a person scrolls, brings the line down to the conversation's
+        // top. VS Code's list keeps a scroll position of its own, so
+        // scrolling an element into view in the page does not move it. The
+        // pointer then leaves the conversation, so that nothing shows only
+        // because it is pointed at.
+        // Left of the view, so the wheel turns the list and not the view.
+        const cx = at.room.x + Math.max(4, (at.view.x - at.room.x) / 2), cy = at.room.y + at.room.height / 2;
+        for (let turn = 0; turn < 40 && at && at.line && areaTop(at) < at.room.y; turn++) {
+          await p.mouse.move(cx, cy);
+          await p.mouse.wheel(0, -100);
+          at = await stable().catch(() => null);
+        }
+        await p.mouse.move(1, 1);
+        at = await stable().catch(() => null);
+        if (!at || !at.line) return "no image: the view went out of sight when it was scrolled to";
+      }
+      // From the line of the call, with its icon, down to the view's bottom
+      // right, inside the turn and the conversation.
+      const { view, room, line, turn } = at;
+      const left = Math.max(room.x, turn.x), right = Math.min(room.x + room.width, turn.x + turn.width);
+      const x1 = Math.max(left, Math.min(line.x, view.x) - VIEW_MARGIN);
+      const y1 = Math.max(room.y, areaTop(at));
+      const x2 = Math.min(right, Math.max(line.x + line.width, view.x + view.width) + VIEW_MARGIN);
+      const y2 = Math.min(room.y + room.height, areaBottom(at));
+      if (x2 <= x1 || y2 <= y1) return "no image: the view is outside the conversation";
+      await p.screenshot({ path: file, clip: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }, scale: "device" });
+      // What the image leaves out, said as it is: a part of the view the
+      // conversation cuts off, or a part that the client keeps inside a
+      // frame that scrolls.
+      const notes = [];
+      if (y1 > line.y) notes.push("cut: the call's line is above the conversation's top");
+      if (y2 < view.y + view.height) notes.push(`cut: the conversation shows ${Math.round(Math.max(0, y2 - view.y))} of the view's ${Math.round(view.height)} px`);
+      const [scrolled, shown] = await drawn[drawn.length - 1].frame.evaluate(() => {
+        const e = document.scrollingElement || document.documentElement;
+        return [e.scrollHeight, innerHeight];
+      }).catch(() => [0, 0]);
+      if (scrolled > shown + 2) notes.push(`the client shows the view in a frame ${shown} px high that scrolls; the view is ${scrolled} px high`);
+      return notes.length ? `written; ${notes.join("; ")}` : "written";
+    } finally {
+      if (grown) {
+        await grown.send("Emulation.clearDeviceMetricsOverride").catch(() => {});
+        await until("the page back at its size", async () => (await p.evaluate(() => innerHeight)) === size[1], 10_000, 200).catch(() => {});
+        await grown.detach().catch(() => {});
+      }
     }
-    // From the line of the call, with its icon, down to the view's bottom
-    // right, inside the turn and the conversation.
-    const { view, room, line, turn } = at;
-    const left = Math.max(room.x, turn.x), right = Math.min(room.x + room.width, turn.x + turn.width);
-    const x1 = Math.max(left, Math.min(line.x, view.x) - VIEW_MARGIN);
-    const y1 = Math.max(room.y, Math.min(line.y, view.y) - VIEW_MARGIN);
-    const x2 = Math.min(right, Math.max(line.x + line.width, view.x + view.width) + VIEW_MARGIN);
-    const y2 = Math.min(room.y + room.height, view.y + view.height + VIEW_MARGIN);
-    if (x2 <= x1 || y2 <= y1) return "the view is outside the conversation";
-    await p.screenshot({ path: file, clip: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }, scale: "device" });
-    return y2 < view.y + view.height ? "written, cut at the conversation's bottom edge" : "";
   };
 
   // press presses a button inside a view as a person would, with a real click
@@ -486,8 +550,10 @@ try {
       // The image of the last view, once the scenario has ended, so nothing
       // that taking it sets off counts in the record. It is for people: a
       // client that moved what frames it costs the image, never the run.
-      const imaged = await viewImage(p, `/out/${scenario.name}-${surface}.view.png`, shownBefore).catch((error) => error.message);
-      log(surface, scenario.name, "view image:", imaged || "written");
+      const imaged = await viewImage(p, `/out/${scenario.name}-${surface}.view.png`, shownBefore).catch((error) => `no image: ${error.message}`);
+      // What the image holds or why there is none, for the report.
+      fs.writeFileSync(`/out/${scenario.name}-${surface}.view-image.txt`, `${imaged}\n`);
+      log(surface, scenario.name, "view image:", imaged);
     }
   };
 

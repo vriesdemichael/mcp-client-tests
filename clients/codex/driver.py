@@ -331,24 +331,31 @@ VIEW_MARGIN = 12
 def view_image(page, path):
     """Writes the image of the conversation's last view as the app drew it:
     from the line of the tool call above the view down to the view's bottom,
-    with a margin, inside the conversation and nothing else of the window.
-    The app lays a view's webview over the conversation rather than inside
-    its turn, so the area is the call's line, found by role and name (the
-    layout's view-call), together with the lowest webview element that has a
-    size. A screenshot clipped to an area leaves the webviews out, so the
-    whole window is taken and cut with ImageMagick. Returns why it wrote no
-    image, or "" when it wrote one."""
+    with a margin, inside the conversation and above the composer, which the
+    app draws over the conversation's bottom. The app lays a view's webview
+    over the conversation rather than inside its turn, so the area is the
+    call's line, found by role and name (the layout's view-call), together
+    with the lowest webview element that has a size. When the conversation
+    is too short for the line and the whole view, the page is laid out
+    taller for the image and put back after. A screenshot clipped to an area
+    leaves the webviews out, so the whole window is taken and cut with
+    ImageMagick. Returns what it wrote, or why it wrote no image."""
     try:
         conversation = find(page, "conversation").first
         calls = by_role(conversation, LAYOUT["targets"]["view-call"])
+        composer = find(page, "composer")
     except RuntimeError as error:
-        return str(error)
+        return f"no image: {error}"
 
     def measure():
         room = conversation.bounding_box()
         boxes = [w.bounding_box() for w in page.locator("webview").all()]
-        boxes = [b for b in boxes if b and b["width"] > 0 and b["height"] > 0]
-        if not room or not boxes:
+        if not room:
+            return None
+        # A view of the conversation, not a page the app opened beside it.
+        boxes = [b for b in boxes if b and b["width"] > 0 and b["height"] > 0
+                 and room["x"] <= b["x"] + b["width"] / 2 <= room["x"] + room["width"]]
+        if not boxes:
             return None
         view = max(boxes, key=lambda b: b["y"] + b["height"])
         line, call = None, None
@@ -356,7 +363,21 @@ def view_image(page, path):
             box = each.bounding_box()
             if box and box["y"] <= view["y"] and (line is None or box["y"] >= line["y"]):
                 line, call = box, each
-        return {"view": view, "room": room, "line": line, "call": call}
+        # The composer's card, which the app draws over the conversation:
+        # the highest ancestor of the composer's text box that is still no
+        # taller than a card.
+        cover = None
+        for each in composer.filter(visible=True).all():
+            try:
+                top = each.evaluate(COMPOSER_TOP)
+            except Exception:  # noqa: BLE001 - a composer that went away
+                continue
+            if top is not None and (cover is None or top < cover):
+                cover = top
+        bottom = room["y"] + room["height"]
+        if cover is not None:
+            bottom = min(bottom, cover - VIEW_MARGIN)
+        return {"view": view, "room": room, "line": line, "call": call, "bottom": bottom}
 
     def stable():
         """Measures until two measures a moment apart agree, so a view that
@@ -365,7 +386,7 @@ def view_image(page, path):
 
         def settled():
             now = measure()
-            same = now and last[0] and all(now[k] == last[0][k] for k in ("view", "room", "line"))
+            same = now and last[0] and all(now[k] == last[0][k] for k in ("view", "room", "line", "bottom"))
             last[0] = now
             return now if same else None
         try:
@@ -373,34 +394,104 @@ def view_image(page, path):
         except TimeoutError:
             return None
 
+    def area_top(a):
+        return min(a["line"]["y"], a["view"]["y"]) - VIEW_MARGIN
+
+    def area_bottom(a):
+        return a["view"]["y"] + a["view"]["height"] + VIEW_MARGIN
+
+    def fits(a):
+        return area_top(a) >= a["room"]["y"] and area_bottom(a) <= a["bottom"]
+
     at = stable()
     if not at:
-        return "no webview with a size, or it kept moving"
+        return "no image: no webview with a size, or it kept moving"
     if not at["line"]:
-        return "no line of a tool call above the view (layout target view-call)"
-    top, bottom = min(at["line"]["y"], at["view"]["y"]), at["view"]["y"] + at["view"]["height"]
-    if top < at["room"]["y"] or bottom > at["room"]["y"] + at["room"]["height"]:
-        # Scrolled out of sight in part: bring the call's line into sight,
-        # and the view under it as far as the conversation has room.
-        at["call"].evaluate("el => el.scrollIntoView({ block: 'start' })")
-        at = stable()
-        if not at or not at["line"]:
-            return "the view went out of sight when it was scrolled to"
-    view, room, line = at["view"], at["room"], at["line"]
-    x1 = max(room["x"], min(line["x"], view["x"]) - VIEW_MARGIN)
-    y1 = max(room["y"], min(line["y"], view["y"]) - VIEW_MARGIN)
-    x2 = min(room["x"] + room["width"], max(line["x"] + line["width"], view["x"] + view["width"]) + VIEW_MARGIN)
-    y2 = min(room["y"] + room["height"], view["y"] + view["height"] + VIEW_MARGIN)
-    if x2 <= x1 or y2 <= y1:
-        return "the view is outside the conversation"
-    scale = page.evaluate("window.devicePixelRatio") or 1
-    whole = "/tmp/view-window.png"
-    page.screenshot(path=whole, scale="device")
-    x, y, w, h = (round(v * scale) for v in (x1, y1, x2 - x1, y2 - y1))
-    cut = subprocess.run(["convert", whole, "-crop", f"{w}x{h}+{x}+{y}", "+repage", path], capture_output=True, text=True)
-    if cut.returncode != 0:
-        return f"ImageMagick could not cut the image: {cut.stderr.strip()[:200]}"
-    return "written, cut at the conversation's bottom edge" if y2 < view["y"] + view["height"] else ""
+        return "no image: no line of a tool call above the view (layout target view-call)"
+    grown, size = None, None
+    try:
+        need = max(0, at["room"]["y"] - area_top(at)) + max(0, area_bottom(at) - at["bottom"])
+        # Tall enough for the whole conversation: then nothing below the view
+        # is out of sight, and the app draws no button to scroll down over it.
+        if need > 0:
+            try:
+                need = max(need, at["call"].evaluate(UNSEEN))
+            except Exception:  # noqa: BLE001 - grown by what the view needs
+                pass
+        if need > 0:
+            # Laid out taller for the image, without moving the window, and
+            # put back after, so the next scenario runs as before.
+            size = page.evaluate("[innerWidth, innerHeight]")
+            grown = page.context.new_cdp_session(page)
+            grown.send("Emulation.setDeviceMetricsOverride", {
+                "width": size[0], "height": min(size[1] + round(need) + 100, 8000), "deviceScaleFactor": 0, "mobile": False})
+            at = stable()
+            if not at or not at["line"]:
+                return "no image: the view went out of sight when the page grew"
+        if not fits(at):
+            # Scrolled out of sight in part: bring the call's line into
+            # sight, and the view under it as far as the conversation has room.
+            at["call"].evaluate("el => el.scrollIntoView({ block: 'start' })")
+            at = stable()
+            if not at or not at["line"]:
+                return "no image: the view went out of sight when it was scrolled to"
+        view, room, line = at["view"], at["room"], at["line"]
+        x1 = max(room["x"], min(line["x"], view["x"]) - VIEW_MARGIN)
+        y1 = max(room["y"], area_top(at))
+        x2 = min(room["x"] + room["width"], max(line["x"] + line["width"], view["x"] + view["width"]) + VIEW_MARGIN)
+        y2 = min(at["bottom"], area_bottom(at))
+        if x2 <= x1 or y2 <= y1:
+            return "no image: the view is outside the conversation"
+        scale = page.evaluate("window.devicePixelRatio") or 1
+        whole = "/tmp/view-window.png"
+        page.screenshot(path=whole, scale="device")
+        x, y, w, h = (round(v * scale) for v in (x1, y1, x2 - x1, y2 - y1))
+        cut = subprocess.run(["convert", whole, "-crop", f"{w}x{h}+{x}+{y}", "+repage", path], capture_output=True, text=True)
+        if cut.returncode != 0:
+            return f"no image: ImageMagick could not cut the image: {cut.stderr.strip()[:200]}"
+        # What the image leaves out, said as it is.
+        notes = []
+        if y1 > line["y"]:
+            notes.append("cut: the call's line is above the conversation's top")
+        if y2 < view["y"] + view["height"]:
+            notes.append(f"cut: the conversation shows {round(max(0, y2 - view['y']))} of the view's {round(view['height'])} px")
+        return "written; " + "; ".join(notes) if notes else "written"
+    finally:
+        if grown is not None:
+            try:
+                grown.send("Emulation.clearDeviceMetricsOverride")
+                until("the page back at its size", lambda: page.evaluate("innerHeight") == size[1], 10, 0.2)
+            except Exception:  # noqa: BLE001 - measured again by the next scenario
+                pass
+            try:
+                grown.detach()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+# How much of the conversation is out of sight: what its scroller, the
+# nearest ancestor of the element that scrolls, holds beyond its height.
+UNSEEN = """(el) => {
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const style = getComputedStyle(n);
+    if (/(auto|scroll)/.test(style.overflowY) && n.scrollHeight > n.clientHeight + 1) return n.scrollHeight - n.clientHeight;
+  }
+  return 0;
+}"""
+
+# The top of the composer's card: the highest ancestor of the text box that
+# is no taller than a card, which the app draws over the conversation.
+COMPOSER_TOP = """(el) => {
+  const box = el.getBoundingClientRect();
+  if (!box.height) return null;
+  let top = box.top;
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const r = n.getBoundingClientRect();
+    if (r.height > 300) break;
+    if (r.top <= box.top && r.bottom >= box.bottom) top = Math.min(top, r.top);
+  }
+  return top;
+}"""
 
 
 def runtime_record(version):
@@ -615,10 +706,13 @@ default_tools_approval_mode = "approve"
                     try:
                         imaged = view_image(page, f"/out/{scenario['name']}-chat.view.png")
                     except Exception as error:  # noqa: BLE001 - no image, the run goes on
-                        imaged = str(error).splitlines()[0] if str(error) else type(error).__name__
+                        imaged = "no image: " + (str(error).splitlines()[0] if str(error) else type(error).__name__)
                 else:
-                    imaged = "no view drew text"
-                log(scenario["name"], "view image:", imaged or "written")
+                    imaged = "no image: no view drew text"
+                # What the image holds or why there is none, for the report.
+                with open(f"/out/{scenario['name']}-chat.view-image.txt", "w") as note_file:
+                    note_file.write(imaged + "\n")
+                log(scenario["name"], "view image:", imaged)
             browser.close()
     finally:
         runtime_record(version)
