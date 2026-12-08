@@ -1,4 +1,5 @@
 {
+  "$schema": "https://vriesdemichael.github.io/mcp-client-tests/clienttests.schema.json",
   "server": "probe",
   "page_report": "probe",
   "scenarios": [
@@ -6,7 +7,7 @@
       "name": "probe",
       "title": "probe: the view measures its host",
       "steps": [
-        { "say": "SCRIPT_probe{\"label\":\"probe-run\"}" },
+        { "call": { "tool": "probe", "arguments": { "label": "probe-run" } } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } }
       ],
       "expect_view_text": [
@@ -19,15 +20,15 @@
     {
       "name": "app_only",
       "title": "probe_report: a tool for the view alone, which the model should not be offered",
-      "messages": [
-        "SCRIPT_probe_report{\"report\":{}}"
+      "steps": [
+        { "call": { "tool": "probe_report", "arguments": { "report": {} } } }
       ]
     },
     {
       "name": "probe_presses",
       "title": "probe, then each button pressed that a host answers without a person",
       "steps": [
-        { "say": "SCRIPT_probe{\"label\":\"presses\"}" },
+        { "call": { "tool": "probe", "arguments": { "label": "presses" } } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
         { "press": { "button": "Full screen", "view_text": "Probe finished" } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
@@ -37,7 +38,7 @@
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
         { "press": { "button": "Send a message", "view_text": "Probe finished" } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
-        { "say": "SCRIPT_probe_model_only{}" }
+        { "call": { "tool": "probe_model_only" } }
       ],
       "expect_view_text": [
         "Probe finished",
@@ -54,7 +55,7 @@
         "unattended-links"
       ],
       "steps": [
-        { "say": "SCRIPT_probe{\"label\":\"links\"}" },
+        { "call": { "tool": "probe", "arguments": { "label": "links" } } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
         { "press": { "button": "Full screen", "view_text": "Probe finished" } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
@@ -68,7 +69,7 @@
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
         { "press": { "button": "Send a message", "view_text": "Probe finished" } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
-        { "say": "SCRIPT_probe_model_only{}" }
+        { "call": { "tool": "probe_model_only" } }
       ],
       "expect_view_text": [
         "Probe finished",
