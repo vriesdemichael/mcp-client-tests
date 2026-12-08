@@ -23,6 +23,7 @@ dd { margin: 0; }
 .scenario { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1.5rem; align-items: start; }
 .scenario table { width: 100%; table-layout: fixed; }
 figure { margin: 0; }
+figure + figure { margin-top: 1rem; }
 figure img { display: block; max-width: 100%; height: auto; border: 1px solid #999; }
 figcaption { font-size: 0.9em; color: #444; margin-top: 0.25rem; }
 .fail { color: #a30000; font-weight: 600; }
@@ -32,7 +33,7 @@ figcaption { font-size: 0.9em; color: #444; margin-top: 0.25rem; }
 </head>
 <body>
 <h1>MCP client tests: the run's report</h1>
-<p>Made by <code>clienttests report</code> on {{.Made}}. For each client surface, the report gives its verdict against the expected files, and for each scenario the screenshot that the client's driver took when the scenario ended, the text that the views drew, and the scenario's checks. A surface is where a client runs a conversation, such as VS Code's chat or its agents window.</p>
+<p>Made by <code>clienttests report</code> on {{.Made}}. For each client surface, the report gives its verdict against the expected files, and for each scenario the image of its last view as the client drew it, the screenshot of the whole window that the client's driver took when the scenario ended, the text that the views drew, and the scenario's checks. A surface is where a client runs a conversation, such as VS Code's chat or its agents window.</p>
 {{if .Surfaces}}
 <table>
 <thead><tr><th>Client surface</th><th>Version</th><th>Mode</th><th>Verdict</th></tr></thead>
@@ -76,7 +77,9 @@ figcaption { font-size: 0.9em; color: #444; margin-top: 0.25rem; }
 {{end}}
 </div>
 <div>
-{{with .Screenshot}}<figure><img {{.Src}} alt="Screenshot of the scenario at its end"><figcaption>{{.Name}}, taken when the scenario ended</figcaption></figure>{{end}}
+{{with .ViewImage}}<figure><img {{.Src}}{{if .Width}} width="{{.Width}}"{{end}} alt="The scenario's last view, with the line of its tool call, as the client drew it"><figcaption>{{.Name}}, the last view as the client drew it</figcaption></figure>{{end}}
+{{if .NoViewImage}}<p>{{.NoViewImage}}</p>{{end}}
+{{with .Screenshot}}<figure><img {{.Src}} alt="Screenshot of the scenario at its end"><figcaption>{{.Name}}, the whole window when the scenario ended</figcaption></figure>{{end}}
 {{if .NoShot}}<p>{{.NoShot}}</p>{{end}}
 </div>
 </div>

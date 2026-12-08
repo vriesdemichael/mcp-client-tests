@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,16 +19,17 @@ var reportPage string
 
 var reportTemplate = template.Must(template.New("report").Parse(reportPage))
 
-// MaxScreenshot is the largest screenshot a report holds. A driver's
-// screenshot of a whole window is far smaller, so a larger file is not a
-// view's screenshot, and leaving it out keeps the report small enough to
-// open in a browser.
+// MaxScreenshot is the largest screenshot or view image a report holds. A
+// driver's screenshot of a whole window, and its image of a view, are far
+// smaller, so a larger file is not one of them, and leaving it out keeps the
+// report small enough to open in a browser.
 const MaxScreenshot = 4 << 20
 
 // Report writes one HTML page of the records found in run folders: for each
 // client surface its version and mode, its verdict and differences, and for
-// each scenario the screenshot the driver took when the scenario ended, the
-// text the views drew, and the scenario's checks. The screenshots are inside
+// each scenario the image of its last view as the client drew it, the
+// screenshot the driver took when the scenario ended, the text the views
+// drew, and the scenario's checks. The screenshots are inside
 // the page as data: URIs, so the page opens from a downloaded artifact, with
 // no server. differences are the verdict's, from Verify, for every record;
 // a record with none of its own is as expected.
@@ -76,6 +78,8 @@ type reportGroup struct {
 	Scenario    string
 	Ran         string
 	Checks      []reportCheck
+	ViewImage   *reportImage
+	NoViewImage string
 	Screenshot  *reportImage
 	NoShot      string
 	ViewText    string
@@ -97,6 +101,9 @@ type reportImage struct {
 	// Src is the img element's src attribute, whole: html/template would
 	// write each + of the base64 as an entity, which makes the page larger.
 	Src template.HTMLAttr
+	// Width is the width to show the image at, in CSS pixels, or 0 for its
+	// own width.
+	Width int
 }
 
 func reportSurfaceOf(f FoundRecord, differences []Difference) reportSurface {
@@ -161,18 +168,38 @@ func reportGroupOf(dir, surface string, check Check, ran map[string]RanScenario)
 	// A driver ends the text with a newline even when no view drew any.
 	text, ok := ViewText(dir, check.Scenario, surface)
 	group.ViewText, group.HasViewText = strings.TrimSpace(text), ok
-	path, ok := ScenarioScreenshot(dir, check.Scenario, surface)
+	path, shot := ScenarioScreenshot(dir, check.Scenario, surface)
 	switch {
-	case !ok:
+	case !shot:
 		group.NoShot = "The run's folder holds no screenshot of this scenario, because this client's driver takes none or the scenario did not run."
 	default:
 		if image, ok := embed(path); ok {
 			group.Screenshot = &image
 		} else {
-			group.NoShot = fmt.Sprintf("The screenshot %s is larger than %d MiB, so the report leaves it out; it is in the run's folder.", filepath.Base(path), MaxScreenshot>>20)
+			group.NoShot = tooLarge(path)
 		}
 	}
+	// A driver that takes no screenshot takes no image of a view either, and
+	// the line above says so already.
+	switch path, ok := ViewImage(dir, check.Scenario, surface); {
+	case ok:
+		if image, ok := embed(path); ok {
+			image.Width = cssWidth(path)
+			group.ViewImage = &image
+		} else {
+			group.NoViewImage = tooLarge(path)
+		}
+	case !shot:
+	case group.HasViewText && group.ViewText == "":
+		group.NoViewImage = "No view drew text in this scenario, so there is no image of a view."
+	default:
+		group.NoViewImage = "The run's folder holds no image of this scenario's view: the driver could not find the view's area, and its line with \"view image:\" in the client's log says why."
+	}
 	return group
+}
+
+func tooLarge(path string) string {
+	return fmt.Sprintf("The image %s is larger than %d MiB, so the report leaves it out; it is in the run's folder.", filepath.Base(path), MaxScreenshot>>20)
 }
 
 // ranScenarios is the driver's account of each scenario in the surface, by
@@ -225,4 +252,24 @@ func anchor(s string) string {
 		}
 	}
 	return strings.TrimSuffix(out.String(), "-")
+}
+
+// ViewImageScale is how many pixels of a view's image make one CSS pixel: the
+// drivers run the clients at two device pixels to a CSS pixel, so the image is
+// sharp. The report shows it at its CSS size.
+const ViewImageScale = 2
+
+// cssWidth is the width of a view's image in CSS pixels, or 0 when its PNG
+// header cannot be read.
+func cssWidth(path string) int {
+	file, err := os.Open(path) //nolint:gosec // the run's own folder
+	if err != nil {
+		return 0
+	}
+	defer file.Close() //nolint:errcheck // read only
+	config, err := png.DecodeConfig(file)
+	if err != nil {
+		return 0
+	}
+	return config.Width / ViewImageScale
 }

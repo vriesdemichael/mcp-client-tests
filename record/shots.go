@@ -21,6 +21,20 @@ func ScenarioScreenshot(dir, scenario, surface string) (path string, ok bool) {
 	return path, true
 }
 
+// ViewImage is the path of the image of a scenario's last view in a client
+// surface, as the client drew it with the line of its tool call:
+// <scenario>-<surface>.view.png, which the driver cuts from the window when
+// the scenario ends. ok is false when the folder holds none: no view drew
+// text, the driver could not find the view's area, or the driver takes no
+// images.
+func ViewImage(dir, scenario, surface string) (path string, ok bool) {
+	path = filepath.Join(dir, scenario+"-"+surface+".view.png")
+	if !fileExists(path) {
+		return "", false
+	}
+	return path, true
+}
+
 // ViewText is the text that the views drew in a scenario in a client
 // surface, as the driver read it when the scenario ended:
 // <scenario>-<surface>.view.txt. ok is false when the driver wrote none.

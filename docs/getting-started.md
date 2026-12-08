@@ -98,6 +98,7 @@ The run wrote its results to `tests/clients/out/vscode/`:
 
 - `matrix.md` is a table of every check, with its status and value, for each client surface.
 - `show_note-chat.png` and `show_note-agents.png` are screenshots of VS Code's chat view and its Agents Window at the end of the scenario. Each scenario gets one in each client surface.
+- `show_note-chat.view.png` and `show_note-agents.view.png` are images of the view as VS Code drew it, with the line of the tool call above it, cut from the window.
 - `show_note-chat.view.txt` and `show_note-agents.view.txt` hold the text that the views drew.
 
 Check that the matrix shows what you expect. For example, "View draws" should be `works` and name the note's text.
@@ -117,7 +118,7 @@ Commit `tests/clients/expected/`. Run the client again, and the run now passes w
 
 Run the same command with `codex`, `claude-desktop` or `claude-code` in place of `vscode`, in all three places: the project name's last part, `--exit-code-from`, and the service. Give each client a project of its own, so that runs in parallel share nothing. Accept each client's results the same way.
 
-In CI on GitHub, the harness's GitHub Action runs every client, each in a project of its own, and puts each client's table in the job's summary. The screenshot of each scenario is in `report.html`, in the artifact that the summary links to, because a job summary cannot show images:
+In CI on GitHub, the harness's GitHub Action runs every client, each in a project of its own, and puts each client's table in the job's summary. The images of each scenario are in `report.html`, in the artifact that the summary links to, because a job summary cannot show images:
 
 ```yaml
       - uses: actions/checkout@v7
