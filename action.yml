@@ -45,8 +45,8 @@ runs:
         # At a release tag, the run uses that release's Compose file, which
         # names the release's image pinned by its digest. Anywhere else it
         # uses the Compose file of the action's checkout, with the image
-        # input.
-        if [[ "$ACTION_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+        # input. A release tag is the one a release is made from (release.go).
+        if [[ "$ACTION_REF" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
           compose=$RUNNER_TEMP/clienttests-compose.yaml
           curl -fsSL --retry 3 -o "$compose" "https://github.com/${ACTION_REPOSITORY:-vriesdemichael/mcp-client-tests}/releases/download/$ACTION_REF/compose.yaml"
           released=$(sed -n 's/.*\${CLIENTTESTS_IMAGE:-\([^}]*\)}.*/\1/p' "$compose" | head -n 1)

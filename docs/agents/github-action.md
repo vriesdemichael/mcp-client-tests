@@ -22,14 +22,15 @@ run.
   (`$GITHUB_ACTION_PATH/compose.yaml`), and the `image` input is required.
   It sets `CLIENTTESTS_IMAGE` to that input.
 
-A release tag here is `v` and three numbers, with an optional suffix such
-as `-rc.1`. The action reads it from `github.action_ref`.
+A release tag here is `v` and three numbers without leading zeros, the same
+tags a release is made from ([releases.md](releases.md#what-a-release-contains)).
+The action reads it from `github.action_ref`.
 
 ## Inputs
 
 | Input | Required | Default | What it is |
 |---|---|---|---|
-| `folder` | yes | | The consumer folder, relative to the workspace. It holds `clienttests.json`, `mcp.json`, `compose.yaml`, `expected/` and, optionally, `clienttests.env`, as described in the README. |
+| `folder` | yes | | The consumer folder, relative to the workspace. It holds `clienttests.json`, `mcp.json`, `compose.yaml`, `expected/` and, optionally, `clienttests.env` ([consumer-folder.md](consumer-folder.md)). |
 | `clients` | no | `vscode codex claude-desktop claude-code` | The clients to run, separated by spaces or commas. Each name is a service in the harness's `compose.yaml`. Any other name fails the job before anything runs. |
 | `image` | at any ref but a release tag | the image the release's `compose.yaml` names | The harness image. See [Which Compose file and which image](#which-compose-file-and-which-image). |
 
