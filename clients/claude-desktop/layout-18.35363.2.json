@@ -1,7 +1,7 @@
 {
   "release": "18.35363.2",
   "screen": "1400x900",
-  "about": "What driver.sh presses in this release, found by role and accessible name in the accessibility tree; a find may instead give a position [x, y] on the 1400x900 screen, as a last resort. Each step's then must hold within its timeout (seconds), or the run stops with layout drift at that step. view-image frames the image of a view: the view's nearest ancestor that is its turn, from the turn's top, where the tool call's line is, down to the view, inside each ancestor that within names; when they are not found, the run goes on without the image. Repair from a calibrate run's /out/calibrate/ (screenshot and tree per step).",
+  "about": "What driver.sh presses in this release, found by role and accessible name in the accessibility tree; a find may instead give a position [x, y] on the 1400x900 screen, as a last resort. Each step's then must hold within its timeout (seconds), or the run stops with layout drift at that step. view-image frames the image of a view: the child of the view's nearest turn ancestor that holds the view, from its top, where the tool call's line is, down to the view, inside each ancestor that within names; when they are not found, the run goes on without the image. Repair from a calibrate run's /out/calibrate/ (screenshot and tree per step).",
   "composer": {
     "chat": {"role": "entry", "name": "Write your prompt to Claude"},
     "code": {"role": "entry", "name": "Prompt"}
