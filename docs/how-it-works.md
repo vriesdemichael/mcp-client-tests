@@ -45,7 +45,7 @@ For the connection, a record checks whether the client started your server, whic
 
 For each scenario, it checks whether the model was offered your tool and its call reached your server, what the model got back, whether the client read the view's page, whether the view drew the text that the scenario expects, whether the view's own calls reached your server, and whether the result held the values that the scenario expects.
 
-When your view reports what its host offers it, such as display modes, the room it gets, or whether it may send a message to the chat, the record also holds a row for each of those. The harness reads such reports in two shapes so far, the ones that the views of bb and mm-mcp make. A shape that any server can use is not defined yet.
+When your view reports what its host offers it, such as display modes, the room it gets, or whether it may send a message to the chat, the record also holds a row for each of those. Such a report has a documented shape that any server's view can make, the [host-report shape](agents/records.md#the-host-report-shape). The harness's own probe, a server whose view only measures its host, makes it, and the harness runs the probe in every client on every change, so each of those rows is measured in every client.
 
 The [checks reference](agents/records.md) describes every check and how its status is decided.
 

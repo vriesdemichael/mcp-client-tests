@@ -14,8 +14,9 @@ import (
 const hostGroup = "What the host lets a view do"
 
 // hostLabels name the rows a view's report of its host makes, by id. Every
-// reader takes its labels from here, so where bb's diagnose page and mm-mcp's
-// client check measure the same thing, a matrix has one row for it.
+// reader takes its labels from here, so where the probe, bb's diagnose page
+// and mm-mcp's client check measure the same thing, a matrix has one row for
+// it.
 var hostLabels = map[string]string{
 	"info":                        "Host, as the view meets it",
 	"declares.serverTools":        "Declares: a view's tool calls",
@@ -34,23 +35,30 @@ var hostLabels = map[string]string{
 	"data_image":                  "A data: image draws",
 	"csp_blocks":                  "An unlisted address is blocked by policy",
 	"report":                      "The view's report is read",
-	// What a press on bb's diagnose page did, where one was made.
+	// What a press did, where one was made.
 	"press.fullscreen":        "Full screen on request",
 	"press.inline":            "Back inline",
 	"press.clipboard":         "A view writes the clipboard",
 	"press.message":           "A view's message reaches the chat",
-	"press.link_own_scheme":   "A view's link opens, Bitbucket's scheme",
+	"press.link_own_scheme":   "A view's link opens, the server's scheme",
 	"press.link_other_scheme": "A view's link opens, the other scheme",
 	"press.window_open":       "window.open opens a page",
 	"press.plain_link":        "A plain link opens a page",
-	// What only mm-mcp's check reports.
-	"result":          "The tool's result reaches the view whole",
-	"page_age":        "The view's page is the server's build",
-	"csp_image":       "An unlisted image is blocked by policy",
-	"csp_listed":      "A declared address's fetch gets through",
-	"csp_listed_img":  "A declared address's image gets through",
-	"policy":          "The policy matches what the host approved",
-	"size":            "The frame follows the view's height",
+	// What the probe and mm-mcp's check report, and bb's diagnose page not.
+	"result":         "The tool's result reaches the view whole",
+	"page_age":       "The view's page is the server's build",
+	"csp_image":      "An unlisted image is blocked by policy",
+	"csp_listed":     "A declared address's fetch gets through",
+	"csp_listed_img": "A declared address's image gets through",
+	"policy":         "The policy matches what the host approved",
+	"size":           "The frame follows the view's height",
+	// What the probe alone reports.
+	"pip":             "Offers picture-in-picture",
+	"tool_input":      "The view is given the model's arguments",
+	"model_only_call": "A view's call of a model-only tool is refused",
+	"tools_list":      "A view's tools/list is answered",
+	"resources_list":  "A view's resources/list is answered",
+	// What only a person says, which mm-mcp's check asks.
 	"sees.buttons":    "A person sees: buttons",
 	"sees.pictures":   "A person sees: pictures",
 	"sees.links":      "A person sees: links",
@@ -69,10 +77,14 @@ func (rows *hostRows) add(id string, status Status, value, note string) {
 }
 
 // hostChecks read a view's own report of its host, by the reader its shape
-// calls for: mm-mcp's client check keeps what it tried under checks, by id,
-// beside the host_capabilities it was given; bb's diagnose page keeps what
-// the host said under initialize.
+// calls for: a report in the host-report shape names it in shape; mm-mcp's
+// client check keeps what it tried under checks, by id, beside the
+// host_capabilities it was given; bb's diagnose page keeps what the host
+// said under initialize.
 func hostChecks(report map[string]any) []Check {
+	if shape, _ := report["shape"].(string); shape == hostReportShape {
+		return hostReportChecks(report)
+	}
 	_, tried := report["checks"].(map[string]any)
 	_, declared := report["host_capabilities"]
 	_, initialized := report["initialize"]
@@ -265,11 +277,16 @@ func (rows *hostRows) presses(presses map[string]any) {
 // bbTestMessage begins the sentence bb's diagnose page asks the host to send.
 const bbTestMessage = "This is a test from bb's diagnose page"
 
+// probeTestMessage begins the sentence the probe's page asks the host to
+// send (probe/page.html).
+const probeTestMessage = "This is a test message from the mcp-client-tests probe"
+
 // viewMessageMarks are what, in the person's turn the model is given, shows
-// a view's message: bb's sentence, or a client's own words for a message a
-// view sent, where it hands the sentence on apart from the turn, as Codex
-// does in a tool output the scripted model's log does not keep.
+// a view's message: the probe's or bb's sentence, or a client's own words for
+// a message a view sent, where it hands the sentence on apart from the turn,
+// as Codex does in a tool output the scripted model's log does not keep.
 var viewMessageMarks = []string{
+	probeTestMessage,
 	bbTestMessage,
 	"An MCP app initiated this message", // Codex 26.1201
 }
@@ -334,10 +351,16 @@ func (rows *hostRows) declares(capabilities map[string]any) {
 
 // fullscreen makes the row for whether the host lists the full screen.
 func (rows *hostRows) fullscreen(modes []string) {
-	if slices.Contains(modes, "fullscreen") {
-		rows.add("fullscreen", Works, compact(modes), "")
+	rows.offersMode("fullscreen", "fullscreen", modes)
+}
+
+// offersMode makes the row id for whether the host lists the display mode,
+// with the modes it lists as the value.
+func (rows *hostRows) offersMode(id, mode string, modes []string) {
+	if slices.Contains(modes, mode) {
+		rows.add(id, Works, compact(modes), "")
 	} else {
-		rows.add("fullscreen", NotHere, compact(modes), "")
+		rows.add(id, NotHere, compact(modes), "")
 	}
 }
 

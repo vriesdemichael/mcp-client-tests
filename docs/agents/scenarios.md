@@ -190,12 +190,20 @@ The server sees no call of a client's tool, so the model's log decides the scena
 
 ## A view that reports on its host
 
-When `page_report` names a tool, a scenario that calls that tool reads the report that its view makes of its host, and the record gets a host row for each thing the report measured ([records.md](records.md#host-rows)). The harness finds the report in one of two places:
+When `page_report` names a tool, a scenario that calls that tool reads the report that its view makes of its host, and the record gets a host row for each thing the report measured ([records.md](records.md#host-rows)). A view that reports should use the host-report shape, which any server can make ([records.md](records.md#the-host-report-shape)). The harness also reads the shapes of bb's `diagnose` view and mm-mcp's `check_views` view. The harness finds the report in one of two places:
 
-- **In a call that the view makes.** The view calls a tool of the server and passes the report in one of the call's arguments, as an object or as JSON text. Give that call as the scenario's `await_view_call`, with `argument` set to the name of that argument. The driver waits for the call, and the harness reads the report from that argument.
-- **In the tool's result.** The result of the `page_report` tool holds the report under `structuredContent.page_report`. The harness reads the last call of the tool in the scenario. When the view hands its report to the server in some other way, the scenario calls the tool a second time, so that the second result carries the report.
+- In a call that the view makes. The view calls a tool of the server and passes the report in one of the call's arguments, as an object or as JSON text. Give that call as an `await_view_call` step after the scenario's first `call` or `say`, with `argument` set to the name of that argument. The driver waits for the call, and the harness reads the report from that argument. This is the way the host-report shape is meant to travel.
+- In the tool's result. The result of the `page_report` tool holds the report under `structuredContent.page_report`. The harness reads the last call of the tool in the scenario. When the view hands its report to the server in some other way, the scenario calls the tool a second time, so that the second result carries the report.
 
 When no report arrives in either place, the scenario gets the check `<scenario>.page_report` instead of host rows.
+
+A view may report several times in one scenario, such as once when its checks are done and again after each press. The record then takes the rows of what the view measured without a press from the last report, and the rows of the presses from every report, so a press counts whichever copy of the view it was made in. Codex, for one, opens a view in full screen as a second copy beside the first.
+
+Several scenarios of one client surface may carry reports. The surface's host rows then come from the last of those scenarios whose report the record read, and that scenario's rows replace the earlier ones whole. So put every press in one scenario, after a scenario that only opens the view. A scenario that presses any button gives each press a host answers alone (full screen, back inline, the clipboard and a message) a row, `untested` where it did not press it, and that row replaces a pressed one from an earlier scenario.
+
+A view's message that Claude Desktop leaves unsent in the person's message box is found when the driver types the next message, so a scenario that presses a button that sends a message ends with one more `call` step. A `call` of a tool without a view keeps the pressed view the last one that reported. A `call` of the `page_report` tool again draws a new view, and the record then takes the rows of what the view measured without a press from the last report before that call, so the new view, which nobody pressed, does not count.
+
+The probe's `clienttests.json` ([`probe/`](../../probe)) is a complete example: a scenario that opens the view and waits for its report, and a scenario that opens it again, presses each button, each press followed by an `await_view_call` for the report it makes, and ends with the model calling `probe_model_only`, a tool without a view.
 
 ## Checking the file
 
