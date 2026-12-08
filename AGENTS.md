@@ -95,7 +95,7 @@ A client needs these pieces. Each one names where it goes.
 | `run.go` | a run from this source on the host, for working on the harness |
 | `scripted/` | the scripted model, on OpenAI Chat Completions, OpenAI Responses and Anthropic Messages |
 | `tap/` | the logger between a client and the server |
-| `record/` | records, the matrix, `verify`, `stability`, and the readers of view reports |
+| `record/` | records, the matrix, `verify`, `stability`, the HTML report with each scenario's screenshot, and the readers of view reports |
 | `clients/<client>/` | each client's driver, entrypoint and layout files |
 | `example/` | the harness's own test server, a Go module of its own, and its consumer folder: what CI runs in every client, and the worked example for consumers |
 | `action.yml` | the GitHub Action, which runs a consumer folder in the clients, one Compose project each (`docs/agents/github-action.md`) |

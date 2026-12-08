@@ -94,7 +94,7 @@ Commit `tests/clients/expected/`. Run the client again, and the run now passes w
 
 Run the same command with `codex`, `claude-desktop` or `claude-code` in place of `vscode`, in all three places: the project name's last part, `--exit-code-from`, and the service. Give each client a project of its own, so that runs in parallel share nothing. Accept each client's results the same way.
 
-In CI on GitHub, the harness's GitHub Action runs every client, each in a project of its own, and puts each client's table in the job's summary:
+In CI on GitHub, the harness's GitHub Action runs every client, each in a project of its own, and puts each client's table in the job's summary. The screenshot of each scenario is in `report.html`, in the artifact that the summary links to, because a job summary cannot show images:
 
 ```yaml
       - uses: actions/checkout@v7

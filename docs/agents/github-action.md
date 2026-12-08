@@ -81,18 +81,23 @@ The action reads it from `github.action_ref`.
    exit code and duration in seconds go to `<folder>/out/logs/<client>.exit`.
    When every project has ended, the step prints each log in a group of its
    own. The step itself does not fail; the verdict comes from the exit files.
-5. **Write the matrix to the job summary.** See
-   [The job summary](#the-job-summary). This step sets the `failed` output.
+5. **Judge the clients and make the report.** The step reads each
+   client's verdict from its exit file, makes the matrix with
+   `clienttests matrix`, and makes `<folder>/out/report.html` with
+   `clienttests report` ([running.md](running.md#the-report)), both in the
+   image. It sets the `failed` output.
 6. **Pack the clients for the cache** and **save the clients to the cache**
    (`actions/cache/save`), when the restore found no entry for the key and
    every client was fetched.
-7. **Upload the logs and screenshots of the clients that failed**
-   (`actions/upload-artifact`), when any client failed. See
+7. **Upload the report and the folders of the clients that failed**
+   (`actions/upload-artifact`), after every run. See
    [The artifact](#the-artifact).
-8. **Fail when a client's verdict failed.** The step names the clients and
+8. **Write the job summary.** See [The job summary](#the-job-summary). The
+   summary is written after the upload, because it links to the artifact.
+9. **Fail when a client's verdict failed.** The step names the clients and
    exits with 1, so the job fails.
 
-Steps 5 to 8 run even when an earlier step failed, as long as the clients
+Steps 5 to 9 run even when an earlier step failed, as long as the clients
 ran.
 
 ## The client cache
@@ -137,10 +142,14 @@ check it again.
 
 ## The job summary
 
-The summary has three parts:
+The summary has four parts:
 
 - a table with one row for each client: its verdict (`passed`, or `failed`
   with the exit code) and how long its project ran;
+- a sentence that says that the screenshot of each scenario is in
+  `report.html` in the artifact, with a link to the artifact and to the
+  run's page, which lists the run's artifacts. A job summary cannot show an
+  image from an artifact, so the screenshots are only in the report;
 - for each client that failed, a collapsed section with the verdict's lines
   from its log: the differences from the expected files, a driver that ended
   with an error, or an error from `clienttests client`;
@@ -149,9 +158,18 @@ The summary has three parts:
 
 ## The artifact
 
-When any client fails, the action uploads `<folder>/out/<client>` for each
-client that failed, and `<folder>/out/logs`, as one artifact named
-`clienttests-<job id>-<clients joined by ->`. A client's folder holds what
+After every run, passed or failed, the action uploads one artifact named
+`clienttests-<job id>-<clients joined by ->`. It holds:
+
+- `report.html`, the report of every client that recorded anything: each
+  client surface's verdict and differences, and each scenario's screenshot,
+  the text its views drew, and its checks. The screenshots are inside the
+  file, so it opens in a browser once the artifact's zip file is unpacked.
+  [running.md](running.md#the-report) describes it.
+- `logs/`, the output of each client's Compose project, and its exit file.
+- `<client>/`, the run's folder of each client that failed.
+
+A failed client's folder holds what
 its run left behind: the model's log (`model.jsonl`), the server's traffic
 (`tap.jsonl`), the driver's account (`driver.json`), the text each view drew
 (`<scenario>-<surface>.view.txt`), screenshots (`*.png`), the client's own
