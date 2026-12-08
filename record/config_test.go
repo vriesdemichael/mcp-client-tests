@@ -89,6 +89,7 @@ func TestConfigProblems(t *testing.T) {
 		{"a press without a button", scenario(`"steps": [{"say": "SCRIPT_a"}, {"press": {"view_text": "x"}}]`), "step 2, press: button missing"},
 		{"a picture with capitals", scenario(`"steps": [{"say": "SCRIPT_a"}, {"press": {"button": "Edit", "picture": "Full screen"}}]`), `step 2, press: picture: "Full screen" holds characters`},
 		{"a picture named view", scenario(`"steps": [{"say": "SCRIPT_a"}, {"press": {"button": "Edit", "picture": "view"}}]`), `step 2, press: picture: "view" is the name of the view's own image`},
+		{"a picture named card", scenario(`"steps": [{"say": "SCRIPT_a"}, {"press": {"button": "Edit", "picture": "card"}}]`), `step 2, press: picture: "card" is the name under which a folder that keeps pictures keeps its card`},
 		{"two pictures alike", scenario(`"steps": [{"say": "SCRIPT_a"}, {"press": {"button": "Edit", "picture": "after"}}, {"press": {"button": "Save", "picture": "after"}}]`), `scenario 1 (show_note): step 3, press: picture: "after" is also step 2's picture`},
 		{"a kept picture with capitals", scenario(`"messages": ["SCRIPT_a"], "view_picture": "Showcase"`), `scenario 1 (show_note): view_picture: "Showcase" holds characters`},
 		{"a kept picture named card", scenario(`"messages": ["SCRIPT_a"], "window_picture": "card"`), `window_picture: "card" is the name of a picture the folder keeps already`},
