@@ -35,6 +35,22 @@ func TestScenarioScreenshotIsTheOneTakenAtTheEnd(t *testing.T) {
 	}
 }
 
+// A scenario's view image is <scenario>-<surface>.view.png, and a scenario
+// without one has none, not its screenshot instead.
+func TestViewImageIsTheScenariosOwn(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(reportRuns, "vscode")
+	if path, ok := ViewImage(dir, "greet", "chat"); !ok || filepath.Base(path) != "greet-chat.view.png" {
+		t.Errorf("greet in chat gave %q, %v", path, ok)
+	}
+	if path, ok := ViewImage(dir, "add", "chat"); ok {
+		t.Errorf("add, which drew no view, gave %q", path)
+	}
+	if path, ok := ViewImage(filepath.Join(reportRuns, "claude-code"), "greet", "cli"); ok {
+		t.Errorf("a client that draws no views gave %q", path)
+	}
+}
+
 func TestViewTextTellsNoneFromEmpty(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(reportRuns, "vscode")
@@ -111,6 +127,52 @@ func TestReportPutsEachScreenshotUnderItsScenario(t *testing.T) {
 	}
 	if !strings.Contains(page, "holds no screenshot of this scenario") {
 		t.Error("a scenario without a screenshot does not say so")
+	}
+}
+
+// The view's image comes first in its scenario, at half its pixel width,
+// and the whole window second. A scenario whose views drew nothing says why
+// it has no image; one without a screenshot says that once, not again for
+// the view.
+func TestReportShowsTheViewImageFirstAndTheWindowSecond(t *testing.T) {
+	t.Parallel()
+	whole := report(t)
+	page := whole[strings.Index(whole, `<h2 id="vscode-1-149-0-chat">`):]
+	greet := page[strings.Index(page, "<h3>greet: the greeting card</h3>"):strings.Index(page, "<h3>greet, then Greet again pressed on the card</h3>")]
+	view, window := strings.Index(greet, dataURI(t, "greet-chat.view.png")), strings.Index(greet, dataURI(t, "greet-chat.png"))
+	if view < 0 || window < 0 || view > window {
+		t.Errorf("in greet, the view image is at %d and the window at %d", view, window)
+	}
+	// The fixture's image is 4 pixels wide: 2 CSS pixels.
+	if !strings.Contains(greet, dataURI(t, "greet-chat.view.png")+`" width="2"`) {
+		t.Error("the view image is not shown at its CSS width")
+	}
+	add := page[strings.Index(page, "<h3>add: a tool without a view</h3>"):strings.Index(page, "<h3>greet: the greeting card</h3>")]
+	if !strings.Contains(add, "No view drew text in this scenario, so there is no image of a view.") {
+		t.Error("a scenario whose views drew nothing does not say why it has no view image")
+	}
+	if strings.Contains(whole, "no image of this scenario's view") {
+		t.Error("a scenario without a screenshot also says that it has no view image")
+	}
+}
+
+// A scenario whose view drew text but has no image says that the driver
+// could not find the view's area, and where it said why.
+func TestReportSaysWhyAViewThatDrewHasNoImage(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, name := range []string{"greet-chat.png", "greet-chat.view.txt"} {
+		content, err := os.ReadFile(filepath.Join(reportRuns, "vscode", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group := reportGroupOf(dir, "chat", Check{Group: "greet", Scenario: "greet"}, nil)
+	if group.ViewImage != nil || !strings.Contains(group.NoViewImage, `"view image:"`) {
+		t.Errorf("a view that drew text without an image gave %+v, %q", group.ViewImage, group.NoViewImage)
 	}
 }
 

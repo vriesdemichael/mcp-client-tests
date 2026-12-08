@@ -165,9 +165,9 @@ After every run, passed or failed, the action uploads one artifact named
 `clienttests-<job id>-<clients joined by ->`. It holds:
 
 - `report.html`, the report of every client that recorded anything: each
-  client surface's verdict and differences, and each scenario's screenshot,
-  the text its views drew, and its checks. The screenshots are inside the
-  file, so it opens in a browser once the artifact's zip file is unpacked.
+  client surface's verdict and differences, and each scenario's image of
+  its last view, its screenshot, the text its views drew, and its checks.
+  The images are inside the file, so it opens in a browser once the artifact's zip file is unpacked.
   [running.md](running.md#the-report) describes it.
 - `logs/`, the output of each client's Compose project, and its exit file.
 - `<client>/`, the run's folder of each client that failed.

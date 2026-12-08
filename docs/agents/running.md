@@ -114,14 +114,15 @@ Each run writes to `out/<client>/` in the consumer folder. The client's containe
 | `drift-*` | VS Code, Codex, Claude Desktop | a screenshot and the accessibility tree at the step where the driver could not find what it looks for ([clients.md](clients.md#layout-files)) |
 | `calibrate/` | VS Code, Codex, Claude Desktop | with `DRIVE=calibrate`, a screenshot and the accessibility tree of every step ([clients.md](clients.md#layout-files)) |
 
-When a check fails, start with the screenshot and the `.view.txt` file of its scenario, then the scenario's lines in `tap.jsonl` and `model.jsonl`. The `report` command puts the screenshots, the view texts and the checks of every client side by side in one page ([The report](#the-report)).
+When a check fails, start with the image of the view, the screenshot and the `.view.txt` file of its scenario, then the scenario's lines in `tap.jsonl` and `model.jsonl`. The `report` command puts the images, the view texts and the checks of every client side by side in one page ([The report](#the-report)).
 
 ## The report
 
 `clienttests report` writes one HTML file from one or more run folders, so that a person can see what each view looked like in each client without opening the folders one by one. The GitHub Action writes it as `out/report.html` and uploads it ([github-action.md](github-action.md#the-artifact)). To write it after a local run:
 
 ```sh
-docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \n  "$CLIENTTESTS_IMAGE" report -expected expected -out out/report.html out
+docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" report -expected expected -out out/report.html out
 ```
 
 The page holds, for each client surface:
@@ -129,12 +130,12 @@ The page holds, for each client surface:
 - the client's version and mode, and when the run started;
 - the verdict against the expected files, as `verify` gives it, with each difference;
 - the checks that belong to no scenario, such as the connection's;
-- for each scenario, the status the driver gave it in `driver.json`, the scenario's checks with each differing row marked and its expected value, the text that the views drew (`<scenario>-<surface>.view.txt`), and the screenshot `<scenario>-<surface>.png`;
+- for each scenario, the status the driver gave it in `driver.json`, the scenario's checks with each differing row marked and its expected value, the text that the views drew (`<scenario>-<surface>.view.txt`), and beside them the image of the last view as the client drew it (`<scenario>-<surface>.view.png`), with the screenshot of the whole window (`<scenario>-<surface>.png`) below it;
 - when the driver stopped early, the screenshots it took where it stopped: `drift-*.png` and VS Code's `failure.png`.
 
-Each driver takes one screenshot of a scenario in a surface, when the scenario ends, so the report holds one screenshot for each scenario and surface. It leaves out the screenshots of the client as it started, such as `00-home.png`, because they show no view. Claude Code's driver takes no screenshots, so its scenarios have none.
+Each driver takes one screenshot of a scenario in a surface, and at most one image of its view, when the scenario ends, so the report holds one of each for each scenario and surface. It leaves out the screenshots of the client as it started, such as `00-home.png`, because they show no view. The image of the view is shown at its size in CSS pixels, half its size in pixels, so it is as large as in the client and sharp. When a scenario has a screenshot but no image of its view, the report says why: no view drew text, or the driver could not find the view's area. Claude Code's driver takes no screenshots and no images, so its scenarios have none.
 
-The screenshots are inside the file as `data:` URIs, so the file opens in a browser from a downloaded artifact, with no server and no network. A screenshot of a client's window is 50 to 100 KB, so a run of four clients with four scenarios each makes a report of about 2 MiB. A file larger than 4 MiB is not a window's screenshot, and the report leaves it out and says so. The page loads no fonts, styles or scripts from anywhere.
+The images are inside the file as `data:` URIs, so the file opens in a browser from a downloaded artifact, with no server and no network. A screenshot of a client's window is 60 to 150 KB and an image of a view 10 to 30 KB, so a run of four clients with four scenarios each makes a report of about 3 MiB. A file larger than 4 MiB is neither, and the report leaves it out and says so. The page loads no fonts, styles or scripts from anywhere.
 
 Always pass `-expected`, because its default, `tests/clients/expected`, is a path from a repository's root, as with `verify`. The command fails when the folders hold no `records.json`.
 
