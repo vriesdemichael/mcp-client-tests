@@ -61,7 +61,11 @@ export function rewriteLinks(from, text) {
 }
 
 function stage(repoPath) {
-  const target = path.join(out, sitePath(repoPath));
+  // A JSON Schema is served as it is, at the site's root, where editors
+  // fetch it by the address that a file's $schema gives.
+  const target = repoPath.endsWith(".schema.json")
+    ? path.join(out, "public", path.basename(repoPath))
+    : path.join(out, sitePath(repoPath));
   fs.mkdirSync(path.dirname(target), { recursive: true });
   if (!repoPath.endsWith(".md")) {
     fs.copyFileSync(path.join(repo, repoPath), target);

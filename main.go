@@ -48,7 +48,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: clienttests client|fetch|host|serve|verify|stability|matrix|report|pins|release|run|record|model|tap|wait|scenarios|account ...")
+		fmt.Fprintln(os.Stderr, "usage: clienttests check|client|fetch|host|serve|verify|stability|matrix|report|pins|release|run|record|model|tap|wait|scenarios|account ...")
 		os.Exit(2)
 	}
 	var err error
@@ -71,6 +71,8 @@ func main() {
 		os.Exit(runHost(os.Args[2:]))
 	case "scenarios":
 		err = runScenarios(os.Args[2:])
+	case "check":
+		err = runCheck(os.Args[2:])
 	case "account":
 		err = runAccount(os.Args[2:])
 	case "run":
