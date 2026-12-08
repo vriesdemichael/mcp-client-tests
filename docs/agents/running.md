@@ -113,7 +113,29 @@ Each run writes to `out/<client>/` in the consumer folder. The client's containe
 | `drift-*` | VS Code, Codex, Claude Desktop | a screenshot and the accessibility tree at the step where the driver could not find what it looks for ([clients.md](clients.md#layout-files)) |
 | `calibrate/` | VS Code, Codex, Claude Desktop | with `DRIVE=calibrate`, a screenshot and the accessibility tree of every step ([clients.md](clients.md#layout-files)) |
 
-When a check fails, start with the screenshot and the `.view.txt` file of its scenario, then the scenario's lines in `tap.jsonl` and `model.jsonl`.
+When a check fails, start with the screenshot and the `.view.txt` file of its scenario, then the scenario's lines in `tap.jsonl` and `model.jsonl`. The `report` command puts the screenshots, the view texts and the checks of every client side by side in one page ([The report](#the-report)).
+
+## The report
+
+`clienttests report` writes one HTML file from one or more run folders, so that a person can see what each view looked like in each client without opening the folders one by one. The GitHub Action writes it as `out/report.html` and uploads it ([github-action.md](github-action.md#the-artifact)). To write it after a local run:
+
+```sh
+docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \n  "$CLIENTTESTS_IMAGE" report -expected expected -out out/report.html out
+```
+
+The page holds, for each client surface:
+
+- the client's version and mode, and when the run started;
+- the verdict against the expected files, as `verify` gives it, with each difference;
+- the checks that belong to no scenario, such as the connection's;
+- for each scenario, the status the driver gave it in `driver.json`, the scenario's checks with each differing row marked and its expected value, the text that the views drew (`<scenario>-<surface>.view.txt`), and the screenshot `<scenario>-<surface>.png`;
+- when the driver stopped early, the screenshots it took where it stopped: `drift-*.png` and VS Code's `failure.png`.
+
+Each driver takes one screenshot of a scenario in a surface, when the scenario ends, so the report holds one screenshot for each scenario and surface. It leaves out the screenshots of the client as it started, such as `00-home.png`, because they show no view. Claude Code's driver takes no screenshots, so its scenarios have none.
+
+The screenshots are inside the file as `data:` URIs, so the file opens in a browser from a downloaded artifact, with no server and no network. A screenshot of a client's window is 50 to 100 KB, so a run of four clients with four scenarios each makes a report of about 2 MiB. A file larger than 4 MiB is not a window's screenshot, and the report leaves it out and says so. The page loads no fonts, styles or scripts from anywhere.
+
+Always pass `-expected`, because its default, `tests/clients/expected`, is a path from a repository's root, as with `verify`. The command fails when the folders hold no `records.json`.
 
 ## The harness's commands
 
@@ -132,6 +154,7 @@ docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clie
 | `stability <run folder> <run folder>...` | Compares repeated runs, and names every check that did not measure the same in all of them. Exits with 1 when one did not. |
 | `stability -mark expected <run folder> <run folder>...` | Compares repeated runs in the same way, and marks each check whose value varied in its expected file, to be compared by status ([A value that varies between runs](#a-value-that-varies-between-runs)). Exits with 0 when every varying check was marked. Exits with 1 when a check's status varied, or when a client surface has no expected file yet. |
 | `matrix -out matrix.md out` | Writes one matrix of every `records.json` under the given folders, so all clients appear side by side. |
+| `report -expected expected -out out/report.html out` | Writes one HTML page of every `records.json` under the given folders ([The report](#the-report)). |
 
 Always pass `-expected`. Its default is `tests/clients/expected`, a path from a repository's root, while inside the mounted consumer folder the path is `expected`.
 
