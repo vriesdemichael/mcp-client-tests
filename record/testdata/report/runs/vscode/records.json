@@ -1,0 +1,16 @@
+[
+  {
+    "client": "vscode",
+    "version": "1.149.0",
+    "surface": "chat",
+    "mode": "scripted model through a language-model provider extension",
+    "date": "2026-12-08T10:00:00Z",
+    "checks": [
+      { "id": "connection.initialize", "label": "Client starts the server", "group": "Connection", "status": "works", "value": "vscode-agent-host 1.149.0" },
+      { "id": "add.called", "label": "Model's call reaches the server", "group": "add: a tool without a view", "scenario": "add", "status": "works", "value": "1 call(s)" },
+      { "id": "greet.called", "label": "Model's call reaches the server", "group": "greet: the greeting card", "scenario": "greet", "status": "works", "value": "1 call(s)" },
+      { "id": "greet.view_drew", "label": "View draws", "group": "greet: the greeting card", "scenario": "greet", "status": "fails", "note": "no view's text appeared" },
+      { "id": "greet_press.ran", "label": "Scenario ran", "group": "greet, then Greet again pressed on the card", "scenario": "greet_press", "status": "untested", "note": "layout drift at: send a message" }
+    ]
+  }
+]

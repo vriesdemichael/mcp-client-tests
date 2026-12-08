@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const reportRuns = "testdata/report/out"
+const reportRuns = "testdata/report/runs"
 
 // A scenario's screenshot is the one its driver took when it ended, not
 // one the driver took on the way, such as the client as it started.

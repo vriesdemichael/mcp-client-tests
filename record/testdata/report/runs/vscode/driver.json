@@ -1,0 +1,10 @@
+{
+  "client": "vscode",
+  "version": "1.149.0",
+  "mode": "scripted model through a language-model provider extension",
+  "scenarios": [
+    { "name": "add", "surface": "chat", "start": "2026-12-08T10:00:00Z", "end": "2026-12-08T10:00:05Z", "status": "answered" },
+    { "name": "greet", "surface": "chat", "start": "2026-12-08T10:00:05Z", "end": "2026-12-08T10:00:10Z", "status": "timeout", "note": "the views never showed Hello, Ada!" },
+    { "name": "greet_press", "surface": "chat", "start": "2026-12-08T10:00:10Z", "end": "2026-12-08T10:00:15Z", "status": "skipped", "note": "layout drift at: send a message" }
+  ]
+}
