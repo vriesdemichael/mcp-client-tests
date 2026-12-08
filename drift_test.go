@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -508,11 +509,11 @@ func testViewImage(t *testing.T) []byte {
 	return out.Bytes()
 }
 
-// A folder that keeps images gets each moved surface's image from the run
-// of the new version, at one pixel to a CSS pixel, and the old image goes
+// A folder that keeps pictures gets each moved surface's pictures from the
+// run of the new version, at one pixel to a CSS pixel, and the old ones go
 // to the history beside the old expected file. A surface whose run left no
-// image of its view is left without one.
-func TestDriftMoveMovesTheImages(t *testing.T) {
+// picture is left without one.
+func TestDriftMoveMovesThePictures(t *testing.T) {
 	t.Parallel()
 	root, to := driftTree(t)
 	probe := filepath.Join(root, "probe")
@@ -526,17 +527,24 @@ func TestDriftMoveMovesTheImages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	write("clienttests.json", []byte(`{"server": "probe", "scenarios": [{"name": "probe", "title": "probe", "messages": ["SCRIPT_probe"], "window_picture": "inline"}]}`))
 	for _, surface := range []string{"chat", "agents"} {
 		write("expected/vscode-"+surface+".json", []byte(`{"client": "vscode", "version": "1.149.0", "surface": "`+surface+`", "mode": "m", "checks": []}`+"\n"))
-		write("images/vscode-"+surface+".png", []byte("the image of 1.149.0 in "+surface))
+		write("images/vscode-"+surface+"/card.png", []byte("the card of 1.149.0 in "+surface))
+		write("images/vscode-"+surface+"/fullscreen.png", []byte("full screen in 1.149.0"))
+		write("images/vscode-"+surface+"/fullscreen.json", []byte(`{"step": 3, "button": "Full screen", "picture": "fullscreen", "said": "written"}`))
 	}
 	if err := os.MkdirAll(filepath.Join(probe, "history"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// The drift run of 1.150.0: the agents surface's view reported in
-	// probe_presses and has an image; the chat surface's has none. A record
-	// of 1.149.0 left over in the folder is not the new version's.
+	// The drift run of 1.150.0: the agents surface reported in
+	// probe_presses, with its card, a press's picture and the window at the
+	// end of probe; the chat surface left no picture. A record of 1.149.0
+	// left over in the folder is not the new version's.
 	write("out/vscode/probe_presses-agents.view.png", testViewImage(t))
+	write("out/vscode/probe_presses-agents.picture-fullscreen.png", testViewImage(t))
+	write("out/vscode/probe_presses-agents.picture-fullscreen.json", []byte(`{"step": 3, "button": "Full screen", "picture": "fullscreen", "said": "written"}`))
+	write("out/vscode/probe-agents.png", testViewImage(t))
 	write("out/vscode/old/probe_presses-chat.view.png", testViewImage(t))
 	records := []record.Record{
 		{Client: "vscode", Version: "1.150.0", Surface: "agents", ReportScenario: "probe_presses"},
@@ -552,22 +560,40 @@ func TestDriftMoveMovesTheImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, surface := range []string{"chat", "agents"} {
-		if got := readTree(t, root, "probe/history/vscode/1.149.0/vscode-"+surface+".png"); got != "the image of 1.149.0 in "+surface {
-			t.Errorf("the history keeps %q as the %s image, want the old one", got, surface)
+		if got := readTree(t, root, "probe/history/vscode/1.149.0/vscode-"+surface+"/card.png"); got != "the card of 1.149.0 in "+surface {
+			t.Errorf("the history keeps %q as the %s card, want the old one", got, surface)
+		}
+		if got := readTree(t, root, "probe/history/vscode/1.149.0/vscode-"+surface+"/fullscreen.json"); !strings.Contains(got, "Full screen") {
+			t.Errorf("the history keeps %q as the %s press's note, want the old one", got, surface)
 		}
 	}
-	kept, err := os.ReadFile(filepath.Join(probe, "images", "vscode-agents.png"))
-	if err != nil {
-		t.Fatal(err)
+	size := func(rel string) string {
+		t.Helper()
+		content, err := os.ReadFile(filepath.Join(probe, filepath.FromSlash(rel)))
+		if err != nil {
+			return err.Error()
+		}
+		config, err := png.DecodeConfig(bytes.NewReader(content))
+		if err != nil {
+			return err.Error()
+		}
+		return strconv.Itoa(config.Width) + "x" + strconv.Itoa(config.Height)
 	}
-	if config, err := png.DecodeConfig(bytes.NewReader(kept)); err != nil || config.Width != 4 || config.Height != 3 {
-		t.Errorf("the agents image is %+v (%v), want the run's at 4 by 3", config, err)
+	// A view's image and a press's picture are halved; the window's
+	// screenshot is kept as it is.
+	for rel, want := range map[string]string{"images/vscode-agents/card.png": "4x3", "images/vscode-agents/fullscreen.png": "4x3", "images/vscode-agents/inline.png": "8x6"} {
+		if got := size(rel); got != want {
+			t.Errorf("%s is %s, want the run's picture at %s", rel, got, want)
+		}
 	}
-	if _, err := os.Stat(filepath.Join(probe, "images", "vscode-chat.png")); !os.IsNotExist(err) {
-		t.Errorf("the chat surface, whose run left no image, still has one: %v", err)
+	if got := readTree(t, root, "probe/images/vscode-agents/fullscreen.json"); !strings.Contains(got, `"step": 3`) {
+		t.Errorf("the press's note is %q, want the run's", got)
+	}
+	if files, err := record.KeptPictures(filepath.Join(probe, "images", "vscode-chat")); err != nil || len(files) != 0 {
+		t.Errorf("the chat surface, whose run left no picture, still has %v (%v)", record.PictureNames(files), err)
 	}
 	pass := passBody([]driftVerdict{{Move: pinMove{Pin: clientPins[0], Old: "1.149.0", New: "1.150.0"}}}, nil, []string{probe}, "")
-	if !strings.Contains(pass, "In `"+filepath.ToSlash(filepath.Join(probe, "images"))+"` it writes each moved client surface's image") {
-		t.Errorf("pass.md does not say where the images went:\n%s", pass)
+	if !strings.Contains(pass, "In `"+filepath.ToSlash(filepath.Join(probe, "images"))+"` it writes each moved client surface's pictures") {
+		t.Errorf("pass.md does not say where the pictures went:\n%s", pass)
 	}
 }

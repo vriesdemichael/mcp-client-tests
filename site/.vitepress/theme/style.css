@@ -242,3 +242,32 @@
     max-width: none;
   }
 }
+
+/* Below a picture that proves a row, the probe's card, smaller: the view's
+ * own account of what it measured, which the picture above shows in the
+ * client's own terms. */
+.vp-doc .compat-card-small img,
+.vp-doc .compat-card.compat-card-small img {
+  max-width: min(100%, 360px);
+}
+
+@media (max-width: 639px) {
+  .vp-doc .compat-card.compat-card-small {
+    overflow-x: visible;
+  }
+
+  .vp-doc .compat-card.compat-card-small img {
+    max-width: min(100%, 360px);
+  }
+
+  /* A picture of a client's whole window is several phones wide; at its own
+   * size a phone would show one corner of it, so it fits the page, and the
+   * reader zooms in for the detail. */
+  .vp-doc .compat-card.compat-window {
+    overflow-x: visible;
+  }
+
+  .vp-doc .compat-card.compat-window img {
+    max-width: 100%;
+  }
+}

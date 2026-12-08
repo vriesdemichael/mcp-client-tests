@@ -83,6 +83,18 @@
         "client_tool": {
           "type": "boolean",
           "description": "true when the last tool that the scenario calls is the client's own, such as Claude's read_widget_context."
+        },
+        "view_picture": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "not": { "enum": ["view", "card"] },
+          "description": "In a consumer folder that keeps pictures (images/): the name under which it keeps the image of this scenario's last view, images/<client>-<surface>/<name>.png. Lower case letters, digits and _, not view or card, and no press's picture's and no other scenario's."
+        },
+        "window_picture": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "not": { "enum": ["view", "card"] },
+          "description": "In a consumer folder that keeps pictures (images/): the name under which it keeps the screenshot of the client's window when this scenario ends, images/<client>-<surface>/<name>.png. The same rules as view_picture."
         }
       }
     },

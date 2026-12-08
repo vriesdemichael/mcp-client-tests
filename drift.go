@@ -19,9 +19,10 @@ package main
 // difference that the pin move makes, with the move as the reason (ADR-005).
 // A FOLDER that keeps a history (FOLDER/history, record.HistoryFolder) gets
 // each expected file that moves, as it was, in the history of the old
-// version first. A FOLDER that keeps images (FOLDER/images) gets the image
-// of each moved surface from the new version's run in FOLDER/out/<client>,
-// once there is one, and the old image goes to the history too. It renames
+// version first. A FOLDER that keeps pictures (FOLDER/images) gets the
+// pictures of each moved surface from the new version's run in
+// FOLDER/out/<client>, once there is one, and the old pictures go to the
+// history too. It renames
 // the client's layout file to the new version. -only limits the moves to
 // some clients, by their folders under clients/.
 //
@@ -242,8 +243,12 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 	}
 	keep, history := record.KeepsHistory(expectedDir), record.HistoryFolder(expectedDir)
 	var runs []record.FoundRecord
+	var config record.Config
 	if record.KeepsImages(expectedDir) {
 		if runs, err = movedRuns(folder, move); err != nil {
+			return nil, err
+		}
+		if config, err = folderConfig(expectedDir); err != nil {
 			return nil, err
 		}
 	}
@@ -268,7 +273,14 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 				changes = append(changes, fileChange{Path: record.HistoryPath(history, expected.Client, expected.Version, expected.Surface), Content: content})
 			}
 			if record.KeepsImages(expectedDir) {
-				moved, err := movedImage(expectedDir, expected, move.New, keep, runs)
+				// The pictures of the new version's run, where it has run.
+				var run *record.FoundRecord
+				for i := range runs {
+					if runs[i].Record.Client == expected.Client && runs[i].Record.Surface == expected.Surface && runs[i].Record.Version == move.New {
+						run = &runs[i]
+					}
+				}
+				moved, err := movedPictures(expectedDir, expected.Client, expected.Surface, expected.Version, keep, run, config)
 				if err != nil {
 					return nil, err
 				}
@@ -297,44 +309,6 @@ func movedRuns(folder string, move pinMove) ([]record.FoundRecord, error) {
 		return nil, nil
 	}
 	return record.FindRecords(out)
-}
-
-// movedImage moves a client surface's image with its expected file: the old
-// version's image, as it was, to the history beside the old expected file
-// when the folder keeps a history, and the image of the new version's run in
-// its place (record.KeptImage). Where no run of the new version holds an
-// image of the surface, as before the client has run, the surface is left
-// without one.
-func movedImage(expectedDir string, old record.Expected, newVersion string, keep bool, runs []record.FoundRecord) ([]fileChange, error) {
-	current := filepath.Join(record.ImagesFolder(expectedDir), record.ImageName(old.Client, old.Surface))
-	var changes []fileChange
-	content, err := os.ReadFile(current) //nolint:gosec // an image of the repository
-	switch {
-	case err == nil && keep:
-		changes = append(changes, fileChange{Path: record.HistoryImagePath(record.HistoryFolder(expectedDir), old.Client, old.Version, old.Surface), Content: content})
-	case err != nil && !errors.Is(err, os.ErrNotExist):
-		return nil, err
-	}
-	for _, run := range runs {
-		if run.Record.Client != old.Client || run.Record.Surface != old.Surface || run.Record.Version != newVersion {
-			continue
-		}
-		if source, ok := record.RunImage(run); ok {
-			drawn, err := os.ReadFile(source) //nolint:gosec // the run's own folder
-			if err != nil {
-				return nil, err
-			}
-			kept, err := record.KeptImage(drawn)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", source, err)
-			}
-			return append(changes, fileChange{Path: current, Content: kept}), nil
-		}
-	}
-	if err == nil {
-		changes = append(changes, fileChange{Removed: current})
-	}
-	return changes, nil
 }
 
 // moveExpectedVersion writes the new version in place of the old one in an
@@ -584,7 +558,7 @@ func passBody(passed, differed []driftVerdict, folders []string, runURL string) 
 		fmt.Fprintf(&b, " It keeps the expected files of the old versions, as they were, in %s.", codeList(kept))
 	}
 	if images := imageFolders(folders); len(images) > 0 {
-		fmt.Fprintf(&b, " In %s it writes each moved client surface's image of the view from the drift run, and keeps the old image in the history.", codeList(images))
+		fmt.Fprintf(&b, " In %s it writes each moved client surface's pictures from the drift run, and keeps the old ones in the history.", codeList(images))
 	}
 	b.WriteString("\n\n")
 	if runURL != "" {
@@ -623,7 +597,7 @@ func differedBody(v driftVerdict, runURL string) string {
 		fmt.Fprintf(&b, " It keeps the old version's expected files, as they were, in %s.", codeList(kept))
 	}
 	if images := imageFolders(folders); len(images) > 0 {
-		fmt.Fprintf(&b, " In %s it writes the image of the view from the drift run, which differed: when the difference is fixed rather than accepted, write the image again from a run that is as expected, with `clienttests images`.", codeList(images))
+		fmt.Fprintf(&b, " In %s it writes the pictures from the drift run, which differed: when the difference is fixed rather than accepted, write them again from a run that is as expected, with `clienttests images`.", codeList(images))
 	}
 	if runURL != "" {
 		fmt.Fprintf(&b, " The run: %s. Its artifacts `drift-out-<folder>` hold each folder's `out/`: the client's logs, screenshots, `records.json`, and the `drift-*` files of a layout drift.", runURL)

@@ -202,10 +202,19 @@ func surfaceName(v compatVersion) string {
 	return markdownText(v.Name) + " `" + v.Surface + "`"
 }
 
+// figure is a picture of a client surface with its caption, in class.
+func figure(class string, picture compatImage, alt, caption string) string {
+	return fmt.Sprintf(`<figure class="%s"><img src="../images/%s" width="%d" height="%d" alt="%s" loading="lazy"><figcaption>%s</figcaption></figure>`+"\n\n",
+		class, html.EscapeString(picture.Site), picture.Width, picture.Height, html.EscapeString(alt), html.EscapeString(caption))
+}
+
 // proof is the proof of a row at one version of a client surface: the
-// verdict, where the client and mode are, the card as the client drew it
-// with where the row is on it, and the check as the expected file holds it.
-func (s compatSite) proof(row compatRow, v compatVersion) string {
+// verdict, where the client and mode are, the picture that proves the row
+// (proofPictures) with what it is, the check as the expected file holds it,
+// and the probe's card, smaller, under a heading of level, whose anchor ends
+// in anchor. A row that no picture proves more plainly has the card, where
+// the card shows it, above the check, as its proof.
+func (s compatSite) proof(row compatRow, v compatVersion, level, anchor string) string {
 	var b strings.Builder
 	check, ok := v.checks[row.ID]
 	if !ok {
@@ -215,19 +224,43 @@ func (s compatSite) proof(row compatRow, v compatVersion) string {
 	b.WriteString(`<p class="compat-verdict" v-pre>` + verdict(check, true) + "</p>\n\n")
 	fmt.Fprintf(&b, "%s %s, in the mode \"%s\".\n\n", surfaceName(v), markdownText(v.Version), markdownText(v.Mode))
 	place, onCard := s.places[row.ID]
-	switch {
-	case !onCard:
-		b.WriteString("The probe's card does not show this row, so its proof is the check alone.\n\n")
-	case v.image.File == "":
-		b.WriteString("The repository keeps no picture of the probe's card in this client surface at this version.\n\n")
-	default:
-		alt := fmt.Sprintf("The probe's card as %s %s %s drew it", v.Name, v.Surface, v.Version)
-		fmt.Fprintf(&b, `<figure class="compat-card"><img src="../images/%s" width="%d" height="%d" alt="%s" loading="lazy"><figcaption>%s</figcaption></figure>`+"\n\n",
-			html.EscapeString(v.image.Site), v.image.Width, v.image.Height, html.EscapeString(alt), html.EscapeString(place.caption()))
-	}
+	card, hasCard := v.pictures[record.KeptCard]
+	cardAlt := fmt.Sprintf("The probe's card as %s %s %s drew it", v.Name, v.Surface, v.Version)
 	source, _ := v.source(row.ID)
 	lines := v.lines[row.ID]
-	fmt.Fprintf(&b, "The check as [`%s` holds it, lines %d to %d](%s):\n\n```json\n%s\n```\n", v.Path, lines[0], lines[1], s.checkURL(v, row.ID), source)
+	sourceText := fmt.Sprintf("The check as [`%s` holds it, lines %d to %d](%s):\n\n```json\n%s\n```\n", v.Path, lines[0], lines[1], s.checkURL(v, row.ID), source)
+	main := proofPictures[row.ID]
+	if main == "" || main == record.KeptCard {
+		switch {
+		case !onCard:
+			b.WriteString("The probe's card does not show this row, so its proof is the check alone.\n\n")
+		case !hasCard:
+			b.WriteString("The repository keeps no picture of the probe's card in this client surface at this version.\n\n")
+		default:
+			b.WriteString(figure("compat-card", card, cardAlt, place.caption()))
+		}
+		b.WriteString(sourceText)
+		return b.String()
+	}
+	if picture, ok := v.pictures[main]; ok {
+		caption := s.pictureCaption(main, picture, v)
+		class := "compat-card compat-proof"
+		if s.ofWindow(main, picture) {
+			class += " compat-window"
+		}
+		b.WriteString(figure(class, picture, strings.TrimSuffix(caption, "."), caption))
+	} else {
+		fmt.Fprintf(&b, "The repository keeps no picture %s of this client surface at this version.\n\n", main)
+	}
+	b.WriteString(sourceText)
+	if onCard {
+		fmt.Fprintf(&b, "\n%s The probe's report of itself {#card%s}\n\n", level, anchor)
+		if hasCard {
+			b.WriteString(figure("compat-card compat-card-small", card, cardAlt, place.caption()))
+		} else {
+			b.WriteString("The repository keeps no picture of the probe's card in this client surface at this version.\n")
+		}
+	}
 	return b.String()
 }
 
@@ -254,7 +287,7 @@ func (s compatSite) proofPage(row compatRow, current *compatVersion, earlier []c
 	}
 	fmt.Fprintf(&b, "\n\n%s\n\n## At the pinned version {#pinned}\n\n", s.about(row))
 	if current != nil {
-		b.WriteString(s.proof(row, *current))
+		b.WriteString(s.proof(row, *current, "###", ""))
 	} else {
 		fmt.Fprintf(&b, "The harness pins no version of %s.\n", surfaceName(*named))
 	}
@@ -264,7 +297,7 @@ func (s compatSite) proofPage(row compatRow, current *compatVersion, earlier []c
 		return b.String()
 	}
 	for _, v := range earlier {
-		fmt.Fprintf(&b, "### %s {#%s}\n\n%s\n", markdownText(v.Version), versionAnchor(v.Version), s.proof(row, v))
+		fmt.Fprintf(&b, "### %s {#%s}\n\n%s\n", markdownText(v.Version), versionAnchor(v.Version), s.proof(row, v, "####", "-"+versionAnchor(v.Version)))
 	}
 	return b.String()
 }
@@ -313,15 +346,14 @@ func (s compatSite) write(out string) (int, error) {
 	pages := 1
 
 	for _, v := range slices.Concat(s.columns, s.history) {
-		if v.image.File == "" {
-			continue
-		}
-		image, err := os.ReadFile(v.image.File)
-		if err != nil {
-			return pages, err
-		}
-		if err := writePage(filepath.Join(out, "images", filepath.FromSlash(v.image.Site)), string(image)); err != nil {
-			return pages, err
+		for _, picture := range v.pictures {
+			content, err := os.ReadFile(picture.File)
+			if err != nil {
+				return pages, err
+			}
+			if err := writePage(filepath.Join(out, "images", filepath.FromSlash(picture.Site)), string(content)); err != nil {
+				return pages, err
+			}
 		}
 	}
 

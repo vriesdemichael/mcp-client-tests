@@ -245,16 +245,16 @@ a loopback address without a person's permission.
 | `compose.yaml` | the server as a service of its own, `probe`, built from `Dockerfile` |
 | `Dockerfile` | the server's image: the server built for linux/amd64, and nothing else |
 | `expected/` | the expected results, one file for each client surface |
-| `images/` | the card as each client surface drew it, at one pixel to a CSS pixel: the image of the view whose report the host rows come from ([docs/agents/records.md](../docs/agents/records.md#the-images-of-the-view)) |
+| `images/` | the pictures of each client surface, a folder each, at one pixel to a CSS pixel: `card`, the view whose report the host rows come from; `fullscreen`, `message` and, in Codex, `link_own_scheme` and `link_other_scheme`, the client's window after those presses; `showcase`, the showcase as the client drew it; and `inline`, the client's window when the scenario `probe` ended ([docs/agents/records.md](../docs/agents/records.md#the-pictures-of-each-client-surface)) |
 | `history/` | the expected files and images of the client versions that the harness pinned before, kept when a pin moves ([history/README.md](history/README.md)); the site's compatibility pages are made from it, `expected/` and `images/` |
 
 | Scenario | What it measures |
 |---|---|
-| `probe` | every check that needs no press, in a view nobody touched |
+| `probe` | every check that needs no press, in a view nobody touched. Its `window_picture`, `inline`, keeps the client's window when it ends, with the card in the conversation at the size the client gives it |
 | `app_only` | whether the client offers the model `probe_report`, a tool for the view alone: `app_only.offered` is `not here` where the client hides it |
 | `probe_presses` | the checks again, and then each press that a host answers without a person: full screen, back inline, the clipboard and a message, with the view's report after each. It ends with the model calling `probe_model_only`, a tool without a view, so that a message Claude Desktop left in the message box is found when the driver types |
 | `probe_links` | the same presses and the two links, in the clients that `compose.yaml` gives the need `unattended-links`: Codex and Claude Code |
-| `probe_showcase` | nothing about the host: it opens the showcase, whose picture shows what the client lets a view draw and offer. It runs last, after every scenario whose report the host rows can come from |
+| `probe_showcase` | nothing about the host: it opens the showcase, whose picture, its `view_picture` `showcase`, shows what the client lets a view draw and offer. It runs last, after every scenario whose report the host rows can come from |
 
 The record of a client surface takes its host rows from the last scenario whose
 report it read, and a scenario that presses anything makes an `untested` row
