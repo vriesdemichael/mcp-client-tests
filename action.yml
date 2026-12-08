@@ -178,7 +178,9 @@ runs:
           echo "::endgroup::"
         done
 
-    - name: Write the matrix to the job summary
+    # The verdict of each client, the report and the matrix. The job summary
+    # is written once the artifact is uploaded, so that it can link to it.
+    - name: Judge the clients and make the report
       id: verdict
       if: always() && steps.run.outcome != 'skipped'
       shell: bash
@@ -189,10 +191,10 @@ runs:
       run: |
         set -uo pipefail
         logs=$FOLDER/out/logs
+        verdicts=$RUNNER_TEMP/clienttests-verdicts.md
+        details=$RUNNER_TEMP/clienttests-details.md
         failed=""
         {
-          echo "## MCP client tests"
-          echo
           echo "| Client | Verdict | Time |"
           echo "|---|---|---|"
           for client in $CLIENTS; do
@@ -200,6 +202,8 @@ runs:
             if [ "$code" = 0 ]; then verdict=passed; else verdict="failed ($code)"; failed="$failed $client"; fi
             echo "| $client | $verdict | ${seconds} s |"
           done
+        } > "$verdicts"
+        {
           for client in $failed; do
             echo
             echo "<details><summary>Why $client failed</summary>"
@@ -218,12 +222,24 @@ runs:
           else
             echo "No client recorded anything, so there is no matrix."
           fi
-        } >> "$GITHUB_STEP_SUMMARY"
+        } > "$details"
+        # The report: every client surface's verdict, and each scenario's
+        # screenshot, view text and checks, in one HTML file with the images
+        # inside it. Run from the folder, so the report names each run's
+        # folder as out/<client>, as the artifact holds it.
+        report=""
+        if docker run --rm -v "$FOLDER:/consumer" -w /consumer --entrypoint clienttests "$CLIENTTESTS_IMAGE" \
+          report -expected expected -out out/report.html out; then
+          report=$FOLDER/out/report.html
+        fi
         failed=$(echo $failed)
         {
           echo "failed=$failed"
-          # The folders to upload: each failed client's, and the Compose logs.
+          echo "report=$report"
+          # The files to upload: the report, each failed client's folder, and
+          # the Compose logs.
           echo "paths<<EOF"
+          if [ -n "$report" ]; then echo "$report"; fi
           for client in $failed; do echo "$FOLDER/out/$client"; done
           echo "$logs"
           echo "EOF"
@@ -257,13 +273,41 @@ runs:
         path: ${{ runner.temp }}/clienttests-cache.tar
         key: ${{ steps.setup.outputs.cache-key }}
 
-    - name: Upload the logs and screenshots of the clients that failed
-      if: always() && steps.verdict.outputs.failed != ''
+    - name: Upload the report and the folders of the clients that failed
+      id: upload
+      if: always() && steps.verdict.outcome == 'success'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ steps.setup.outputs.artifact }}
         path: ${{ steps.verdict.outputs.paths }}
         if-no-files-found: warn
+
+    # A job summary cannot show an image from an artifact, so it gives the
+    # verdicts and says where the report with the screenshots is.
+    - name: Write the job summary
+      if: always() && steps.verdict.outcome == 'success'
+      shell: bash
+      env:
+        REPORT: ${{ steps.verdict.outputs.report }}
+        ARTIFACT: ${{ steps.setup.outputs.artifact }}
+        ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+      run: |
+        set -uo pipefail
+        run_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+        {
+          echo "## MCP client tests"
+          echo
+          cat "$RUNNER_TEMP/clienttests-verdicts.md"
+          echo
+          if [ -z "$REPORT" ]; then
+            echo "No client recorded anything, so there is no report."
+          elif [ -n "$ARTIFACT_URL" ]; then
+            echo "The screenshot of each scenario, the text its views drew and its checks are in \`report.html\`, in the artifact [$ARTIFACT]($ARTIFACT_URL). Download it, unpack it, and open \`report.html\` in a browser. The [run's page]($run_url#artifacts) lists the artifact too."
+          else
+            echo "The report was made, but the artifact was not uploaded, so the screenshots are not available. The [run's page]($run_url) says why."
+          fi
+          cat "$RUNNER_TEMP/clienttests-details.md"
+        } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Fail when a client's verdict failed
       if: always() && steps.verdict.outputs.failed != ''
@@ -271,5 +315,5 @@ runs:
       env:
         FAILED: ${{ steps.verdict.outputs.failed }}
       run: |
-        echo "::error::The verdict failed for: $FAILED. The job summary says what differed; the artifact holds each client's logs and screenshots."
+        echo "::error::The verdict failed for: $FAILED. The job summary says what differed; the artifact holds the report and each failed client's folder."
         exit 1

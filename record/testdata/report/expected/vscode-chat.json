@@ -1,0 +1,12 @@
+{
+  "client": "vscode",
+  "version": "1.149.0",
+  "surface": "chat",
+  "checks": [
+    { "id": "connection.initialize", "label": "Client starts the server", "status": "works", "value": "vscode-agent-host 1.149.0" },
+    { "id": "add.called", "label": "Model's call reaches the server", "status": "works", "value": "1 call(s)" },
+    { "id": "greet.called", "label": "Model's call reaches the server", "status": "works", "value": "1 call(s)" },
+    { "id": "greet.view_drew", "label": "View draws", "status": "works", "value": "Example greeting card" },
+    { "id": "greet_press.ran", "label": "Scenario ran", "status": "untested" }
+  ]
+}

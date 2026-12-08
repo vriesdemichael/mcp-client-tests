@@ -1,0 +1,9 @@
+{
+  "client": "claude-code",
+  "version": "2.1.337",
+  "surface": "cli",
+  "checks": [
+    { "id": "connection.initialize", "label": "Client starts the server", "status": "works", "value": "claude-code 2.1.337" },
+    { "id": "greet.called", "label": "Model's call reaches the server", "status": "works", "value": "1 call(s)" }
+  ]
+}
