@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probe showcase</title>
+<style>
+  /* The showcase looks like a small app in its host: the host's colour scheme
+     and style variables, each with a plain light or dark fallback. A picture
+     that did not draw, and a button the host does not offer, say so in words
+     as well as in their look, so they read in greyscale too. */
+  :root {
+    color-scheme: light dark;
+    --show-text: var(--color-text-primary, CanvasText);
+    --show-muted: var(--color-text-secondary, GrayText);
+    --show-surface: var(--color-background-primary, Canvas);
+    --show-sunken: var(--color-background-secondary, color-mix(in srgb, CanvasText 5%, Canvas));
+    --show-border: var(--color-border-primary, color-mix(in srgb, CanvasText 18%, transparent));
+    --show-broken: var(--color-text-danger, light-dark(#b42318, #f85149));
+    --show-radius: var(--border-radius-md, 6px);
+  }
+  body { box-sizing: border-box; margin: 0; padding: 4px; font: 13px/1.4 var(--font-sans, system-ui, sans-serif); color: var(--show-text); background: transparent; }
+  main { padding: 12px 14px; border: 1px solid var(--show-border); border-radius: var(--show-radius); background: var(--show-surface); }
+  h1 { font-size: 16px; margin: 0; }
+  h2 { font-size: 12px; margin: 14px 0 6px; color: var(--show-muted); font-weight: 600; }
+  p { margin: 2px 0 0; }
+  .muted { color: var(--show-muted); }
+  .pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 10px; }
+  figure { margin: 0; }
+  .frame { display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 2; border-radius: var(--show-radius); background: var(--show-sunken); overflow: hidden; }
+  .frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .frame.broken { border: 1px dashed var(--show-broken); color: var(--show-broken); font-weight: 600; }
+  figcaption { margin-top: 4px; font-size: 12px; color: var(--show-muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+  .action { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 150px; }
+  button { font: inherit; padding: 4px 10px; border-radius: var(--show-radius); border: 1px solid var(--show-border); background: var(--show-sunken); color: inherit; cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.45; }
+  .reason { font-size: 11px; color: var(--show-muted); }
+  .answer { margin-top: 14px; }
+</style>
+</head>
+<body>
+<main id="app">
+  <h1>Probe showcase</h1>
+  <p id="showing" class="muted">Waiting for the client.</p>
+  <p id="result" class="muted"></p>
+  <h2>Pictures</h2>
+  <div class="pictures" id="pictures"></div>
+  <h2>What this client offers</h2>
+  <div class="actions" id="actions"></div>
+  <p class="answer" id="answer"></p>
+</main>
+<script>
+// The probe's showcase (probe/README.md): a small view built as an app is,
+// which shows what its host lets it draw and offer. It measures nothing and
+// sends no report. It draws four pictures, each from another source; offers
+// five buttons, each only where the host offers what it does; shows what the
+// host handed it, the model's arguments and the tool's result; and, once its
+// pictures have drawn or failed, asks the server for a line with probe_echo,
+// the call the scenario waits for. It implements the view's side of MCP Apps
+// itself: JSON-RPC 2.0 over postMessage with the host, as page.html does.
+
+const SETTINGS = /*PROBE_SETTINGS*/{};
+const PROTOCOL_VERSION = "2026-01-26";
+const CONNECT_TIMEOUT_MS = 10000;
+const CALL_TIMEOUT_MS = 10000;
+// How long the view waits for a picture, and for the host to hand over the
+// arguments and the result, before it shows what it has.
+const PICTURE_TIMEOUT_MS = 4000;
+const HANDOVER_TIMEOUT_MS = 4000;
+// An address the page declares nowhere, and which never resolves, so nothing
+// leaves the machine even in a host that enforces no policy.
+const UNLISTED = "https://probe-unlisted.invalid";
+const ANSWER_TOOL = "probe_echo";
+const ANSWER = "Hello from the probe's server.";
+const LINK = "https://example.com/?mcp-client-tests-showcase";
+const MESSAGE = "This is a message from the mcp-client-tests probe's showcase. Please ignore it.";
+
+// The bridge to the host.
+
+let nextID = 1;
+const pending = new Map();
+const listeners = new Map();
+const post = (message) => window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*");
+
+function request(method, params, timeout) {
+  const id = nextID++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      const error = new Error("no answer");
+      error.unanswered = true;
+      reject(error);
+    }, timeout);
+    pending.set(id, {
+      resolve: (value) => { clearTimeout(timer); resolve(value || {}); },
+      reject: (error) => { clearTimeout(timer); reject(error); },
+    });
+    post({ id, method, params });
+  });
+}
+
+function on(method, listener) {
+  listeners.set(method, (listeners.get(method) || []).concat([listener]));
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const message = event.data;
+  if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") return;
+  if (typeof message.method !== "string") {
+    const waiting = pending.get(message.id);
+    if (!waiting) return;
+    pending.delete(message.id);
+    if (message.error) {
+      const error = new Error(message.error.message || "refused");
+      error.code = message.error.code;
+      waiting.reject(error);
+    } else {
+      waiting.resolve(message.result);
+    }
+    return;
+  }
+  if (message.id !== undefined && message.id !== null) {
+    if (message.method === "ping" || message.method === "ui/resource-teardown") post({ id: message.id, result: {} });
+    else post({ id: message.id, error: { code: -32601, message: "Method not found" } });
+    return;
+  }
+  for (const listener of listeners.get(message.method) || []) listener(message.params || {});
+});
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function element(tag, attributes, ...children) {
+  const made = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes || {})) if (value !== undefined && value !== false) made.setAttribute(name, value === true ? "" : value);
+  made.append(...children.filter((child) => child !== null && child !== undefined && child !== ""));
+  return made;
+}
+
+function applyTheme(context) {
+  if (!context || typeof context !== "object") return;
+  const root = document.documentElement;
+  if (context.theme === "light" || context.theme === "dark") root.style.colorScheme = context.theme;
+  const variables = (context.styles && context.styles.variables) || {};
+  for (const [name, value] of Object.entries(variables)) {
+    if (name.startsWith("--") && typeof value === "string") root.style.setProperty(name, value);
+  }
+  const room = context.containerDimensions || {};
+  const width = room.width || room.maxWidth;
+  if (typeof width === "number" && width > 0) document.body.style.maxWidth = width + "px";
+}
+
+on("ui/notifications/host-context-changed", (context) => {
+  if (context && typeof context.displayMode === "string") document.documentElement.dataset.mode = context.displayMode;
+  applyTheme(context);
+});
+
+// The host sizes an inline frame to the height the view reports.
+function reportHeight() {
+  if (document.documentElement.dataset.mode === "fullscreen") return;
+  post({ method: "ui/notifications/size-changed", params: { height: Math.ceil(document.body.getBoundingClientRect().height) } });
+}
+
+// What the host hands over: the model's arguments and the tool's result.
+
+let argumentsCame, resultCame;
+const argumentsArrive = new Promise((resolve) => { argumentsCame = resolve; });
+const resultArrives = new Promise((resolve) => { resultCame = resolve; });
+on("ui/notifications/tool-input", (params) => argumentsCame(params.arguments || {}));
+on("ui/notifications/tool-result", (result) => resultCame(result || {}));
+
+async function showHandover() {
+  const timeout = wait(HANDOVER_TIMEOUT_MS).then(() => null);
+  const [given, result] = await Promise.all([Promise.race([argumentsArrive, timeout]), Promise.race([resultArrives, timeout])]);
+  document.getElementById("showing").textContent = given && given.label
+    ? "Showing: " + given.label
+    : "The client did not hand over the model's arguments.";
+  const structured = result && result.structuredContent;
+  const said = structured && typeof structured.summary === "string"
+    ? structured.summary
+    : result && Array.isArray(result.content) && result.content[0] && result.content[0].text;
+  document.getElementById("result").textContent = said
+    ? "From the tool's result: " + said
+    : "The client did not hand over the tool's result.";
+}
+
+// The pictures: each drawn, or shown as not drawn.
+
+function picture(caption) {
+  const frame = element("div", { class: "frame" }, element("span", { class: "muted" }, "Loading…"));
+  document.getElementById("pictures").append(element("figure", {}, frame, element("figcaption", {}, caption)));
+  return frame;
+}
+
+function draw(frame, source) {
+  return new Promise((resolve) => {
+    if (!source) {
+      broken(frame);
+      resolve();
+      return;
+    }
+    const image = new Image();
+    const timer = setTimeout(() => { broken(frame); resolve(); }, PICTURE_TIMEOUT_MS);
+    image.onload = () => {
+      clearTimeout(timer);
+      if (image.naturalWidth > 0) frame.replaceChildren(element("img", { src: source, alt: "" }));
+      else broken(frame);
+      resolve();
+    };
+    image.onerror = () => { clearTimeout(timer); broken(frame); resolve(); };
+    image.src = source;
+  });
+}
+
+function broken(frame) {
+  frame.classList.add("broken");
+  frame.replaceChildren("✗ Not drawn");
+}
+
+// fromResource reads a picture through the host, as resources/read, and
+// gives it as a data: address, or nothing when the host did not answer.
+async function fromResource(uri) {
+  try {
+    const answer = await request("resources/read", { uri }, PICTURE_TIMEOUT_MS);
+    const first = Array.isArray(answer.contents) ? answer.contents[0] : null;
+    return first && first.blob ? "data:" + (first.mimeType || "image/png") + ";base64," + first.blob : "";
+  } catch {
+    return "";
+  }
+}
+
+function showPictures() {
+  const listed = SETTINGS.listed ? SETTINGS.listed + "/probe/picture.png" : "";
+  return Promise.all([
+    draw(picture("A data: image"), SETTINGS.picture),
+    draw(picture("From the declared address"), listed),
+    draw(picture("From an undeclared address"), UNLISTED + "/picture.png"),
+    fromResource("ui://probe/picture.png").then((source) => draw(picture("Read through the client"), source)),
+  ]);
+}
+
+// The buttons, each enabled where the host offers what it does.
+
+function showActions(capabilities, modes) {
+  const actions = [
+    { label: "Full screen", offered: modes.includes("fullscreen"), run: () => request("ui/request-display-mode", { mode: "fullscreen" }, CALL_TIMEOUT_MS) },
+    { label: "Picture-in-picture", offered: modes.includes("pip"), run: () => request("ui/request-display-mode", { mode: "pip" }, CALL_TIMEOUT_MS) },
+    { label: "Send a message", offered: Boolean(capabilities.message), run: () => request("ui/message", { role: "user", content: [{ type: "text", text: MESSAGE }] }, CALL_TIMEOUT_MS) },
+    { label: "Open a link", offered: Boolean(capabilities.openLinks), run: () => request("ui/open-link", { url: LINK }, CALL_TIMEOUT_MS) },
+    {
+      label: "Download a file",
+      offered: Boolean(capabilities.downloadFile),
+      run: () => request("ui/download-file", { contents: [{ type: "resource", resource: { uri: "file:///showcase.txt", mimeType: "text/plain", text: "A file from the probe's showcase.\n" } }] }, CALL_TIMEOUT_MS),
+    },
+  ];
+  const box = document.getElementById("actions");
+  for (const action of actions) {
+    const button = element("button", { type: "button", disabled: !action.offered }, action.label);
+    const reason = element("span", { class: "reason" }, action.offered ? "" : "This client doesn't offer it");
+    button.addEventListener("click", async () => {
+      try {
+        await action.run();
+        reason.textContent = "";
+      } catch {
+        reason.textContent = "The client refused it";
+      }
+      reportHeight();
+    });
+    box.append(element("div", { class: "action" }, button, reason));
+  }
+}
+
+// The line from the server, which the view asks for once its pictures have
+// drawn or failed: the call the scenario waits for.
+async function showAnswer() {
+  const line = document.getElementById("answer");
+  line.textContent = "Asking the server…";
+  try {
+    const answer = await request("tools/call", { name: ANSWER_TOOL, arguments: { token: ANSWER } }, CALL_TIMEOUT_MS);
+    const echoed = answer.structuredContent && answer.structuredContent.echo;
+    line.textContent = !answer.isError && echoed ? "From the server: " + echoed : "The client passed the call on, and the server's answer did not come back.";
+  } catch {
+    line.textContent = "The client did not pass the call on.";
+  }
+}
+
+async function start() {
+  new ResizeObserver(() => reportHeight()).observe(document.body);
+  let result;
+  try {
+    result = await request("ui/initialize", {
+      appInfo: { name: "mcp-client-tests probe showcase", version: "1.0.0" },
+      appCapabilities: { availableDisplayModes: ["inline", "fullscreen", "pip"] },
+      protocolVersion: PROTOCOL_VERSION,
+    }, CONNECT_TIMEOUT_MS);
+  } catch {
+    document.getElementById("showing").textContent = "Open this page with the probe_showcase tool in a client that draws views.";
+    return;
+  }
+  post({ method: "ui/notifications/initialized", params: {} });
+  const context = result.hostContext || {};
+  if (typeof context.displayMode === "string") document.documentElement.dataset.mode = context.displayMode;
+  applyTheme(context);
+  showActions(result.hostCapabilities || {}, Array.isArray(context.availableDisplayModes) ? context.availableDisplayModes : []);
+  await Promise.all([showHandover(), showPictures()]);
+  reportHeight();
+  await showAnswer();
+  reportHeight();
+}
+
+start();
+</script>
+</body>
+</html>

@@ -305,6 +305,42 @@
       "id": "probe_links.ran",
       "label": "Scenario ran",
       "status": "untested"
+    },
+    {
+      "id": "probe_showcase.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "probe-probe_showcase"
+    },
+    {
+      "id": "probe_showcase.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_showcase.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "text + structuredContent"
+    },
+    {
+      "id": "probe_showcase.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://probe/showcase.html"
+    },
+    {
+      "id": "probe_showcase.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "Probe showcase"
+    },
+    {
+      "id": "probe_showcase.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "works",
+      "value": "probe_echo"
     }
   ]
 }

@@ -1,23 +1,27 @@
-// Command probe-server is the harness's probe: a server whose one view
-// measures what its host lets a view do, and hands that report to the server
-// in the documented host-report shape (docs/agents/records.md, "The
-// host-report shape"). The harness's CI runs it in every client, so every
-// host row that a view can measure without a person has a value in every
-// client surface.
+// Command probe-server is the harness's probe: a server whose view measures
+// what its host lets a view do, and hands that report to the server in the
+// documented host-report shape (docs/agents/records.md, "The host-report
+// shape"). The harness's CI runs it in every client, so every host row that
+// a view can measure without a person has a value in every client surface.
+// A second view, the showcase, measures nothing: it shows what its host lets
+// a view draw and offer, as an app would, for a picture of each client.
 //
-// It offers one tool to the model, which opens the view, and four to the
-// view:
+// It offers two tools to the model, which open the views, and four to the
+// views:
 //
 //   - probe, the model's tool, whose result the probe's page draws;
+//   - probe_showcase, the model's tool, whose result the showcase draws;
 //   - probe_report, which takes the page's report (app only);
 //   - probe_echo, which answers with what it was given (app only);
 //   - probe_meta, which answers with a _meta of a given size (app only);
 //   - probe_model_only, a tool for the model alone, which the page calls to
 //     see whether the host refuses it.
 //
-// The page reads three resources: itself, a picture and a text. Over HTTP
-// the server also answers the page's fetch and picture at /probe/ping and
-// /probe/pixel.png, the address the page declares in its policy.
+// The page reads three resources: itself, a picture and a text. The
+// showcase reads a fourth, a picture it draws. Over HTTP the server also
+// answers the page's fetch and picture at /probe/ping and /probe/pixel.png,
+// and the showcase's picture at /probe/picture.png, the address the pages
+// declare in their policy.
 //
 //	probe-server                                        (stdio)
 //	probe-server -http :8080 -listed http://127.0.0.1:18090
@@ -51,6 +55,10 @@ const (
 	// itself.
 	pictureURI = "ui://probe/fixture.png"
 	textURI    = "ui://probe/fixture.txt"
+	// showcaseURI is the showcase's page, which probe_showcase names, and
+	// showcasePictureURI the picture it reads through the host.
+	showcaseURI        = "ui://probe/showcase.html"
+	showcasePictureURI = "ui://probe/picture.png"
 	// viewMIMEType marks a page as an MCP Apps view.
 	viewMIMEType = "text/html;profile=mcp-app"
 	// metaKey is where a result carries what the page looks for in _meta.
@@ -73,6 +81,12 @@ const (
 //go:embed page.html
 var page string
 
+// showcase is the probe's second view, which shows what its host lets a
+// view draw and offer, as an app would, and measures nothing.
+//
+//go:embed showcase.html
+var showcase string
+
 // pixelPNG is a picture of one pixel, in base64: the picture resource, and
 // the picture the page loads from the listed address.
 const pixelPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -94,6 +108,22 @@ type Settings struct {
 	// text must give.
 	PictureSize int    `json:"picture_size"`
 	Text        string `json:"text"`
+}
+
+// ShowcaseSettings are what the showcase is told when it is served.
+type ShowcaseSettings struct {
+	// Listed is the origin it declares and draws a picture from; empty for
+	// none.
+	Listed string `json:"listed"`
+	// Picture is the picture as a data: address, its first source.
+	Picture string `json:"picture"`
+}
+
+// ShowcaseOutput is probe_showcase's structuredContent, which the showcase
+// shows as an app shows what its tool found.
+type ShowcaseOutput struct {
+	Label   string `json:"label"`
+	Summary string `json:"summary"`
 }
 
 // ProbeInput is what probe takes.
@@ -175,8 +205,9 @@ func run(addr, listed string) error {
 	return nil
 }
 
-// httpHandler serves the server over streamable HTTP at /mcp, and the
-// page's fetch and picture at /probe/ping and /probe/pixel.png.
+// httpHandler serves the server over streamable HTTP at /mcp, the page's
+// fetch and picture at /probe/ping and /probe/pixel.png, and the showcase's
+// picture at /probe/picture.png.
 func httpHandler(listed string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return newServer(listed) }, nil))
@@ -186,14 +217,16 @@ func httpHandler(listed string) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("/probe/pixel.png", func(w http.ResponseWriter, r *http.Request) {
-		if preflight(w, r) {
-			return
-		}
-		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(pixel)
-	})
+	for path, content := range map[string][]byte{"/probe/pixel.png": pixel, "/probe/picture.png": picture} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			if preflight(w, r) {
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(content)
+		})
+	}
 	return mux
 }
 
@@ -244,7 +277,22 @@ func pageText(listed string) string {
 	return strings.Replace(page, settingsMark, string(settings), 1)
 }
 
-// newServer is the server with its tools, its page and the page's
+// showcaseMeta is the showcase's _meta.ui: the policy it asks for, which
+// lets it draw pictures from the listed origin and from nowhere else.
+func showcaseMeta(listed string) map[string]any {
+	if listed == "" {
+		return map[string]any{}
+	}
+	return map[string]any{"csp": map[string]any{"resourceDomains": []string{listed}}}
+}
+
+// showcaseText is the showcase with its settings written in.
+func showcaseText(listed string) string {
+	settings, _ := json.Marshal(ShowcaseSettings{Listed: listed, Picture: pictureData}) //nolint:errchkjson // plain values
+	return strings.Replace(showcase, settingsMark, string(settings), 1)
+}
+
+// newServer is the server with its tools, its pages and the pages'
 // resources.
 func newServer(listed string) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "probe", Version: "1.0.0"}, nil)
@@ -306,6 +354,17 @@ func newServer(listed string) *mcp.Server {
 		return text("Reached."), ReachedOutput{Reached: true}, nil
 	})
 
+	// probe_showcase opens the showcase, which shows the label it is given
+	// and the summary it answers with, as an app shows what its tool found.
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "probe_showcase",
+		Description: "Open the probe's showcase, a small view that shows what this client lets a view draw and offer.",
+		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": showcaseURI}},
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in ProbeInput) (*mcp.CallToolResult, ShowcaseOutput, error) {
+		out := ShowcaseOutput{Label: in.Label, Summary: "four pictures, five buttons and a line from the server."}
+		return text("The probe's showcase shows what this client lets a view draw and offer."), out, nil
+	})
+
 	ui := uiMeta(listed)
 	server.AddResource(&mcp.Resource{
 		URI:         pageURI,
@@ -337,6 +396,30 @@ func newServer(listed string) *mcp.Server {
 		MIMEType:    "text/plain",
 	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/plain", Text: fixtureText}}}, nil
+	})
+	shown := showcaseMeta(listed)
+	server.AddResource(&mcp.Resource{
+		URI:         showcaseURI,
+		Name:        "probe-showcase",
+		Title:       "The probe's showcase",
+		Description: "The page that shows what its host lets a view draw and offer.",
+		MIMEType:    viewMIMEType,
+		Meta:        mcp.Meta{"ui": shown},
+	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{
+			URI:      req.Params.URI,
+			MIMEType: viewMIMEType,
+			Text:     showcaseText(listed),
+			Meta:     mcp.Meta{"ui": shown},
+		}}}, nil
+	})
+	server.AddResource(&mcp.Resource{
+		URI:         showcasePictureURI,
+		Name:        "probe-showcase-picture",
+		Description: "A small landscape, which the showcase reads and draws.",
+		MIMEType:    "image/png",
+	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "image/png", Blob: picture}}}, nil
 	})
 	return server
 }

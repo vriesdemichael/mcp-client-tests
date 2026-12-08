@@ -1,7 +1,10 @@
 # The probe
 
-This folder holds the probe, a small MCP server whose one view measures what
-its host lets a view do, and the consumer folder that runs it in every client.
+This folder holds the probe, a small MCP server whose view measures what its
+host lets a view do, and the consumer folder that runs it in every client. A
+second view, the showcase, measures nothing: it shows what its host lets a view
+draw and offer, as an app would, so that its picture shows each client at a
+glance ([The showcase](#the-showcase)).
 The harness's own CI runs it on every pull request
 (`.github/workflows/clients.yml`), so every host row that a view can measure
 without a person has a value in every client surface, and a change to how the
@@ -23,8 +26,9 @@ has no backend, and it answers the same in every run.
 | Tool | What it does | Seen by |
 |---|---|---|
 | `probe` | opens the view; gives back its arguments and the server's build | the model |
+| `probe_showcase` | opens the showcase; gives back its `label` and a `summary`, which the showcase shows | the model |
 | `probe_report` | takes the view's report, under the argument `report` | the view alone (`"visibility": ["app"]`) |
-| `probe_echo` | gives back the token it is given, so the view sees its call arrive | the view alone |
+| `probe_echo` | gives back the token it is given, so the view sees its call arrive; the showcase asks it for its line from the server | the view alone |
 | `probe_meta` | answers with a `_meta` of the size it is asked for, at most 4 MiB | the view alone |
 | `probe_model_only` | answers that it was reached | the model alone (`"visibility": ["model"]`): the press scenarios end with the model calling it, and the view calls it to see whether the host refuses it |
 
@@ -33,11 +37,17 @@ again, and reads two more resources, `ui://probe/fixture.png` (a picture of one
 pixel) and `ui://probe/fixture.txt` (a line of text), and compares each with
 what the server serves.
 
+The showcase's page is `ui://probe/showcase.html`, from `showcase.html`, and it
+reads one more resource, `ui://probe/picture.png`, a small landscape that
+`picture.go` draws, the same bytes every time.
+
 The server serves stdio by default. With `-http :8080` it serves streamable
-HTTP at `/mcp`, and answers the view's fetch and picture at `/probe/ping` and
-`/probe/pixel.png`. `-listed <origin>` is the address at which the client
-reaches that HTTP handler. The page declares it in its `_meta.ui.csp`, under
-`connectDomains` and `resourceDomains`, and tries a fetch and a picture there.
+HTTP at `/mcp`, answers the view's fetch and picture at `/probe/ping` and
+`/probe/pixel.png`, and serves the landscape at `/probe/picture.png`.
+`-listed <origin>` is the address at which the client reaches that HTTP
+handler. The page declares it in its `_meta.ui.csp`, under `connectDomains`
+and `resourceDomains`, and tries a fetch and a picture there. The showcase
+declares it under `resourceDomains` alone, and draws the landscape from it.
 
 ## The view
 
@@ -90,6 +100,27 @@ The presses, one button each, with the names the scenarios press:
 The rows that only a person can decide, whether a page opened from a plain link
 or from `window.open`, and what a person sees, are not measured.
 
+## The showcase
+
+The showcase is a small view built as an app is built: it takes the host's
+theme and style variables, with plain fallbacks, and shows what does not work
+as a real app would, in words and in its look, never in colour alone. It
+measures nothing and sends no report, so the host rows keep coming from the
+probe's view. A picture of it, the image of its view in the scenario
+`probe_showcase`, shows at a glance what a client lets a view draw and offer.
+
+| Part | What it shows |
+|---|---|
+| Pictures | the landscape four times, each from another source: a `data:` image; the declared address (`/probe/picture.png` at the listed address); an undeclared address at `https://probe-unlisted.invalid`; and `ui://probe/picture.png`, read through the host with `resources/read` and drawn. Each is drawn, or shown as "✗ Not drawn" when it fails or has not loaded in 4 s |
+| Buttons | Full screen and Picture-in-picture, enabled where the host's `availableDisplayModes` hold the mode; Send a message, Open a link and Download a file, enabled where the host declares `message`, `openLinks` and `downloadFile`. A button the host does not offer is greyed out, with "This client doesn't offer it" under it. The scenario presses none of them |
+| What the host hands over | "Showing: <label>", from the model's arguments (`ui/notifications/tool-input`), and "From the tool's result: <summary>", from the tool's result, or a line that says the client did not hand it over within 4 s |
+| A line from the server | once the pictures have drawn or failed, the showcase calls `probe_echo` and shows "From the server: Hello from the probe's server.", or a line that says the client did not pass the call on |
+
+The scenario `probe_showcase` calls `probe_showcase` and then waits for the
+showcase's call of `probe_echo` (`await_view_call`), which the showcase makes
+last, once its pictures and what the host handed over are shown. So every
+driver ends the scenario on the view as it settled, and cuts its image then.
+
 ## Where the listed address leads
 
 The view runs in the client's container. The harness gives the client an HTTP
@@ -125,6 +156,7 @@ a loopback address without a person's permission.
 | `app_only` | whether the client offers the model `probe_report`, a tool for the view alone: `app_only.offered` is `not here` where the client hides it |
 | `probe_presses` | the checks again, and then each press that a host answers without a person: full screen, back inline, the clipboard and a message, with the view's report after each. It ends with the model calling `probe_model_only`, a tool without a view, so that a message Claude Desktop left in the message box is found when the driver types |
 | `probe_links` | the same presses and the two links, in the clients that `compose.yaml` gives the need `unattended-links`: Codex and Claude Code |
+| `probe_showcase` | nothing about the host: it opens the showcase, whose picture shows what the client lets a view draw and offer. It runs last, after every scenario whose report the host rows can come from |
 
 The record of a client surface takes its host rows from the last scenario whose
 report it read, and a scenario that presses anything makes an `untested` row

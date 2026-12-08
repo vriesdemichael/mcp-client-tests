@@ -161,13 +161,13 @@
       "id": "host.tools_list",
       "label": "A view's tools/list is answered",
       "status": "works",
-      "value": "probe, probe_echo, probe_meta, probe_model_only, probe_report"
+      "value": "probe, probe_echo, probe_meta, probe_model_only, probe_report, probe_showcase"
     },
     {
       "id": "host.resources_list",
       "label": "A view's resources/list is answered",
       "status": "works",
-      "value": "ui://probe/fixture.png, ui://probe/fixture.txt, ui://probe/page.html"
+      "value": "ui://probe/fixture.png, ui://probe/fixture.txt, ui://probe/page.html, ui://probe/picture.png, ui://probe/showcase.html"
     },
     {
       "id": "host.resources_read",
@@ -359,6 +359,42 @@
       "label": "A view's link opens, the other scheme",
       "status": "works",
       "value": "https"
+    },
+    {
+      "id": "probe_showcase.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "exec (code mode)"
+    },
+    {
+      "id": "probe_showcase.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_showcase.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "whole result"
+    },
+    {
+      "id": "probe_showcase.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://probe/showcase.html"
+    },
+    {
+      "id": "probe_showcase.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "Probe showcase"
+    },
+    {
+      "id": "probe_showcase.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "works",
+      "value": "probe_echo"
     }
   ]
 }
