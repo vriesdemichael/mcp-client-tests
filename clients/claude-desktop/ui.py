@@ -396,14 +396,21 @@ VIEW_MARGIN = 12
 
 def ancestor(node, spec):
     """The node's nearest ancestor that spec matches, inside the app's window."""
-    parent = node.get_parent()
+    return ancestor_and_child(node, spec)[0]
+
+
+def ancestor_and_child(node, spec):
+    """The node's nearest ancestor that spec matches, inside the app's window,
+    and that ancestor's child that holds the node; (None, None) when no
+    ancestor matches."""
+    child, parent = node, node.get_parent()
     while parent is not None:
         if spec.matches(parent):
-            return parent
+            return parent, child
         if role_of(parent) in ("frame", "application", ""):
-            return None
-        parent = parent.get_parent()
-    return None
+            return None, None
+        child, parent = parent, parent.get_parent()
+    return None, None
 
 
 def screen_pixels(node):
@@ -430,11 +437,33 @@ def screen_pixels(node):
     return 1.0
 
 
+def wheel_into_sight(boxes, ratio, area, stable):
+    """Scrolls the conversation with the mouse wheel until the top of the
+    area is in sight, with an eighth of the pane above it, as a person would
+    scroll. AT-SPI's own scroll_to scrolls too, but the app's main process
+    then crashes when the Code tab next starts a session. The wheel turns
+    over the middle of the last box (the pane), and the pointer then leaves
+    the window, so that nothing shows only because it is pointed at. Returns
+    the boxes measured after, or None when the view kept moving."""
+    px, py, pw, ph = boxes[-1]
+    cx, cy = round((px + pw / 2) * ratio), round((py + ph / 2) * ratio)
+    for _ in range(40):
+        _, y1, _, _ = area(boxes)
+        if y1 >= py + ph / 8:
+            break
+        xdotool("mousemove", cx, cy, "click", "4")
+        boxes = stable()
+        if boxes is None:
+            break
+    xdotool("mousemove", 0, 0)
+    return stable() if boxes is not None else None
+
+
 def view_image(path):
     """Writes the image of the conversation's last view as the app drew it:
-    the view's turn, from its top, where the line of the tool call is, down
-    to the view's bottom, with a margin, inside the conversation and nothing
-    else of the window. The turn and what bounds it are the view's ancestors
+    the part of the view's turn that holds it, from its top, where the line
+    of the tool call is, down to the view's bottom, with a margin, inside
+    the conversation and nothing else of the window. The turn and what bounds it are the view's ancestors
     that the layout's view-image names. Returns why it wrote no image, or ""
     when it wrote one."""
     conf = layout().get("view-image")
@@ -444,7 +473,9 @@ def view_image(path):
     if not drawn:
         return "no view drew text"
     view = drawn[-1]
-    turn = ancestor(view, Spec.of(conf["turn"]))
+    # The part of the turn that holds the view: the turn can hold more
+    # before it, such as a notice of the app's, in a part of its own.
+    turn, part = ancestor_and_child(view, Spec.of(conf["turn"]))
     if turn is None:
         return f"the view has no ancestor {Spec.of(conf['turn'])} (layout view-image turn)"
     bounds = []
@@ -455,7 +486,7 @@ def view_image(path):
         bounds.append(node)
 
     def measure():
-        return [extents(view), extents(turn)] + [extents(b) for b in bounds]
+        return [extents(view), extents(part)] + [extents(b) for b in bounds]
 
     def stable():
         """Measures until two measures a moment apart agree, so a view that
@@ -482,19 +513,13 @@ def view_image(path):
     boxes = stable()
     if boxes is None or boxes[0][2] <= 0 or boxes[0][3] <= 0:
         return "the view has no size, or kept moving"
+    ratio = screen_pixels(view)
     if not inside(*area(boxes), boxes):
-        # Scrolled out of sight in part: bring the turn's top into sight,
-        # and the view under it as far as the conversation has room.
-        try:
-            turn.get_component_iface().scroll_to(Atspi.ScrollType.TOP_EDGE)
-        except Exception:  # noqa: BLE001 - measured as it is
-            pass
-        boxes = stable()
+        boxes = wheel_into_sight(boxes, ratio, area, stable)
         if boxes is None:
             return "the view kept moving after it was scrolled to"
     x1, y1, x2, y2 = area(boxes)
     bottom = y2
-    ratio = screen_pixels(view)
     # The margin is in CSS pixels; an extent's pixel is SCALE / ratio of one.
     margin = VIEW_MARGIN * SCALE / ratio
     x1, y1, x2, y2 = x1 - margin, y1 - margin, x2 + margin, y2 + margin
