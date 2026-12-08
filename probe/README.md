@@ -144,7 +144,10 @@ A step the app does not offer says so, and the person moves on. A step that the 
 check finds out by itself whether its tool calls reach the server, whether
 the app keeps a tool that is the model's alone from views, and whether the
 view is shown the model's arguments. A summary shows all of it, each result as
-a word and a colour.
+a word and a colour. Each step has an Add a note link, and the summary a
+field, for what the fixed answers do not cover, such as a question the app
+asked the person; notes go into the report as `notes`, at most 1000
+characters each.
 
 The check saves its report as the person goes: once its own checks are done,
 after each press and answer, and when the page is hidden. So an unfinished run
@@ -209,7 +212,9 @@ the connection, the host the check met, and the month. A web app reports one
 version for months, so the month tells its results apart. For each group, they
 count the runs, the runs sent as complete, each row's statuses and each
 question's answers. They hold no run id, no browser, and no answer of a single
-person, which stay in the reports folder.
+person, which stay in the reports folder. They count the runs that left a note,
+but never show a note: free text may hold what a person did not mean to
+publish, so notes stay in the reports folder too.
 
 People's reports are not checked by anyone, so they stay apart from what the
 harness measures. To take them into this repository, fetch the results and
