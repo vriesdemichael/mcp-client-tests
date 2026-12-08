@@ -77,6 +77,7 @@ export default defineConfig({
         text: "The project",
         items: [
           { text: "What the harness assumes", link: "/assumptions" },
+          { text: "Adding a check", link: "/adding-a-check" },
           { text: "Decision records", collapsed: true, items: records },
         ],
       },

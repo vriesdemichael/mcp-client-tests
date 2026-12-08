@@ -86,7 +86,14 @@ A client needs these pieces. Each one names where it goes.
 
 ## Adding a check
 
-A check the record makes needs a row in `docs/agents/records.md` and a value in an expected file of `probe/` or `example/`, because `record/docs_test.go` and `record/coverage_test.go` fail without them. A host row also needs its label in `hostLabels` (`record/host.go`) and a check in the probe's page (`probe/page.html`) that measures it. A check that no client run can make is listed in `notInAnyExpectedFile` in `record/coverage_test.go`, with the reason.
+[docs/adding-a-check.md](docs/adding-a-check.md) takes a check through every step, with the message of each test that fails until the step is done. In short:
+
+1. The code. A connection or scenario check is made in `record/record.go`, with its id as a literal string in an `add(...)` call or a `Check{ID: ...}` literal, because `record/docs_test.go` reads the ids from that file's source. A host row needs its label in `hostLabels` (`record/host.go`). A row that a view gives under the host-report shape's `checks` needs nothing more, and gets its place in `hostReportOrder` (`record/host_report.go`). A connection check, a scenario check or a host row from `initialize` also appears in the records of bb's runs in `record/testdata/`, so add it to the lists of `TestRecordsOfCodex` and `TestRecordsOfClaudeDesktop` (`record/record_test.go`).
+2. The id and the label. The id is the kind's prefix (`connection.`, the scenario's name, or `host.`) and words in lower case joined by underscores; a name from MCP Apps keeps its spelling. The label says what the client or host does, so that `works` means it did. Reuse a host row that measures the same thing.
+3. The docs. A row in `docs/agents/records.md`, or `record/docs_test.go` fails. What the probe's view tries goes in `probe/README.md`, and a new assumption in `docs/assumptions.md`.
+4. The probe. A host row needs a check in `probe/page.html` that measures it. A tool of the probe's that the check calls goes in `probe/main.go` and in the list in `probe/main_test.go`. A connection or scenario check needs a scenario of `example/` or `probe/` that makes it.
+5. The expected files. Run the probe, or the example, in every client from an image of this source, and accept with `go run . verify -accept -expected probe/expected probe/out/<client>...`, or `record/coverage_test.go` fails. A check that no unattended run can make is listed in `notInAnyExpectedFile` in `record/coverage_test.go` instead, with the reason.
+6. Stability. Run the clients again and compare the rounds with `go run . stability`. A value that varies goes in the note; a status that varies is fixed, never marked.
 
 ## Layout
 
@@ -120,5 +127,6 @@ A check the record makes needs a row in `docs/agents/records.md` and a value in 
 | `docs/agents/http-servers.md` | how a consumer gives an HTTP server, what the proxy does, and how sessions are recorded |
 | `docs/agents/` | the docs for an agent that tests a server with the harness: every file, field, check, message and command |
 | `README.md`, `docs/how-it-works.md`, `docs/getting-started.md` | the docs for people: why the harness is worth using, how a run works, and a first run |
+| `docs/adding-a-check.md` | the guide to adding a check, for a person who changes the harness |
 | `site/` | the docs site on GitHub Pages: `stage.mjs` copies README.md and `docs/` into `site/src/`, and VitePress builds it (`.vitepress/config.mts` holds the navigation) |
 | `.github/workflows/pages.yml` | builds the site on every pull request, and publishes it from main when the docs change |
