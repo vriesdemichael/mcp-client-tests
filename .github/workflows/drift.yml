@@ -61,6 +61,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/newest"
           cp .github/tool-versions.env "$RUNNER_TEMP/newest/tool-versions.env"
           go run . pins bump -pins "$RUNNER_TEMP/newest/tool-versions.env" | tee "$RUNNER_TEMP/newest/moves"
+          # TEMPORARY, to try the run and report jobs in the pull request; reverted before it merges.
+          go run . pins set -pins "$RUNNER_TEMP/newest/tool-versions.env" CLAUDE_CODE_VERSION=2.1.339 VSCODE_VERSION=1.138.0 | tee -a "$RUNNER_TEMP/newest/moves"
           clients=$(cut -d' ' -f1 "$RUNNER_TEMP/newest/moves" | xargs)
           echo "clients=$clients" >> "$GITHUB_OUTPUT"
           echo "folders=$(jq -cn --arg folders "$FOLDERS" '$folders | split(" ") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
