@@ -31,7 +31,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Assumption | Status |
 |---|---|
 | Views are MCP Apps: a tool names its page in `_meta.ui.resourceUri`, and the page is a `ui://` resource. MCP-UI resources and ChatGPT's `openai/outputTemplate` are not recognised. A client that reads no `ui://` page counts as drawing no views. | limit |
-| The server's name survives each client's tool prefix (`mcp__<server>__`, `<server>-` and the like). Plain lowercase names such as `bb` and `mattermost` do; a name a client rewrites, with dots, spaces or capitals, is not found. | limit |
+| The server's name survives each client's tool prefix (`mcp__<server>__`, `<server>-` and the like). Plain lowercase names such as `bb` and `mattermost` do; a name a client rewrites, with dots, spaces or capitals, would not be found, so the harness refuses it when it reads `clienttests.json`. | limit |
 | The tools a scenario scripts the model to call are visible to the model. Any other call during the scenario counts as the view's, so a view that calls the same tool the model called is not counted as the view's. | limit |
 | A scenario's `expect` checks read the result's `structuredContent`, so a server that answers in text alone gets no `expect` checks. The other checks, such as what the model is offered and what a view draws and calls, still run. | limit |
 | Host rows, the matrix's rows about what a client offers a view, come from a view that reports on its host and are read by the report's shape. Two shapes are known: bb's `diagnose` and mm-mcp's `check_views`. One documented shape would serve any server. | to lift |
