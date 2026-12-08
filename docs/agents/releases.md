@@ -6,9 +6,10 @@ This page says what a release of the harness contains, how a release is made, ho
 
 A release is made from a version tag `vX.Y.Z` on a commit on `main`. Each of X, Y and Z is a number without leading zeros. A tag with anything after the patch number, such as `v1.2.0-rc.1`, is refused.
 
-A release publishes two things:
+A release publishes three things:
 
 - **The image**, `ghcr.io/vriesdemichael/mcp-client-tests:<tag>`, where `<tag>` is the git tag exactly, for example `ghcr.io/vriesdemichael/mcp-client-tests:v1.2.0`. It is built for linux/amd64 only, from `image/Dockerfile`. It holds the harness's binary, every client's driver and the pins, but no client. No `latest` tag is published, so a consumer always names the release it runs.
+- **The probe's image**, `ghcr.io/vriesdemichael/mcp-client-tests-probe:<tag>`, built for linux/amd64 and linux/arm64 from `probe/Dockerfile`. It is the probe's server alone, for hosting the client check ([the probe's README](../../probe/README.md#the-client-check)). It has no `latest` tag either, so a host that follows version tags takes each release.
 - **The GitHub release** for the tag. Its title is the tag. Its text is the tag's hand-written note, followed by two sections that the release writes itself: `## Client versions`, a table of the client versions the release pins, and `## The image`, the image's name with its digest. Its assets are two files:
   - `compose.yaml`: the repository's `compose.yaml`, with the image named by its digest as the default of `CLIENTTESTS_IMAGE`. A consumer runs this file with `docker compose`, and the GitHub Action fetches it (ADR-004).
   - `tool-versions.env`: the pins, each client's version with the checksums of its files (ADR-008).
