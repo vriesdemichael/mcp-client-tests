@@ -122,9 +122,40 @@
   color: var(--vp-c-text-2);
 }
 
-.vp-doc a.compat-status {
+.vp-doc .compat-mark {
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* A cell with a status links to its proof, and the whole cell is the link,
+ * so it is a large target for a finger and one stop for the keyboard. The
+ * cell's height of 1px lets the link fill it, as a table cell grows to its
+ * row. */
+.vp-doc td.compat-cell {
+  height: 1px;
+  padding: 0;
+}
+
+.vp-doc td.compat-cell > a {
+  display: block;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 6px 8px;
+  color: var(--vp-c-text-1);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.vp-doc td.compat-cell > a:hover {
+  background-color: var(--vp-c-default-soft);
+}
+
+.vp-doc td.compat-cell > a:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: -2px;
+}
+
+.vp-doc td.compat-cell .compat-mark {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
@@ -132,8 +163,31 @@
 /* A value or a surface is text, in the colour of text, so that it never
  * reads as a status. */
 .vp-doc .compat-table code,
-.vp-doc .compat-versions code {
+.vp-doc .compat-versions code,
+.vp-doc .compat-verdict code {
   color: var(--vp-c-text-1);
+}
+
+/* A proof page: the verdict, then the card as the client drew it, at its
+ * own size in CSS pixels and never wider than the page. */
+.vp-doc .compat-verdict {
+  font-size: 18px;
+}
+
+.vp-doc .compat-card {
+  margin: 16px 0;
+}
+
+.vp-doc .compat-card img {
+  box-sizing: content-box;
+  max-width: 100%;
+  height: auto;
+}
+
+.vp-doc .compat-card figcaption {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--vp-c-text-2);
 }
 
 .vp-doc .compat-value {
@@ -169,5 +223,22 @@
 
   .vp-doc .compat-table thead th {
     min-width: 7.5em;
+  }
+
+  /* A taller target for a finger. */
+  .vp-doc td.compat-cell > a {
+    padding: 10px 8px;
+  }
+}
+
+/* On a phone a card shrunk to the page's width is too small to read, so it
+ * keeps its own size and scrolls sideways inside its box. */
+@media (max-width: 639px) {
+  .vp-doc .compat-card {
+    overflow-x: auto;
+  }
+
+  .vp-doc .compat-card img {
+    max-width: none;
   }
 }

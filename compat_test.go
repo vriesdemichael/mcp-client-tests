@@ -1,8 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -12,10 +17,21 @@ import (
 	"github.com/vriesdemichael/mcp-client-tests/record"
 )
 
+// compatPNG is a PNG of width by height pixels.
+func compatPNG(t *testing.T, width, height int) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := png.Encode(&out, image.NewNRGBA(image.Rect(0, 0, width, height))); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
 // compatFolder writes a consumer folder like the probe's in a temporary
-// folder: a config with three scenarios, expected files for VS Code's chat,
-// Codex and Claude Code, and the history of VS Code 1.148.0 and 1.147.0. It
-// returns the folder.
+// folder: the probe's page, a config with two scenarios, expected files for
+// VS Code's chat, Codex and Claude Code, the history of VS Code 1.148.0 and
+// 1.147.0, and the images of VS Code's chat at 1.149.0 and 1.148.0 and of
+// Codex. It returns the folder.
 func compatFolder(t *testing.T) string {
 	t.Helper()
 	folder := t.TempDir()
@@ -29,6 +45,11 @@ func compatFolder(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
+	page, err := os.ReadFile(filepath.Join("probe", "page.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("page.html", page)
 	write("clienttests.json", []byte(`{
   "server": "probe",
   "scenarios": [
@@ -76,6 +97,9 @@ func compatFolder(t *testing.T) string {
 	expected("history/vscode/1.147.0/vscode-chat.json", older)
 	expected("history/vscode/1.148.0/vscode-chat.json", vscode("1.148.0", "248"))
 	write("history/README.md", []byte("# The history\n"))
+	write("images/vscode-chat.png", compatPNG(t, 273, 400))
+	write("images/codex-chat.png", compatPNG(t, 292, 300))
+	write("history/vscode/1.148.0/vscode-chat.png", compatPNG(t, 270, 390))
 	return folder
 }
 
@@ -88,6 +112,15 @@ func loadTestCompat(t *testing.T, folder string) compatSite {
 	return site
 }
 
+func rowOf(t *testing.T, site compatSite, id string) compatRow {
+	t.Helper()
+	at := slices.IndexFunc(site.rows, func(r compatRow) bool { return r.ID == id })
+	if at < 0 {
+		t.Fatalf("no row %s", id)
+	}
+	return site.rows[at]
+}
+
 // The columns are the client surfaces in the order the harness lists its
 // clients; the rows are the connection checks, the first scenario's checks
 // but its expectations, and the host rows, in that order.
@@ -96,10 +129,13 @@ func TestCompatColumnsAndRows(t *testing.T) {
 	site := loadTestCompat(t, compatFolder(t))
 	var columns []string
 	for _, c := range site.columns {
-		columns = append(columns, c.Name+" "+c.Surface+" "+c.Version)
+		columns = append(columns, c.Name+" "+c.Surface+" "+c.Version+" "+c.image.Site)
 	}
-	if want := []string{"VS Code chat 1.149.0", "Codex (the ChatGPT desktop app) chat 26.1201.41126", "Claude Code's CLI cli 2.1.337"}; !slices.Equal(columns, want) {
+	if want := []string{"VS Code chat 1.149.0 vscode-chat.png", "Codex (the ChatGPT desktop app) chat 26.1201.41126 codex-chat.png", "Claude Code's CLI cli 2.1.337 "}; !slices.Equal(columns, want) {
 		t.Errorf("columns %q, want %q", columns, want)
+	}
+	if got := site.columns[0].image; got.Width != 273 || got.Height != 400 {
+		t.Errorf("VS Code's image is %+v, want its size, 273 by 400", got)
 	}
 	var rows []string
 	for _, r := range site.rows {
@@ -121,10 +157,10 @@ func TestCompatColumnsAndRows(t *testing.T) {
 	}
 	var history []string
 	for _, h := range site.history {
-		history = append(history, h.Version+" "+h.Path)
+		history = append(history, h.Version+" "+h.Path+" "+h.image.Site)
 	}
-	if want := []string{"1.148.0 probe/history/vscode/1.148.0/vscode-chat.json", "1.147.0 probe/history/vscode/1.147.0/vscode-chat.json"}; !slices.Equal(history, want) {
-		t.Errorf("history %q, want the newest version first: %q", history, want)
+	if want := []string{"1.148.0 probe/history/vscode/1.148.0/vscode-chat.json vscode/1.148.0/vscode-chat.png", "1.147.0 probe/history/vscode/1.147.0/vscode-chat.json "}; !slices.Equal(history, want) {
+		t.Errorf("history %q, want the newest version first, each with its image if it has one: %q", history, want)
 	}
 }
 
@@ -142,17 +178,16 @@ func TestCompatTable(t *testing.T) {
 		// version and mode.
 		`<a class="compat-client" href="https://github.com/o/r/blob/abc123/probe/expected/vscode-chat.json" target="_blank" rel="noreferrer">VS Code</a> <code>chat</code><span class="compat-version">1.149.0</span><span class="compat-mode">a language-model provider extension</span>`,
 		// Each row links to its page.
-		`<th scope="row"><a href="./host-container">Room for an inline view</a></th>`,
-		// A status is a mark and a word, which link to the check's lines.
-		`<a data-status="works" class="compat-status" href="https://github.com/o/r/blob/abc123/probe/expected/vscode-chat.json#L7-L12" target="_blank" rel="noreferrer">✓ works</a>`,
-		`<a data-status="not here" class="compat-status"`, ">✗ not here</a>",
-		`<a data-status="untested" class="compat-status"`, ">? untested</a>",
-		// A value the surfaces differ in is shown whole, also where two
-		// values differ only at their end.
-		`<code class="compat-value">{&#34;maxHeight&#34;:675,&#34;width&#34;:249}</code>`,
+		`<th scope="row"><a href="./host-container/">Room for an inline view</a></th>`,
+		// A status is a mark and a word, and the whole cell links to its
+		// proof, with the value that the surfaces differ in, whole.
+		`<td class="compat-cell"><a href="./host-container/vscode-chat"><span class="compat-mark" data-status="works">✓ works</span> <code class="compat-value">{&#34;maxHeight&#34;:675,&#34;width&#34;:249}</code></a></td>`,
 		`<code class="compat-value">{&#34;image&#34;:{},&#34;resource&#34;:{},&#34;resourceLink&#34;:{},&#34;text&#34;:{}}</code>`,
-		// A check the surface did not make is a dash.
+		`<td class="compat-cell"><a href="./host-press-message/vscode-chat"><span class="compat-mark" data-status="not here">✗ not here</span></a></td>`,
+		`<span class="compat-mark" data-status="untested">? untested</span>`,
+		// A check the surface did not make is a dash, which links nowhere.
 		`<td><span class="compat-none" title="no such check">–</span></td>`,
+		"Each cell with a status links to its proof",
 	} {
 		if !strings.Contains(table, want) {
 			t.Errorf("the table lacks %s:\n%s", want, table)
@@ -168,36 +203,23 @@ func TestCompatTable(t *testing.T) {
 			t.Errorf("a table holds a blank line, which ends its HTML block:\n%s", inside)
 		}
 	}
-	if strings.Contains(table, "compat-image") {
-		t.Error("a cell links a picture although no column has one")
-	}
-}
-
-// A column with a picture of the probe's view links it from each of its
-// cells (#15).
-func TestCompatCellLinksThePicture(t *testing.T) {
-	t.Parallel()
-	site := loadTestCompat(t, compatFolder(t))
-	site.columns[0].Image = "https://example.com/vscode-chat.png"
-	cell := site.cell(site.columns[0], site.rows[0], false)
-	if !strings.HasSuffix(cell, ` <a class="compat-image" href="https://example.com/vscode-chat.png" target="_blank" rel="noreferrer">picture</a>`) {
-		t.Errorf("the cell does not link its picture: %s", cell)
-	}
 }
 
 func TestCompatRowPage(t *testing.T) {
 	t.Parallel()
 	site := loadTestCompat(t, compatFolder(t))
-	at := slices.IndexFunc(site.rows, func(r compatRow) bool { return r.ID == "host.press.message" })
-	page := site.rowPage(site.rows[at])
+	page := site.rowPage(rowOf(t, site, "host.press.message"))
 	for _, want := range []string{
 		"---\ntitle: \"A view's message reaches the chat\"\neditLink: false\n---\n\n# A view's message reaches the chat\n",
-		"`host.press.message` is a row of \"What the host lets a view do\" in [the table](./#host). [Records and checks](../agents/records#host-rows)",
+		"`host.press.message` is a row of \"What the host lets a view do\" in [the table](../#host). [Records and checks](../../agents/records#host-rows)",
 		"[The probe's README](https://github.com/o/r/blob/abc123/probe/README.md#the-view)",
 		"## At the pinned versions",
 		"## At earlier versions",
-		// Every value in full, here the value no other row shows.
-		`<code class="compat-value">sent</code>`,
+		// Every value in full, here the value no other row shows, and each
+		// status a link to its proof.
+		`<td class="compat-cell"><a href="./codex-chat"><span class="compat-mark" data-status="works">✓ works</span> <code class="compat-value">sent</code></a></td>`,
+		// An earlier version links to its place on the proof page.
+		`<a href="./vscode-chat#version-1-148-0">`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s:\n%s", want, page)
@@ -223,7 +245,7 @@ func TestCompatRowPageWithoutHistory(t *testing.T) {
 	}
 	site := loadTestCompat(t, folder)
 	page := site.rowPage(site.rows[0])
-	if !strings.Contains(page, "The history holds no earlier version of these clients ([How the results are kept](./#how-the-results-are-kept)).") {
+	if !strings.Contains(page, "The history holds no earlier version of these clients ([How the results are kept](../#how-the-results-are-kept)).") {
 		t.Errorf("a page without history does not say so:\n%s", page)
 	}
 	if strings.Contains(page, "README.md#the-view") {
@@ -231,6 +253,62 @@ func TestCompatRowPageWithoutHistory(t *testing.T) {
 	}
 }
 
+// A proof page of a host row that the card shows: the verdict, the client
+// and its mode, the card with where the row is on it, the check as the file
+// holds it with its lines on GitHub, and the same at each earlier version.
+func TestCompatProofPageOfARowOnTheCard(t *testing.T) {
+	t.Parallel()
+	site := loadTestCompat(t, compatFolder(t))
+	row := rowOf(t, site, "host.container")
+	page := site.proofPage(row, &site.columns[0], site.earlier(), []compatVersion{site.columns[1]})
+	for _, want := range []string{
+		"---\ntitle: \"Room for an inline view in VS Code chat\"\neditLink: false\nsearch: false\nprev: false\nnext: false\n---\n\n# Room for an inline view in VS Code `chat`\n",
+		"[Room for an inline view in every client surface](./) · [The table](../#host) · In the other client surfaces: [Codex (the ChatGPT desktop app) `chat`](./codex-chat)\n",
+		"## At the pinned version {#pinned}\n\n" + `<p class="compat-verdict" v-pre><span class="compat-mark" data-status="works">✓ works</span> <code class="compat-value">{&#34;maxHeight&#34;:675,&#34;width&#34;:249}</code></p>`,
+		"VS Code `chat` 1.149.0, in the mode \"a language-model provider extension\".",
+		`<figure class="compat-card"><img src="../images/vscode-chat.png" width="273" height="400" alt="The probe&#39;s card as VS Code chat 1.149.0 drew it" loading="lazy"><figcaption>On the card: the line under the title.</figcaption></figure>`,
+		"The check as [`probe/expected/vscode-chat.json` holds it, lines 25 to 30](https://github.com/o/r/blob/abc123/probe/expected/vscode-chat.json#L25-L30):\n\n```json\n{\n  \"id\": \"host.container\",\n  \"label\": \"Room for an inline view\",\n  \"status\": \"works\",\n  \"value\": \"{\\\"maxHeight\\\":675,\\\"width\\\":249}\"\n}\n```\n",
+		"### 1.148.0 {#version-1-148-0}",
+		`<img src="../images/vscode/1.148.0/vscode-chat.png" width="270" height="390"`,
+		"### 1.147.0 {#version-1-147-0}",
+		"The repository keeps no picture of the probe's card in this client surface at this version.",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s:\n%s", want, page)
+		}
+	}
+}
+
+// A row that the card does not show has the check alone as its proof, and a
+// version that did not make the check says so.
+func TestCompatProofPageOfARowOffTheCard(t *testing.T) {
+	t.Parallel()
+	site := loadTestCompat(t, compatFolder(t))
+	page := site.proofPage(rowOf(t, site, "connection.initialize"), &site.columns[2], nil, nil)
+	for _, want := range []string{
+		"# Client starts the server in Claude Code's CLI `cli`",
+		"[Records and checks](../../agents/records#connection-checks) says what decides its status and its value.",
+		"The probe's card does not show this row, so its proof is the check alone.",
+		"The history holds no earlier version of Claude Code's CLI `cli` ([How the results are kept](../#how-the-results-are-kept)).",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, "<figure") {
+		t.Errorf("a connection row's proof shows the card:\n%s", page)
+	}
+	press := site.proofPage(rowOf(t, site, "host.press.message"), &site.columns[0], site.earlier(), nil)
+	if !strings.Contains(press, "VS Code `chat` 1.147.0 holds no such check ([its expected file](https://github.com/o/r/blob/abc123/probe/history/vscode/1.147.0/vscode-chat.json)).") {
+		t.Errorf("1.147.0, which made no such check, does not say so:\n%s", press)
+	}
+	if !strings.Contains(press, `On the card: &#34;Pressed: message&#34; under &#34;Presses&#34;.`) {
+		t.Errorf("the press row's proof does not say where the card shows it:\n%s", press)
+	}
+}
+
+// The pages that compat writes, and every link between them, which resolves
+// to a page or an image that it wrote.
 func TestCompatWrite(t *testing.T) {
 	t.Parallel()
 	site := loadTestCompat(t, compatFolder(t))
@@ -238,7 +316,7 @@ func TestCompatWrite(t *testing.T) {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := site.write(out); err == nil {
+	if _, err := site.write(out); err == nil {
 		t.Error("compat wrote the pages without the staged index.md")
 	}
 	index := filepath.Join(out, "index.md")
@@ -246,14 +324,15 @@ func TestCompatWrite(t *testing.T) {
 		if err := os.WriteFile(index, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := site.write(out); err == nil {
+		if _, err := site.write(out); err == nil {
 			t.Errorf("compat filled an index.md that is\n%s", content)
 		}
 	}
 	if err := os.WriteFile(index, []byte("# View compatibility\n\nWhat it measures.\n\n"+compatMarker+"\n\n## How the results are kept\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := site.write(out); err != nil {
+	pages, err := site.write(out)
+	if err != nil {
 		t.Fatal(err)
 	}
 	filled, err := os.ReadFile(index)
@@ -274,19 +353,68 @@ func TestCompatWrite(t *testing.T) {
 	if err := json.Unmarshal(content, &sidebar); err != nil {
 		t.Fatal(err)
 	}
-	if len(sidebar) != len(site.rows) || sidebar[0] != (sidebarItem{Text: "Client starts the server", Link: "/compatibility/connection-initialize"}) {
+	if len(sidebar) != len(site.rows) || sidebar[0] != (sidebarItem{Text: "Client starts the server", Link: "/compatibility/connection-initialize/"}) {
 		t.Errorf("rows.json holds %+v", sidebar)
 	}
-	for _, item := range sidebar {
-		if _, err := os.Stat(filepath.Join(out, strings.TrimPrefix(item.Link, "/compatibility/")+".md")); err != nil {
-			t.Errorf("%s has no page: %v", item.Link, err)
+
+	// Each page's links, resolved as a browser resolves them from the page's
+	// address: index.md is its folder, another page its name without .md.
+	var written []string
+	checked := 0
+	links := regexp.MustCompile(`(?:href|src)="(\.[^"#]*)|\]\((\.[^)#]*)`)
+	err = filepath.WalkDir(out, func(file string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || filepath.Ext(file) != ".md" {
+			return err
+		}
+		written = append(written, file)
+		rel, _ := filepath.Rel(out, file)
+		address := "/compatibility/" + strings.TrimSuffix(strings.TrimSuffix(filepath.ToSlash(rel), ".md"), "index")
+		content, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		for _, link := range links.FindAllStringSubmatch(string(content), -1) {
+			target := link[1] + link[2]
+			base, _ := url.Parse(address)
+			resolved := base.ResolveReference(&url.URL{Path: target}).Path
+			inside, ok := strings.CutPrefix(resolved, "/compatibility/")
+			if !ok {
+				continue // the docs for agents, which the site build checks
+			}
+			want := filepath.Join(out, filepath.FromSlash(inside))
+			switch {
+			case strings.HasSuffix(inside, "/") || inside == "":
+				want = filepath.Join(want, "index.md")
+			case path.Ext(inside) != ".png":
+				want += ".md"
+			}
+			checked++
+			if _, err := os.Stat(want); err != nil {
+				t.Errorf("%s links %s, which leads to %s, which compat did not write", rel, target, want)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The table, the row pages and the proof pages link each other many
+	// times over; a handful would mean the links were not found.
+	if checked < 100 {
+		t.Errorf("checked %d links, want the pages' links between them", checked)
+	}
+	if pages != len(written) {
+		t.Errorf("compat says it wrote %d pages, and wrote %d", pages, len(written))
+	}
+	// A proof page for each row in each client surface that holds it, at
+	// the pinned version or an earlier one; none for a dash.
+	for _, file := range []string{"host-container/index.md", "host-container/vscode-chat.md", "host-container/codex-chat.md", "probe-view-drew/claude-code-cli.md", "images/vscode-chat.png", "images/vscode/1.148.0/vscode-chat.png"} {
+		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(file))); err != nil {
+			t.Errorf("compat did not write %s: %v", file, err)
 		}
 	}
-	// Every row the table links has its page.
-	for _, link := range regexp.MustCompile(`href="\./([a-z0-9-]+)"`).FindAllStringSubmatch(string(filled), -1) {
-		if _, err := os.Stat(filepath.Join(out, link[1]+".md")); err != nil {
-			t.Errorf("the table links %s, which has no page", link[1])
-		}
+	if _, err := os.Stat(filepath.Join(out, "host-container", "claude-code-cli.md")); !os.IsNotExist(err) {
+		t.Errorf("a proof page of a check that Claude Code's CLI did not make: %v", err)
 	}
 }
 
@@ -309,7 +437,7 @@ func TestCompatRefusesAFileWithoutAMode(t *testing.T) {
 	}
 }
 
-func TestCheckLines(t *testing.T) {
+func TestCheckLinesAndSource(t *testing.T) {
 	t.Parallel()
 	encoded, err := json.MarshalIndent(record.Expected{Client: "vscode", Version: "1.149.0", Surface: "chat", Checks: []record.ExpectedCheck{
 		{ID: "host.info", Label: "Host", Status: record.Works, Value: `"id": "host.fake"`},
@@ -321,6 +449,16 @@ func TestCheckLines(t *testing.T) {
 	lines := checkLines(encoded)
 	if len(lines) != 2 || lines["host.info"] != [2]int{6, 11} || lines["host.size"] != [2]int{12, 17} {
 		t.Errorf("lines %v, want host.info at 6-11 and host.size at 12-17 of\n%s", lines, encoded)
+	}
+	v := compatVersion{content: encoded, lines: lines}
+	if got, _ := v.source("host.size"); got != "{\n  \"id\": \"host.size\",\n  \"label\": \"Size\",\n  \"status\": \"partly\",\n  \"match\": \"status\"\n}" {
+		t.Errorf("the source of host.size is\n%s", got)
+	}
+	if got, _ := v.source("host.info"); !strings.HasPrefix(got, "{\n") || !strings.HasSuffix(got, "\n}") {
+		t.Errorf("the source of host.info, which a comma follows, is\n%s", got)
+	}
+	if _, ok := v.source("host.none"); ok {
+		t.Error("a check the file does not hold has a source")
 	}
 }
 
@@ -342,8 +480,58 @@ func TestCompatMarksAreTheProbes(t *testing.T) {
 	}
 }
 
+// Where the card shows a row is read from the probe's page, and every host
+// row of the probe's expected files is on the card or known not to be.
+func TestCardPlaces(t *testing.T) {
+	t.Parallel()
+	page, err := os.ReadFile(filepath.Join("probe", "page.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	places, err := cardPlaces(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		"host.size":             `On the card: "Frame follows the height" under "What a view can do".`,
+		"host.policy":           `On the card: "Policy matches approval" under "Policy".`,
+		"host.press.message":    `On the card: "Pressed: message" under "Presses".`,
+		"host.declares.message": `On the card: the chip "message" under "What the host declares".`,
+		"host.pip":              `On the card: the chip "pip" under "What the host declares".`,
+		"host.info":             "On the card: the line under the title.",
+		"host.container":        "On the card: the line under the title.",
+	} {
+		if got := places[id].caption(); got != want {
+			t.Errorf("%s: %s, want %s", id, got, want)
+		}
+	}
+	site, err := loadCompat("probe", "probe", "https://github.com/vriesdemichael/mcp-client-tests", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range site.rows {
+		_, placed := places[row.ID]
+		_, known := notOnCard[row.ID]
+		switch {
+		case row.Group.ID != "host" && placed:
+			t.Errorf("%s, a row of %q, is on the card", row.ID, row.Group.Title)
+		case row.Group.ID == "host" && placed == known:
+			t.Errorf("%s is on the card %v and listed in notOnCard %v: want one of the two", row.ID, placed, known)
+		}
+	}
+	for id := range notOnCard {
+		if !slices.ContainsFunc(site.rows, func(r compatRow) bool { return r.ID == id }) {
+			t.Errorf("notOnCard lists %s, which is no row of the table", id)
+		}
+	}
+	if _, err := cardPlaces([]byte("<html></html>")); err == nil {
+		t.Error("a page without the card's tables was read")
+	}
+}
+
 // The pages made from the probe itself: every connection and host row of
-// its expected files is a row, and the sections the pages link to exist.
+// its expected files is a row, each surface whose view reported has its
+// image, and the sections the pages link to exist.
 func TestCompatOfTheProbe(t *testing.T) {
 	t.Parallel()
 	site, err := loadCompat("probe", "probe", "https://github.com/vriesdemichael/mcp-client-tests", "main")
@@ -356,6 +544,10 @@ func TestCompatOfTheProbe(t *testing.T) {
 			if has := slices.ContainsFunc(site.rows, func(r compatRow) bool { return r.ID == check.ID }); wanted && !has {
 				t.Errorf("%s of %s is not a row", check.ID, column.Path)
 			}
+		}
+		_, reported := column.checks["host.report"]
+		if reported != (column.image.File != "") {
+			t.Errorf("%s has host rows %v and an image %v: want both or neither", column.Path, reported, column.image.File != "")
 		}
 	}
 	headings := func(file string) []string {

@@ -12,7 +12,7 @@ mcp-client-tests runs an MCP server's views in real AI clients, in containers, w
 - **A driver only drives**; the record and the verdict stay in the binary ([ADR-009](docs/adr/009-go-for-the-harness-the-drivers-where-automation-is-strongest.md)).
 - **An assumption that a change adds, lifts, discovers or settles is updated in `docs/assumptions.md`** in the same pull request ([ADR-010](docs/adr/010-every-assumption-is-written-down.md)).
 - **A change to what a consumer writes, runs or reads updates `docs/agents/`** in the same pull request. A test fails when a config field or a check is missing from those pages. The site on GitHub Pages is built from README.md and `docs/`, and a link to a file that does not exist fails its build ([ADR-011](docs/adr/011-docs-for-people-show-why-docs-for-agents-go-in-depth.md)).
-- **Move a client's version in the expected files with `drift move` or `verify -accept`, never by hand**, because those two keep the old version's results in `probe/history/`, from which the compatibility pages show each row's history. Nothing on those pages is written by hand but their introduction ([ADR-012](docs/adr/012-the-compatibility-pages-are-made-from-the-probes-results.md)).
+- **Move a client's version in the expected files with `drift move` or `verify -accept`, never by hand**, because those two keep the old version's results and picture of the probe's card in `probe/history/`, from which the compatibility pages show each row's history, and write the new version's picture into `probe/images/`. Write a picture anew at the same version only with `clienttests images`. Nothing on those pages is written by hand but their introduction ([ADR-012](docs/adr/012-the-compatibility-pages-are-made-from-the-probes-results.md)).
 
 ## Reviewing a pull request against the decision records
 
@@ -104,7 +104,7 @@ A client needs these pieces. Each one names where it goes.
 | `image/` | the one image |
 | `main.go`, `verify.go`, `check.go`, `pins.go`, `fetch.go` | the command, the verdict, checking a consumer folder, the pins, and fetching a client from its vendor |
 | `drift.go` | the drift check: moving the pins, the expected versions and the layout files to a client's new release, and judging its run |
-| `compat.go` | the site's compatibility pages, made from the probe's expected files and their history when the site is built |
+| `compat.go`, `compat_pages.go`, `compat_card.go` | the site's compatibility pages, made from the probe's expected files, images and history when the site is built: reading them, writing the pages, and where the probe's card shows each row |
 | `client.go`, `container.go`, `relay.go` | a client's service, the helpers its driver calls, and the relay with the server's end |
 | `http.go` | an HTTP server: the host's proxy, the transport question, and the proxy in a client's container |
 | `proxy/` | the HTTP proxy, which passes requests on and logs every message in the tap's format |
@@ -115,7 +115,7 @@ A client needs these pieces. Each one names where it goes.
 | `docs/clienttests.schema.json` | the JSON Schema of `clienttests.json`, which the site serves for editors; a test fails when it and `record/config.go` describe different fields |
 | `clients/<client>/` | each client's driver, entrypoint and layout files |
 | `example/` | the harness's own test server, a Go module of its own, and its consumer folder: what CI runs in every client, and the worked example for consumers |
-| `probe/` | the probe, a Go module of its own, whose view measures every host row a view can measure without a person and reports in the host-report shape, and its consumer folder, which CI runs in every client; `probe/history/` keeps its expected files of the client versions pinned before |
+| `probe/` | the probe, a Go module of its own, whose view measures every host row a view can measure without a person and reports in the host-report shape, and its consumer folder, which CI runs in every client; `probe/images/` holds the picture of its card in each client surface, and `probe/history/` the expected files and pictures of the client versions pinned before |
 | `action.yml` | the GitHub Action, which runs a consumer folder in the clients, one Compose project each (`docs/agents/github-action.md`) |
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |

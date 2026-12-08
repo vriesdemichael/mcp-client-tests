@@ -19,8 +19,10 @@ on:
       - site/**
       - probe/expected/**
       - probe/history/**
+      - probe/images/**
       - probe/clienttests.json
-      - compat.go
+      - probe/page.html
+      - compat*.go
       - .github/workflows/pages.yml
   workflow_dispatch:
 

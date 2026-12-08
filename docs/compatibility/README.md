@@ -1,9 +1,9 @@
 # View compatibility
 
-What each client lets an MCP Apps view do, in each of its client surfaces, as the harness's probe measured it at the client versions that the harness pins. A page for each row shows that row at the versions the harness pinned before as well.
+What each client lets an MCP Apps view do, in each of its client surfaces, as the harness's probe measured it at the client versions that the harness pins. A page for each row shows that row at the versions the harness pinned before as well, and each status links to its proof.
 
 <!-- github-only -->
-The table and the row pages are on the [docs site](https://vriesdemichael.github.io/mcp-client-tests/compatibility/), which makes them from the probe's expected files when it is built.
+The table, the row pages and the proof pages are on the [docs site](https://vriesdemichael.github.io/mcp-client-tests/compatibility/), which makes them from the probe's expected files and images when it is built.
 <!-- /github-only -->
 
 ## What the table measures
@@ -16,13 +16,19 @@ A client surface is one place in a client where a conversation runs, such as VS 
 
 <!-- compatibility-table -->
 
+## The proof of each status
+
+Each status in the table and on a row's page links to its proof: a page for that row in that client surface. It shows the status with its value, the client's version and mode, and the check as the expected file holds it, with a link to its lines on GitHub. For a row that the probe's card shows, it also shows the card as that client drew it, in a run that measured what the expected file holds, and says where the row is on the card. A row that the card does not show, such as a connection check, has the check alone as its proof. Below, the page shows the same for each earlier version that the history holds.
+
+The card is the view's own account of its host. The record decides some rows from more than the view's report, such as where a message from the view ended up, which it reads in the model's log. For those rows the status and the value on the page are the record's, and the card can say less.
+
 ## What the table cannot tell
 
 - It shows each client in a mode without an account. A signed-in mode can differ: Claude Desktop's gateway mode declares no MCP Apps extension, where its signed-in Code tab does.
 - It shows what the probe's view met. A view that is built another way, such as one that waits for a message that a host never sends, can meet the same host differently.
 - It shows the results that were accepted, not the latest run. A run that measures something else fails the harness's CI, and the table changes only when a pull request accepts the new results.
 - Rows that only a person can decide, such as what a person sees, or whether a plain link opens a page, are not measured, because the runs have no person.
-- A row is `untested` where the run could not tell, and its note in the expected file says why.
+- A row is `untested` where the run could not tell. The run's record says why, in the row's note, which the expected file does not keep.
 - VS Code and Claude Desktop open a view's link only after a person agrees in a dialog, so the probe presses its links only in the other clients, and the link rows are dashes in their columns.
 - Some values are bounded by what the probe tries. The largest `_meta` it sends is 4 MiB, so `4096 KiB` means at least that much.
 - Every client runs on Linux. Its Windows and macOS builds can differ.
@@ -31,4 +37,4 @@ A client surface is one place in a client where a conversation runs, such as VS 
 
 ## How the results are kept
 
-The probe's expected files ([`probe/expected`](../../probe/expected)) hold its results at the pinned versions. When a client's pin moves to another release ([How the pins move](../agents/releases.md#how-the-pins-move)), the expected files of the version it leaves are kept in [`probe/history`](../../probe/history/README.md), under the client and the version, before the new version is written into them. So each row's page shows the row at every version that the harness has pinned since the probe first ran, and the results need no storage outside the repository.
+The probe's expected files ([`probe/expected`](../../probe/expected)) hold its results at the pinned versions. When a client's pin moves to another release ([How the pins move](../agents/releases.md#how-the-pins-move)), the expected files of the version it leaves are kept in [`probe/history`](../../probe/history/README.md), under the client and the version, before the new version is written into them. The picture of the probe's card in each client surface is kept in [`probe/images`](../../probe/images), at one pixel to a CSS pixel, and moves to the history beside its expected file in the same way. So each row's page shows the row at every version that the harness has pinned since the probe first ran, and the results need no storage outside the repository.
