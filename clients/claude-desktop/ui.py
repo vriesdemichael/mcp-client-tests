@@ -9,6 +9,7 @@ element, the views' frames from other origins included.
     ui.py press-target NAME         press the layout's target NAME if it is there (exit 1 if not)
     ui.py press-in-view BUTTON [TEXT]  press a button in the last view that shows TEXT
     ui.py views [SECONDS]           the text the conversation's views drew
+    ui.py view-image FILE           the image of the last view and its tool call, as drawn
     ui.py note LABEL                with DRIVE=calibrate, the screenshot and tree now
     ui.py evidence STEM             STEM.png and STEM.atspi.txt
     ui.py dump FILE | find SPEC | wait SPEC [SECONDS] | press SPEC
@@ -43,6 +44,8 @@ APP = "claude-desktop"
 WINDOW = "Claude"
 OUT = os.environ.get("OUT", "/out")
 CALIBRATE = os.environ.get("DRIVE", "") == "calibrate"
+# Device pixels to a CSS pixel, as driver.sh starts the app.
+SCALE = float(os.environ.get("SCALE", "1"))
 ROLES = {
     "button": "push button",
     "toggle": "toggle button",
@@ -381,7 +384,131 @@ def dump_tree(path):
 
 
 def screenshot(path):
-    subprocess.run(["import", "-window", "root", path], check=False, stderr=subprocess.DEVNULL)
+    """The whole screen, at CSS pixels: the screen has SCALE device pixels to
+    a CSS pixel (driver.sh)."""
+    subprocess.run(["import", "-window", "root", "-resize", f"{100 / SCALE:g}%", "-depth", "8", path], check=False, stderr=subprocess.DEVNULL)
+
+
+# ---- the image of a view
+
+VIEW_MARGIN = 12
+
+
+def ancestor(node, spec):
+    """The node's nearest ancestor that spec matches, inside the app's window."""
+    parent = node.get_parent()
+    while parent is not None:
+        if spec.matches(parent):
+            return parent
+        if role_of(parent) in ("frame", "application", ""):
+            return None
+        parent = parent.get_parent()
+    return None
+
+
+def screen_pixels(node):
+    """How many screen pixels one pixel of the node's extents is: the app's
+    window as X sees it, over the app's page, the outermost document above
+    the node, as the accessibility tree gives it. The tree gives a page's
+    elements in screen pixels, but the window around them in CSS pixels, so
+    the page is the one to compare."""
+    page = None
+    parent = node
+    while parent is not None and role_of(parent) not in ("frame", "application", ""):
+        if role_of(parent) == "document web":
+            page = parent
+        parent = parent.get_parent()
+    try:
+        _, _, width, _ = extents(page)
+        shown = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", f"^{WINDOW}$", "getwindowgeometry", "--shell"],
+                               capture_output=True, text=True, check=False).stdout
+        widths = [int(w) for w in re.findall(r"^WIDTH=(\d+)$", shown, re.M)]
+        if width > 0 and widths:
+            return max(widths) / width
+    except Exception:  # noqa: BLE001 - one pixel each, as without a scale
+        pass
+    return 1.0
+
+
+def view_image(path):
+    """Writes the image of the conversation's last view as the app drew it:
+    the view's turn, from its top, where the line of the tool call is, down
+    to the view's bottom, with a margin, inside the conversation and nothing
+    else of the window. The turn and what bounds it are the view's ancestors
+    that the layout's view-image names. Returns why it wrote no image, or ""
+    when it wrote one."""
+    conf = layout().get("view-image")
+    if not conf:
+        return "the layout file has no view-image"
+    drawn = [v for v in views() if view_text(v)]
+    if not drawn:
+        return "no view drew text"
+    view = drawn[-1]
+    turn = ancestor(view, Spec.of(conf["turn"]))
+    if turn is None:
+        return f"the view has no ancestor {Spec.of(conf['turn'])} (layout view-image turn)"
+    bounds = []
+    for within in conf.get("within", []):
+        node = ancestor(view, Spec.of(within))
+        if node is None:
+            return f"the view has no ancestor {Spec.of(within)} (layout view-image within)"
+        bounds.append(node)
+
+    def measure():
+        return [extents(view), extents(turn)] + [extents(b) for b in bounds]
+
+    def stable():
+        """Measures until two measures a moment apart agree, so a view that
+        still moves after a scroll is not cut."""
+        last = measure()
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            time.sleep(0.2)
+            now = measure()
+            if now == last:
+                return now
+            last = now
+        return None
+
+    def area(boxes):
+        (vx, vy, vw, vh), (tx, ty, tw, th) = boxes[0], boxes[1]
+        x1, y1 = min(vx, tx), min(vy, ty)
+        x2, y2 = max(vx + vw, tx + tw), vy + vh
+        return x1, y1, x2, y2
+
+    def inside(x1, y1, x2, y2, boxes):
+        return all(bx <= x1 and by <= y1 and x2 <= bx + bw and y2 <= by + bh for bx, by, bw, bh in boxes[2:])
+
+    boxes = stable()
+    if boxes is None or boxes[0][2] <= 0 or boxes[0][3] <= 0:
+        return "the view has no size, or kept moving"
+    if not inside(*area(boxes), boxes):
+        # Scrolled out of sight in part: bring the turn's top into sight,
+        # and the view under it as far as the conversation has room.
+        try:
+            turn.get_component_iface().scroll_to(Atspi.ScrollType.TOP_EDGE)
+        except Exception:  # noqa: BLE001 - measured as it is
+            pass
+        boxes = stable()
+        if boxes is None:
+            return "the view kept moving after it was scrolled to"
+    x1, y1, x2, y2 = area(boxes)
+    bottom = y2
+    ratio = screen_pixels(view)
+    # The margin is in CSS pixels; an extent's pixel is SCALE / ratio of one.
+    margin = VIEW_MARGIN * SCALE / ratio
+    x1, y1, x2, y2 = x1 - margin, y1 - margin, x2 + margin, y2 + margin
+    for bx, by, bw, bh in boxes[2:]:
+        x1, y1, x2, y2 = max(x1, bx), max(y1, by), min(x2, bx + bw), min(y2, by + bh)
+    if x2 <= x1 or y2 <= y1:
+        return "the view is outside the conversation"
+    whole = "/tmp/view-window.png"
+    subprocess.run(["import", "-window", "root", whole], check=False, stderr=subprocess.DEVNULL)
+    x, y, w, h = (round(v * ratio) for v in (x1, y1, x2 - x1, y2 - y1))
+    cut = subprocess.run(["convert", whole, "-crop", f"{w}x{h}+{x}+{y}", "+repage", path], capture_output=True, text=True, check=False)
+    if cut.returncode != 0:
+        return f"ImageMagick could not cut the image: {cut.stderr.strip()[:200]}"
+    return "written, cut at the conversation's bottom edge" if y2 < bottom else ""
 
 
 def evidence(stem):
@@ -459,8 +586,10 @@ def do_step(step):
     target = step.get("find")
     done = "nothing"
     if target is not None and "position" in target:
+        # A position is on the layout's 1400x900 screen, SCALE times smaller
+        # than the screen's pixels.
         x, y = target["position"]
-        click_at(x, y)
+        click_at(round(x * SCALE), round(y * SCALE))
         done = f"a click at {x},{y}, by position"
     elif target is not None:
         spec = Spec.of(target)
@@ -621,6 +750,15 @@ def main(argv):
         texts = read_views(float(args[0]) if args else 20)
         print("\n\n".join(texts))
         return 0 if texts and all(texts) else 1
+    if command == "view-image":
+        # The image is for people: whatever stops it costs the image, never
+        # the run, so this always exits 0 and says what it did.
+        try:
+            why = view_image(args[0])
+        except Exception as error:  # noqa: BLE001
+            why = str(error) or type(error).__name__
+        print(why or "written")
+        return 0
     if command == "note":
         note(args[0], args[1] if len(args) > 1 else "")
         return 0

@@ -5,7 +5,8 @@ server under test as an MCP server, starts the app with a debugging port, and
 runs each scenario in a chat of its own. A view lives in a separate webview
 target, read and pressed over raw CDP. It decides nothing: it writes
 /out/driver.json, the account of what ran when, the text each scenario's views
-drew, and /out/runtime.json, what the app fetched for itself at run time.
+drew and an image of its last view, and /out/runtime.json, what the app
+fetched for itself at run time.
 """
 import itertools
 import json
@@ -104,11 +105,21 @@ class LayoutDrift(RuntimeError):
     pass
 
 
+def window_shot(page, path):
+    """A screenshot of the whole window at CSS pixels, as it was before the
+    app ran at two device pixels to one: Playwright takes it at device
+    pixels, and ImageMagick scales it down."""
+    page.screenshot(path=path)
+    scale = page.evaluate("window.devicePixelRatio") or 1
+    if scale != 1:
+        subprocess.run(["convert", path, "-resize", f"{100 / scale:g}%", path], check=False)
+
+
 def evidence(page, prefix, label):
     slug = re.sub(r"[^A-Za-z0-9]+", "-", label).strip("-").lower()
     stem = f"{prefix}{next(evidence_count):02d}-{slug}"
     try:
-        page.screenshot(path=f"{stem}.png")
+        window_shot(page, f"{stem}.png")
     except Exception:  # noqa: BLE001 - evidence is best effort
         pass
     try:
@@ -314,6 +325,84 @@ def press(step, targets_before):
         raise RuntimeError(f'no button "{button}"' + (f' in a view showing "{view_text}"' if view_text else "")) from None
 
 
+VIEW_MARGIN = 12
+
+
+def view_image(page, path):
+    """Writes the image of the conversation's last view as the app drew it:
+    from the line of the tool call above the view down to the view's bottom,
+    with a margin, inside the conversation and nothing else of the window.
+    The app lays a view's webview over the conversation rather than inside
+    its turn, so the area is the call's line, found by role and name (the
+    layout's view-call), together with the lowest webview element that has a
+    size. A screenshot clipped to an area leaves the webviews out, so the
+    whole window is taken and cut with ImageMagick. Returns why it wrote no
+    image, or "" when it wrote one."""
+    try:
+        conversation = find(page, "conversation").first
+        calls = by_role(conversation, LAYOUT["targets"]["view-call"])
+    except RuntimeError as error:
+        return str(error)
+
+    def measure():
+        room = conversation.bounding_box()
+        boxes = [w.bounding_box() for w in page.locator("webview").all()]
+        boxes = [b for b in boxes if b and b["width"] > 0 and b["height"] > 0]
+        if not room or not boxes:
+            return None
+        view = max(boxes, key=lambda b: b["y"] + b["height"])
+        line, call = None, None
+        for each in calls.all():
+            box = each.bounding_box()
+            if box and box["y"] <= view["y"] and (line is None or box["y"] >= line["y"]):
+                line, call = box, each
+        return {"view": view, "room": room, "line": line, "call": call}
+
+    def stable():
+        """Measures until two measures a moment apart agree, so a view that
+        still moves after a scroll is not cut."""
+        last = [measure()]
+
+        def settled():
+            now = measure()
+            same = now and last[0] and all(now[k] == last[0][k] for k in ("view", "room", "line"))
+            last[0] = now
+            return now if same else None
+        try:
+            return until("the view to stay in place", settled, 10, 0.2)
+        except TimeoutError:
+            return None
+
+    at = stable()
+    if not at:
+        return "no webview with a size, or it kept moving"
+    if not at["line"]:
+        return "no line of a tool call above the view (layout target view-call)"
+    top, bottom = min(at["line"]["y"], at["view"]["y"]), at["view"]["y"] + at["view"]["height"]
+    if top < at["room"]["y"] or bottom > at["room"]["y"] + at["room"]["height"]:
+        # Scrolled out of sight in part: bring the call's line into sight,
+        # and the view under it as far as the conversation has room.
+        at["call"].evaluate("el => el.scrollIntoView({ block: 'start' })")
+        at = stable()
+        if not at or not at["line"]:
+            return "the view went out of sight when it was scrolled to"
+    view, room, line = at["view"], at["room"], at["line"]
+    x1 = max(room["x"], min(line["x"], view["x"]) - VIEW_MARGIN)
+    y1 = max(room["y"], min(line["y"], view["y"]) - VIEW_MARGIN)
+    x2 = min(room["x"] + room["width"], max(line["x"] + line["width"], view["x"] + view["width"]) + VIEW_MARGIN)
+    y2 = min(room["y"] + room["height"], view["y"] + view["height"] + VIEW_MARGIN)
+    if x2 <= x1 or y2 <= y1:
+        return "the view is outside the conversation"
+    scale = page.evaluate("window.devicePixelRatio") or 1
+    whole = "/tmp/view-window.png"
+    page.screenshot(path=whole, scale="device")
+    x, y, w, h = (round(v * scale) for v in (x1, y1, x2 - x1, y2 - y1))
+    cut = subprocess.run(["convert", whole, "-crop", f"{w}x{h}+{x}+{y}", "+repage", path], capture_output=True, text=True)
+    if cut.returncode != 0:
+        return f"ImageMagick could not cut the image: {cut.stderr.strip()[:200]}"
+    return "written, cut at the conversation's bottom edge" if y2 < view["y"] + view["height"] else ""
+
+
 def runtime_record(version):
     """What the app fetched for itself at run time, which the .deb does not
     pin: the primary runtime bundle, from the app's log, and the codex the
@@ -377,13 +466,17 @@ default_tools_approval_mode = "approve"
     env = dict(os.environ, HOME=HOME, SCRIPTED_KEY="placeholder", DISPLAY=":99")
     model_err = open("/out/model.err", "w")
     subprocess.Popen([CT, "model", "-addr", "127.0.0.1:18080", "-server", SERVER, "-log", "/out/model.jsonl"], stderr=model_err)
-    subprocess.Popen(["Xvfb", ":99", "-screen", "0", "1400x900x24", "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
+    # Two device pixels to a CSS pixel, on a screen twice 1400x900, so the
+    # window keeps its size in CSS pixels and a view's image is sharp. The
+    # screenshots of the whole window stay at CSS pixels.
+    subprocess.Popen(["Xvfb", ":99", "-screen", "0", "2800x1800x24", "-nolisten", "tcp"], stderr=subprocess.DEVNULL)
     until("the display", lambda: os.path.exists("/tmp/.X11-unix/X99"), 10, 0.2)
     bus = subprocess.run(["dbus-launch", "--sh-syntax"], capture_output=True, text=True, env=env).stdout
     for name, value in re.findall(r"(\w+)='([^']*)'", bus):
         env[name] = value
     app_log = open("/out/app.log", "w")
-    subprocess.Popen([CHATGPT, "--no-sandbox", f"--remote-debugging-port={PORT}"], env=env, stdout=app_log, stderr=app_log)
+    subprocess.Popen([CHATGPT, "--no-sandbox", f"--remote-debugging-port={PORT}", "--force-device-scale-factor=2"],
+                     env=env, stdout=app_log, stderr=app_log)
 
     version = VERSION
     account("init", "-client", "codex", "-version", version, "-mode", "custom Responses provider, signed out, scripted model")
@@ -436,7 +529,7 @@ default_tools_approval_mode = "approve"
             listed = subprocess.run([CT, "wait", "-method", "tools/list", "-timeout", "90s"], capture_output=True)
             if listed.returncode != 0:
                 raise RuntimeError("the app never listed the server's tools")
-            page.screenshot(path="/out/00-home.png")
+            window_shot(page, "/out/00-home.png")
 
             first = True
             for scenario in CONFIG["scenarios"]:
@@ -465,7 +558,7 @@ default_tools_approval_mode = "approve"
                                     composer.click(timeout=10000)
                                 except Exception as error:  # noqa: BLE001 - said, then typed into anyway
                                     log("the composer took no click:", " | ".join(str(error).splitlines())[:2000])
-                                    page.screenshot(path=f"/out/{scenario['name']}-composer.png")
+                                    window_shot(page, f"/out/{scenario['name']}-composer.png")
                                     composer.focus(timeout=10000)
                                 # What a view put in the box is not the person's.
                                 page.keyboard.press("Control+A")
@@ -508,12 +601,24 @@ default_tools_approval_mode = "approve"
                     if status == "answered":
                         status = "timeout"
                     note = str(error).splitlines()[0][:300]
-                page.screenshot(path=f"/out/{scenario['name']}-chat.png")
+                window_shot(page, f"/out/{scenario['name']}-chat.png")
                 drawn = [text for text in view_texts() if text not in before_views]
                 with open(f"/out/{scenario['name']}-chat.view.txt", "w") as view:
                     view.write("\n----\n".join(drawn))
                 account("add", "-name", scenario["name"], "-surface", "chat", "-start", start, "-status", status, "-note", note)
                 log(scenario["name"], status, note)
+                # The image of the last view, once the scenario has ended, so
+                # nothing that taking it sets off counts in the record. It is
+                # for people: a client that moved what frames it costs the
+                # image, never the run.
+                if drawn:
+                    try:
+                        imaged = view_image(page, f"/out/{scenario['name']}-chat.view.png")
+                    except Exception as error:  # noqa: BLE001 - no image, the run goes on
+                        imaged = str(error).splitlines()[0] if str(error) else type(error).__name__
+                else:
+                    imaged = "no view drew text"
+                log(scenario["name"], "view image:", imaged or "written")
             browser.close()
     finally:
         runtime_record(version)
