@@ -32,7 +32,7 @@ The workflow has three jobs:
 | Job | What it does |
 |---|---|
 | `bump` | Copies the pins file and runs `go run . pins bump -pins <copy>`. That asks each publisher for its newest release, writes it into the copy with the checksums the publisher gives for it, and prints a line `client NAME old new` for each pin it moved. When no pin moved, the workflow ends here, and the job summary says so. |
-| `run` | Runs once for each consumer folder that `FOLDERS` names at the top of the workflow, which is `example` now. It moves the checkout with `go run . drift move -to <copy> <folders>`, builds the image, and runs the moved clients in the folder through the action in this repository (`uses: ./`), as `clients.yml` does. It uploads the folder's `out/` as the artifact `drift-out-<folder>`. A client that differs does not fail this job. An image that does not build does, and then the workflow fails and opens nothing. |
+| `run` | Runs once for each consumer folder that `FOLDERS` names at the top of the workflow: `example` and `probe`. It moves the checkout with `go run . drift move -to <copy> <folders>`, builds the image, and runs the moved clients in the folder through the action in this repository (`uses: ./`), as `clients.yml` does. It uploads the folder's `out/` as the artifact `drift-out-<folder>`. A client that differs does not fail this job. An image that does not build does, and then the workflow fails and opens nothing. |
 | `report` | Judges every moved client with `go run . drift report`, writes the text of the pull requests to the job summary, and opens them, as described below. |
 
 `drift move` changes three things in the checkout for each client whose pin moves:

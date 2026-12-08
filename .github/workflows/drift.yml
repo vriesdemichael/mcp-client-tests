@@ -32,7 +32,7 @@ concurrency:
 env:
   # The consumer folders the clients run, separated by spaces. Each holds
   # clienttests.json, mcp.json, compose.yaml and expected/.
-  FOLDERS: example
+  FOLDERS: example probe
 
 jobs:
   bump:
