@@ -1,9 +1,11 @@
 name: Clients
 
 # The harness's own run: the image built from this source, and the action in
-# this repository (uses: ./), running the example server (example/) in every
-# client. It fails when a client's verdict fails. A change to the docs alone
-# cannot change a run, so it does not start one.
+# this repository (uses: ./), running the example server (example/) and the
+# probe (probe/) in every client. It fails when a client's verdict fails. Each
+# folder runs in a job of its own, because the action names its artifact by
+# the job. A change to the docs alone cannot change a run, so it does not
+# start one.
 on:
   pull_request:
     branches:
@@ -43,4 +45,23 @@ jobs:
         uses: ./
         with:
           folder: example
+          image: clienttests:ci
+
+  # The probe measures every host row a view can measure without a person,
+  # so a change to how the record reads a host is tested in every client.
+  probe:
+    name: The probe in every client
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the harness image from this source
+        run: docker build -f image/Dockerfile -t clienttests:ci .
+
+      - name: Run the clients
+        uses: ./
+        with:
+          folder: probe
           image: clienttests:ci
