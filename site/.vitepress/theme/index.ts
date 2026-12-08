@@ -2,7 +2,9 @@
 // turns each mermaid block into <div class="mermaid" data-source="...">; the
 // layout draws them after each page change, and again when the colour scheme
 // flips.
-import DefaultTheme from "vitepress/theme";
+// The theme without its Inter: style.css sets the fonts.
+import DefaultTheme from "vitepress/theme-without-fonts";
+import "./style.css";
 import { defineComponent, h, nextTick, onMounted, watch } from "vue";
 import { useData, useRoute } from "vitepress";
 import type { Theme } from "vitepress";

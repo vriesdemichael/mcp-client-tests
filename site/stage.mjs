@@ -1,6 +1,5 @@
 // Copies what the site publishes into src/, the site's source (ADR-011):
-// README.md as the home page, under the hero in hero.md, and every file in
-// docs/. A README.md becomes its folder's index.md. A link to a file that the
+// README.md as the home page, and every file in docs/. A README.md becomes its folder's index.md. A link to a file that the
 // site does not publish points at that file on GitHub, so every link on the
 // site leads somewhere, and a link to a file that does not exist stops the
 // build. Text between <!-- github-only --> and <!-- /github-only --> in
@@ -71,7 +70,9 @@ function stage(repoPath) {
   let text = fs.readFileSync(path.join(repo, repoPath), "utf8").replace(/\r\n/g, "\n");
   if (repoPath === "README.md") {
     text = text.replace(/<!-- github-only -->[\s\S]*?<!-- \/github-only -->\n*/g, "");
-    text = fs.readFileSync(path.join(site, "hero.md"), "utf8").replace(/\r\n/g, "\n") + "\n" + text.replace(/^# .*\n+/, "");
+    // The page's title is the README's heading; the browser's tab says more.
+    // Without the outline beside it, the run's table has the room it needs.
+    text = "---\ntitleTemplate: tests MCP Apps views in real clients\naside: false\n---\n\n" + text;
   }
   fs.writeFileSync(target, rewriteLinks(repoPath, text));
 }

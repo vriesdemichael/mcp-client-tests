@@ -45,7 +45,7 @@ export default defineConfig({
   },
   themeConfig: {
     nav: [
-      { text: "Get started", link: "/getting-started" },
+      { text: "Getting started", link: "/getting-started" },
       { text: "How it works", link: "/how-it-works" },
       { text: "Reference", link: "/agents/" },
     ],
@@ -53,7 +53,7 @@ export default defineConfig({
       {
         text: "Start here",
         items: [
-          { text: "Why mcp-client-tests", link: "/" },
+          { text: "What it does", link: "/" },
           { text: "How it works", link: "/how-it-works" },
           { text: "Getting started", link: "/getting-started" },
         ],
@@ -93,9 +93,6 @@ export default defineConfig({
         return "https://github.com/vriesdemichael/mcp-client-tests/edit/main/" + source;
       },
       text: "Edit this page on GitHub",
-    },
-    footer: {
-      message: "Released under the Apache License 2.0.",
     },
   },
 });
