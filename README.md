@@ -2,6 +2,10 @@
 
 Your MCP server's views run inside other people's apps. mcp-client-tests runs them in those apps for you, on every change, and tells you what changed.
 
+<!-- github-only -->
+The docs are also a site: [vriesdemichael.github.io/mcp-client-tests](https://vriesdemichael.github.io/mcp-client-tests/).
+<!-- /github-only -->
+
 ## The problem
 
 With MCP Apps, a tool can answer with a view: an HTML page that the client draws in the conversation. The client hosts the page, and every client hosts it differently. One client gives the view the full width of the conversation, and another gives it a narrow side panel. One client lets the view send a message to the chat, and another refuses. The model may get your tool's text, its structured result (`structuredContent`), or both. A view that works in one client can draw nothing in another.

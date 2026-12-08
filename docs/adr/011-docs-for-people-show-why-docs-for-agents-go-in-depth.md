@@ -2,8 +2,10 @@
 
 The docs are written for two readers, and each reader has pages of its own.
 
-- **People** read README.md and the pages it links in `docs/`. These pages say what problem the harness solves, show what a real run measured, explain how a run works, and take a reader through a first run. They stay short, and every figure they show comes from a real run.
-- **Agents** read `docs/agents/`. These pages describe every file a consumer writes, every field of the config, every check in a record, every message a failed run prints, and every command, exactly and with examples. An agent can set up a run, read its result and fix what failed from these pages, without reading the harness's code.
+- **People** read the site on GitHub Pages, https://vriesdemichael.github.io/mcp-client-tests/. Its home page is README.md, and its other pages for people are in `docs/`. These pages say what problem the harness solves, show what a real run measured, explain how a run works, and take a reader through a first run. They stay short, and every figure they show comes from a real run.
+- **Agents** read `docs/agents/` in the repository. These pages describe every file a consumer writes, every field of the config, every check in a record, every message a failed run prints, and every command, exactly and with examples. An agent can set up a run, read its result and fix what failed from these pages, without reading the harness's code.
+
+The site is built from the Markdown in the repository, so a page reads the same on the site, on GitHub and to an agent. The site publishes the pages for agents too, as its reference, because the pages for people link into them. A link to a file that the site does not publish leads to that file on GitHub. The site is published from main whenever its pages change, and a pull request whose site does not build, or that links to a file that does not exist, fails.
 
 A change that alters what a consumer writes, runs or reads updates the pages for agents in the same pull request. A test fails when a field of the config or a check that a record makes is missing from those pages.
 
@@ -12,4 +14,5 @@ AGENTS.md is for an agent that changes the harness itself, and the decision reco
 ## Not chosen
 
 - **One set of pages for both readers**: a page that convinces a person is too thin for an agent to act on, and a page complete enough for an agent buries the reason to use the harness.
-- **A documentation site**: the Markdown pages in the repository are read on GitHub and by agents directly, and a site adds a build to keep working before it adds a reader.
+- **The repository alone, read on GitHub**: a person who arrives without context finds a home page, navigation and search on a site, and a list of files in a repository. The harness needs people to adopt it, so it meets them on a site.
+- **A site with pages of its own**: two copies of a page drift apart, and agents read the repository.

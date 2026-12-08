@@ -1,0 +1,16 @@
+{
+  "name": "mcp-client-tests-site",
+  "private": true,
+  "type": "module",
+  "description": "The docs site on GitHub Pages, built from README.md and docs/ (ADR-011)",
+  "scripts": {
+    "stage": "node stage.mjs",
+    "build": "node stage.mjs && vitepress build",
+    "dev": "node stage.mjs && vitepress dev",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "mermaid": "12.4.1",
+    "vitepress": "1.6.4"
+  }
+}

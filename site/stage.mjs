@@ -1,0 +1,91 @@
+// Copies what the site publishes into src/, the site's source (ADR-011):
+// README.md as the home page, under the hero in hero.md, and every file in
+// docs/. A README.md becomes its folder's index.md. A link to a file that the
+// site does not publish points at that file on GitHub, so every link on the
+// site leads somewhere, and a link to a file that does not exist stops the
+// build. Text between <!-- github-only --> and <!-- /github-only --> in
+// README.md is left out, for what only a reader on GitHub needs.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const site = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(site, "..");
+const out = path.join(site, "src");
+export const github = "https://github.com/vriesdemichael/mcp-client-tests";
+
+// sitePath is where the site publishes a repository file, relative to src/,
+// or null when the site does not publish it.
+export function sitePath(repoPath) {
+  let published;
+  if (repoPath === "README.md") published = "index.md";
+  else if (repoPath.startsWith("docs/")) published = repoPath.slice("docs/".length);
+  else return null;
+  return published.replace(/(^|\/)README\.md$/, "$1index.md");
+}
+
+// rewriteLink is a link of the repository file `from`, as the site's copy of
+// that file writes it.
+function rewriteLink(from, target) {
+  if (/^([a-z][a-z0-9+.-]*:|#)/i.test(target)) return target;
+  const [file, anchor] = target.split("#");
+  const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(from), decodeURIComponent(file)));
+  const hash = anchor === undefined ? "" : "#" + anchor;
+  if (resolved.startsWith("..") || !fs.existsSync(path.join(repo, resolved))) {
+    throw new Error(`${from}: the link ${target} leads to ${resolved}, which does not exist`);
+  }
+  // A folder is its README.md, when it has one.
+  const folder = fs.statSync(path.join(repo, resolved)).isDirectory();
+  const readme = path.posix.join(resolved, "README.md");
+  const page = folder && fs.existsSync(path.join(repo, readme)) ? readme : resolved;
+  const published = folder && page === resolved ? null : sitePath(page);
+  if (published === null) {
+    return `${github}/${folder ? "tree" : "blob"}/main/${resolved}${hash}`;
+  }
+  const relative = path.posix.relative(path.posix.dirname(sitePath(from)), published);
+  return (relative || path.posix.basename(published)) + hash;
+}
+
+// rewriteLinks rewrites the Markdown links and images of the repository file
+// `from`, but not those in code.
+export function rewriteLinks(from, text) {
+  return text
+    .split(/(^```[\s\S]*?^```)/m)
+    .map((chunk, i) => {
+      if (i % 2 === 1) return chunk;
+      const code = [...chunk.matchAll(/`+[^`\n]*?`+/g)].map((m) => [m.index, m.index + m[0].length]);
+      return chunk.replace(/(\]\()([^)\s]+)(\))/g, (whole, open, target, close, at) =>
+        code.some(([start, end]) => at >= start && at < end) ? whole : open + rewriteLink(from, target) + close,
+      );
+    })
+    .join("");
+}
+
+function stage(repoPath) {
+  const target = path.join(out, sitePath(repoPath));
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  if (!repoPath.endsWith(".md")) {
+    fs.copyFileSync(path.join(repo, repoPath), target);
+    return;
+  }
+  let text = fs.readFileSync(path.join(repo, repoPath), "utf8").replace(/\r\n/g, "\n");
+  if (repoPath === "README.md") {
+    text = text.replace(/<!-- github-only -->[\s\S]*?<!-- \/github-only -->\n*/g, "");
+    text = fs.readFileSync(path.join(site, "hero.md"), "utf8").replace(/\r\n/g, "\n") + "\n" + text.replace(/^# .*\n+/, "");
+  }
+  fs.writeFileSync(target, rewriteLinks(repoPath, text));
+}
+
+function filesUnder(dir) {
+  return fs.readdirSync(path.join(repo, dir), { withFileTypes: true }).flatMap((entry) => {
+    const repoPath = path.posix.join(dir, entry.name);
+    return entry.isDirectory() ? filesUnder(repoPath) : [repoPath];
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  fs.rmSync(out, { recursive: true, force: true });
+  const files = ["README.md", ...filesUnder("docs")];
+  for (const file of files) stage(file);
+  console.log(`staged ${files.length} files in ${path.relative(repo, out)}`);
+}

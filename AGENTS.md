@@ -11,7 +11,7 @@ mcp-client-tests runs an MCP server's views in real AI clients, in containers, w
 - **A difference from an expected file is fixed, or accepted with the reason in the change.** Never accept anew to make a run pass, and compare a varying check by status rather than accepting it each time ([ADR-005](docs/adr/005-a-run-is-judged-against-expected-results.md)).
 - **A driver only drives**; the record and the verdict stay in the binary ([ADR-009](docs/adr/009-go-for-the-harness-the-drivers-where-automation-is-strongest.md)).
 - **An assumption that a change adds, lifts, discovers or settles is updated in `docs/assumptions.md`** in the same pull request ([ADR-010](docs/adr/010-every-assumption-is-written-down.md)).
-- **A change to what a consumer writes, runs or reads updates `docs/agents/`** in the same pull request. A test fails when a config field or a check is missing from those pages ([ADR-011](docs/adr/011-docs-for-people-show-why-docs-for-agents-go-in-depth.md)).
+- **A change to what a consumer writes, runs or reads updates `docs/agents/`** in the same pull request. A test fails when a config field or a check is missing from those pages. The site on GitHub Pages is built from README.md and `docs/`, and a link to a file that does not exist fails its build ([ADR-011](docs/adr/011-docs-for-people-show-why-docs-for-agents-go-in-depth.md)).
 
 ## Reviewing a pull request against the decision records
 
@@ -45,7 +45,18 @@ gofmt -l .
 
 The example server under `example/` is a Go module of its own, so `./...` does not reach it. Run `go vet`, `go test -race` and `golangci-lint run` inside `example/` as well.
 
-CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server in every client through the GitHub Action (`.github/workflows/clients.yml`). Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
+CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server in every client through the GitHub Action (`.github/workflows/clients.yml`), and builds the docs site (`.github/workflows/pages.yml`), which it publishes from main. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
+
+To build the docs site as CI does, and look at it at http://localhost:4173/mcp-client-tests/:
+
+```sh
+cd site
+npm ci
+npm run build
+npm run preview
+```
+
+`npm run dev` serves it while you edit `site/`. It stages README.md and `docs/` once when it starts, so run it again after changing them.
 
 To run a client from this source while you work on the harness, `run` builds the image (`clienttests:<hash>`) and runs one client, with a server built for linux/amd64 inside the client's container:
 
@@ -99,3 +110,5 @@ A client needs these pieces. Each one names where it goes.
 | `docs/agents/http-servers.md` | how a consumer gives an HTTP server, what the proxy does, and how sessions are recorded |
 | `docs/agents/` | the docs for an agent that tests a server with the harness: every file, field, check, message and command |
 | `README.md`, `docs/how-it-works.md`, `docs/getting-started.md` | the docs for people: why the harness is worth using, how a run works, and a first run |
+| `site/` | the docs site on GitHub Pages: `stage.mjs` copies README.md and `docs/` into `site/src/`, and VitePress builds it (`.vitepress/config.mts` holds the navigation) |
+| `.github/workflows/pages.yml` | builds the site on pull requests that change the docs, and publishes it from main |
