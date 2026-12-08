@@ -159,7 +159,9 @@ runs:
         CLIENTS: ${{ steps.setup.outputs.clients }}
         CACHE_ROOT: ${{ runner.temp }}/clienttests-cache
       run: |
-        set -uo pipefail
+        # GitHub starts bash with -e. A client that fails must not end its
+        # subshell before its exit code is written and its project is down.
+        set +e -uo pipefail
         logs=$FOLDER/out/logs
         mkdir -p "$logs"
         if [ -n "$COMPOSE_IMAGE" ]; then export CLIENTTESTS_IMAGE=$COMPOSE_IMAGE; fi
