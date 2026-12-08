@@ -135,12 +135,12 @@ the person saw:
 |---|---|
 | Pictures | nothing: the check draws the same picture from four sources, as the showcase does, and shows each drawn or blocked |
 | Full screen | presses Open full screen; did the app fill the window? |
-| Writing in the chat | presses Send a hello; was it sent, left in the message box, or not to be seen? |
-| Telling the model something | the check tells the model a word with `ui/update-model-context`; the person asks the model for it: did it know? |
+| Writing in the chat | presses Send a hello; was it sent, did the app ask first, was it left in the message box, or not to be seen? |
+| Telling the model something | the check tells the model a word with `ui/update-model-context`, then asks the model for it in the best way the app allows: Ask the model for me sends the question as a message (`ui/message`), where the app sends one for a view and the hello was not lost; else Copy the question puts it on the clipboard to paste; else the person types it. Did the model know the word? The way it was asked is `answers.context_via`, and the press is `presses.ask_model` or `presses.copy_question` |
 | Copy and paste | presses Copy a word and pastes it into the check, which compares it |
 | Opening a page | presses Open example.com; did a page open, was the person asked first, or did nothing happen? |
 
-A step the app does not offer says so, and the person moves on. Meanwhile the
+A step the app does not offer says so, and the person moves on. A step that the app may ask the person about first, sending a message or opening a page, waits up to two minutes for the app's answer, says that it waits, and notes in the report how long the app took, since a slow answer is most likely the app asking. Meanwhile the
 check finds out by itself whether its tool calls reach the server, whether
 the app keeps a tool that is the model's alone from views, and whether the
 view is shown the model's arguments. A summary shows all of it, each result as

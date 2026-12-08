@@ -118,6 +118,10 @@ const PROTOCOL_VERSION = "2026-01-26";
 const CONNECT_TIMEOUT_MS = 10000;
 const CHECK_TIMEOUT_MS = 8000;
 const RESULT_WAIT_MS = 6000;
+// How long a step waits for an app that may ask the person first, as Claude
+// Desktop does before it replaces text in the message box, or VS Code before
+// it opens a page.
+const PERSON_TIMEOUT_MS = 120000;
 // An address the page declares nowhere, and which never resolves.
 const UNLISTED = "https://probe-unlisted.invalid";
 // A page reserved for documentation, so the link opens nothing of anyone's.
@@ -393,11 +397,11 @@ const STEPS = [
     offered: () => Boolean(host.capabilities.message),
     action: { label: "Send a hello", run: sendMessage },
     question: "Where did the hello end up?",
-    options: [["sent", "Sent in the chat", "good"], ["in_box", "Waiting in my message box", "partly"], ["not_seen", "I don't see it", "bad"]],
+    options: [["sent", "Sent in the chat", "good"], ["asked_first", "It asked me first", "good"], ["in_box", "Waiting in my message box", "partly"], ["not_seen", "I don't see it", "bad"]],
   },
   {
     id: "context", title: "Telling the model something", icon: "spark",
-    lead: "An app can quietly tell the model something, without a message in the chat.",
+    lead: "An app can quietly tell the model something, without a message in the chat. The check has just told the model a word: now ask the model for it.",
     offered: () => Boolean(host.capabilities.updateModelContext),
     enter: tellModel,
     question: () => "Did it answer “" + word.context + "”?",
@@ -432,10 +436,26 @@ async function displayMode(mode, press) {
   }
 }
 
+// personal sends a request that the app may first ask the person about, and
+// gives them time to answer. It shows that it waits while it does, and notes
+// how long the app took, since a slow answer is most likely the app asking.
+async function personal(method, params) {
+  const started = performance.now();
+  state.waiting = true;
+  render();
+  try {
+    const answer = await tried(method, params, PERSON_TIMEOUT_MS);
+    const seconds = Math.round((performance.now() - started) / 1000);
+    return { answer, note: seconds >= 2 ? "answered after " + seconds + " s: the app may have asked the person first" : "" };
+  } finally {
+    state.waiting = false;
+  }
+}
+
 async function sendMessage() {
   try {
-    const answer = await tried("ui/message", { role: "user", content: [{ type: "text", text: MESSAGE }] });
-    report.presses.message = answer.isError ? row("not here", "", "the host refused it") : row("works");
+    const { answer, note } = await personal("ui/message", { role: "user", content: [{ type: "text", text: MESSAGE }] });
+    report.presses.message = answer.isError ? row("not here", "", "the host refused it") : row("works", "", note);
   } catch (error) {
     report.presses.message = row("not here", "", why(error, "ui/message"));
   }
@@ -452,6 +472,73 @@ async function tellModel() {
   }
 }
 
+// The question the person asks the model for the word. The check asks it
+// for them in the best way the app allows: as a message, where the app sends
+// one for a view and did not fail to before; else on the clipboard, to paste;
+// else as text to type. The way it went is part of the report.
+const QUESTION = "What is the word from the client check?";
+
+function canAskByMessage() {
+  if (!host.capabilities.message || state.messageAskFailed) return false;
+  const sent = report.presses.message;
+  return report.answers.message !== "not_seen" && !(sent && sent.status === "not here");
+}
+
+async function askByMessage() {
+  try {
+    const { answer, note } = await personal("ui/message", { role: "user", content: [{ type: "text", text: QUESTION }] });
+    if (answer.isError) throw new Error("the host refused it");
+    report.presses.ask_model = row("works", "", note);
+    report.answers.context_via = "message";
+    state.asked = "message";
+  } catch (error) {
+    report.presses.ask_model = row("not here", "", why(error, "ui/message"));
+    state.messageAskFailed = true;
+  }
+}
+
+async function copyQuestion() {
+  try {
+    await navigator.clipboard.writeText(QUESTION);
+    report.presses.copy_question = row("works");
+    report.answers.context_via = "clipboard";
+    state.asked = "clipboard";
+  } catch (error) {
+    report.presses.copy_question = row("not here", "", (error && error.name) || "no clipboard");
+    state.copyFailed = true;
+  }
+}
+
+function askPart() {
+  const press = (run) => async () => {
+    // Started before anything waits, so the press still counts as the
+    // person's gesture.
+    const running = run();
+    await running;
+    render();
+    saveSoon();
+  };
+  let action = null;
+  let said = null;
+  if (state.waiting) {
+    // The waiting line says what happens; no second press meanwhile.
+  } else if (state.asked === "message") {
+    said = "Asked. If the question waits in your message box, send it.";
+  } else if (state.asked === "clipboard") {
+    said = "Copied. Paste the question in the chat and send it.";
+  } else if (canAskByMessage()) {
+    action = el("button", { class: "primary", type: "button", onclick: press(askByMessage) }, "Ask the model for me");
+  } else if (!state.copyFailed) {
+    action = el("button", { class: "primary", type: "button", onclick: press(copyQuestion) }, "Copy the question");
+  }
+  return el("div", {},
+    action ? el("div", { class: "row" }, action) : el("div", { hidden: true }),
+    waitingLine(),
+    said ? el("div", { class: "said" }, icon("check", 18), el("span", {}, said)) :
+      !action && !state.waiting ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "partly" }, "This app didn't let the check ask for you or copy the question, so type it in the chat yourself.")) : el("div", { hidden: true }),
+    el("p", { class: "ask" }, (state.asked || state.waiting ? "The question: " : action ? "Or ask it yourself: " : "Ask: ") + "“" + QUESTION + "”"));
+}
+
 async function copyWord() {
   try {
     await navigator.clipboard.writeText(word.clipboard);
@@ -463,8 +550,8 @@ async function copyWord() {
 
 async function openLink() {
   try {
-    const answer = await tried("ui/open-link", { url: LINK });
-    report.presses.link_own_scheme = answer.isError ? row("not here", "https", "the host refused it") : row("works", "https");
+    const { answer, note } = await personal("ui/open-link", { url: LINK });
+    report.presses.link_own_scheme = answer.isError ? row("not here", "https", "the host refused it") : row("works", "https", note);
   } catch (error) {
     report.presses.link_own_scheme = row("not here", "https", why(error, "ui/open-link"));
   }
@@ -674,6 +761,9 @@ function options(step) {
 function answer(event) {
   const button = event.currentTarget;
   report.answers[button.dataset.step] = button.dataset.answer;
+  // An answer about the word, given without the check asking or copying,
+  // means the person typed the question.
+  if (button.dataset.step === "context" && !report.answers.context_via) report.answers.context_via = "typed";
   render();
   saveSoon();
 }
@@ -700,6 +790,12 @@ function clipboardPart() {
       el("button", { class: "quiet", type: "button", onclick: () => { report.answers.clipboard = "could_not"; saveSoon(); go(state.at + 1); } }, "Nothing pastes"));
 }
 
+function waitingLine() {
+  return state.waiting
+    ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "off" }, "Waiting for " + hostName() + ". If it asks you something, answer it there."))
+    : el("div", { hidden: true });
+}
+
 function stepView(step) {
   const offered = step.offered();
   const parts = [el("div", { class: "icon" }, icon(step.icon, 22)), el("h2", {}, step.title), el("p", { class: "lead" }, step.lead)];
@@ -707,7 +803,7 @@ function stepView(step) {
     parts.push(el("div", { class: "said" }, el("span", { class: "result", "data-kind": "off" }, hostName() + " doesn't offer this to apps.")));
   } else {
     if (step.id === "pictures") parts.push(picturesDemo());
-    if (step.id === "context") parts.push(el("p", { class: "ask" }, "Ask the model: “What is the word from the client check?”"));
+    if (step.id === "context") parts.push(askPart());
     if (step.id === "fullscreen" && host.mode === "fullscreen") {
       parts.push(el("div", { class: "row" }, el("button", { class: "primary", type: "button", onclick: async () => { await displayMode("inline", "inline"); render(); } }, "Back to the chat")));
     } else if (step.action) {
@@ -722,7 +818,7 @@ function stepView(step) {
           render();
           saveSoon();
         },
-      }, step.action.label)));
+      }, step.action.label)), waitingLine());
     }
     if (step.id === "clipboard") parts.push(clipboardPart());
     if (step.options && (did[step.id] || !step.action)) parts.push(options(step));
