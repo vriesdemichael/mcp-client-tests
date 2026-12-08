@@ -2,8 +2,12 @@
 // README.md as the home page, and every file in docs/. A README.md becomes its folder's index.md. A link to a file that the
 // site does not publish points at that file on GitHub, so every link on the
 // site leads somewhere, and a link to a file that does not exist stops the
-// build. Text between <!-- github-only --> and <!-- /github-only --> in
-// README.md is left out, for what only a reader on GitHub needs.
+// build. Text between <!-- github-only --> and <!-- /github-only --> is left
+// out, for what only a reader on GitHub needs. Then `clienttests compat`
+// (compat.go) makes the compatibility pages from the probe's results: it
+// fills the table into the staged docs/compatibility/README.md, and writes a
+// page for each row beside it.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,9 +75,11 @@ function stage(repoPath) {
     fs.copyFileSync(path.join(repo, repoPath), target);
     return;
   }
-  let text = fs.readFileSync(path.join(repo, repoPath), "utf8").replace(/\r\n/g, "\n");
+  let text = fs
+    .readFileSync(path.join(repo, repoPath), "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/<!-- github-only -->[\s\S]*?<!-- \/github-only -->\n*/g, "");
   if (repoPath === "README.md") {
-    text = text.replace(/<!-- github-only -->[\s\S]*?<!-- \/github-only -->\n*/g, "");
     // The page's title is the README's heading; the browser's tab says more.
     // Without the outline beside it, the run's table has the room it needs.
     text = "---\ntitleTemplate: tests MCP Apps views in real clients\naside: false\n---\n\n" + text;
@@ -93,4 +99,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files = ["README.md", ...filesUnder("docs")];
   for (const file of files) stage(file);
   console.log(`staged ${files.length} files in ${path.relative(repo, out)}`);
+  // The links into the probe's files name the commit that the site is built
+  // from, when CI gives one, so the lines they point at are the page's.
+  execFileSync(
+    "go",
+    ["run", ".", "compat", "-folder", "probe", "-out", path.join(out, "compatibility"), "-repo", github, "-ref", process.env.GITHUB_SHA || "main"],
+    { cwd: repo, stdio: "inherit" },
+  );
 }

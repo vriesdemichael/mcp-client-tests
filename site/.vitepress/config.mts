@@ -18,6 +18,10 @@ const records = fs
     link: "/adr/" + name.replace(/\.md$/, ""),
   }));
 
+// The compatibility pages' rows, which `clienttests compat` lists when
+// stage.mjs makes the pages (compat.go).
+const compatibilityRows = JSON.parse(fs.readFileSync(path.join(repo, "site/src/compatibility/rows.json"), "utf8"));
+
 export default defineConfig({
   title: "mcp-client-tests",
   description:
@@ -47,6 +51,7 @@ export default defineConfig({
     nav: [
       { text: "Getting started", link: "/getting-started" },
       { text: "How it works", link: "/how-it-works" },
+      { text: "View compatibility", link: "/compatibility/", activeMatch: "^/compatibility/" },
       { text: "Reference", link: "/agents/" },
     ],
     sidebar: [
@@ -56,6 +61,13 @@ export default defineConfig({
           { text: "What it does", link: "/" },
           { text: "How it works", link: "/how-it-works" },
           { text: "Getting started", link: "/getting-started" },
+        ],
+      },
+      {
+        text: "View compatibility",
+        items: [
+          { text: "What each client lets a view do", link: "/compatibility/" },
+          { text: "The rows", collapsed: true, items: compatibilityRows },
         ],
       },
       {

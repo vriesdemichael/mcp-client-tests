@@ -292,11 +292,14 @@ func surfaceExchanges(all []exchange, after, end time.Time) []exchange {
 	return out
 }
 
+// ConnectionGroup is the heading of the connection checks.
+const ConnectionGroup = "Connection"
+
 // connectionChecks are what the client told the server about itself: in
 // initialize, or, in the stateless protocol (2026-07-28), in the _meta of
 // each request. A client may connect more than once; the last word counts.
 func connectionChecks(inSurface []exchange) []Check {
-	const group = "Connection"
+	const group = ConnectionGroup
 	// What each connection was told, the last word of each; a client may
 	// start a server process for work of its own that declares less, such as
 	// Codex after a view's call, so views count as declared when any

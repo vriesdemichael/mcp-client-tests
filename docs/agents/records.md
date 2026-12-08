@@ -288,7 +288,7 @@ An expected file holds what one client surface is expected to measure. `verify -
 
 ### The history of earlier client versions
 
-A consumer folder may keep the expected files of the client versions that it ran before, in a folder `history/` beside `expected/`. Make the folder, empty, to turn this on; without it, nothing is kept. The harness's probe keeps its history so.
+A consumer folder may keep the expected files of the client versions that it ran before, in a folder `history/` beside `expected/`. Make the folder, empty, to turn this on; without it, nothing is kept. The harness's probe keeps its history so, and its compatibility pages show it ([View compatibility](../compatibility/README.md)).
 
 When `verify -accept` writes an expected file whose client version differs from the version of the file it replaces, it first copies the old file, unchanged, to `history/<client>/<version>/<client>-<surface>.json`, and prints `kept <path>`. A character of the version that a file system may refuse, such as the colon of a Debian epoch, is `_` in the folder's name. A file that the history already holds for that version is replaced. `drift move` keeps the history in the same way when it moves a pin ([releases.md](releases.md#how-the-pins-move)).
 

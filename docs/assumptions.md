@@ -104,3 +104,13 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | A run pulls the released image from GHCR without signing in, so the package on GHCR is public. | limit |
 | A run's folder is emptied when the client's container starts, and its files are written as root. Claude Desktop's and Claude Code's drivers run as a user of their own and make the folder writable by everyone. On Linux the host's folder is owned by root, and for those two clients anyone can write to it. | to lift |
 | A few waits on a client's interface are fixed, before a step: Codex's start, its first-run questions and a new chat. | to lift |
+
+## The compatibility pages
+
+| Assumption | Status |
+|---|---|
+| The pages show the probe's expected files: the results that a pull request accepted at the pinned versions, not the latest run. | limit |
+| A version's results in the history are what the probe of that time measured. A row that the probe added later has no value at the older versions, and a row whose measurement changed later is not measured again at them. | limit |
+| The history keeps a version's results when its expected files move to another version through `drift move` or `verify -accept`. A version written into an expected file by hand moves without keeping the old file. | limit |
+| The table holds the connection checks, the host rows, and the checks of the probe's first scenario apart from its expectations. The other scenarios' checks are in the expected files only. | limit |
+| An expected file names its client's mode as the client's driver gives it. `verify` compares the mode only where the file names one, so an expected file without a mode is not judged by it. | limit |

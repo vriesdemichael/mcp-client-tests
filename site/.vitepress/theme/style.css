@@ -42,3 +42,132 @@
     display: none !important;
   }
 }
+
+/* The compatibility pages (compat.go). A status is a mark and a word in the
+ * colours of the probe's own view (probe/page.html), so colour is never the
+ * only signal. A table wider than the page scrolls inside its own box, as
+ * every table here does, and keeps its row names in sight. */
+:root {
+  --compat-works: #1a7f37;
+  --compat-partly: #9a6700;
+  --compat-not-here: #b42318;
+}
+
+.dark {
+  --compat-works: #3fb950;
+  --compat-partly: #d29922;
+  --compat-not-here: #f85149;
+}
+
+.vp-doc .compat-table th,
+.vp-doc .compat-table td,
+.vp-doc .compat-versions th,
+.vp-doc .compat-versions td {
+  padding: 6px 8px;
+  vertical-align: top;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.vp-doc .compat-table thead th {
+  min-width: 7em;
+  font-weight: 600;
+  text-align: left;
+}
+
+.vp-doc .compat-table th[scope="row"],
+.vp-doc .compat-table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 8em;
+  max-width: 11em;
+  background-color: var(--vp-c-bg);
+  box-shadow: inset -1px 0 0 var(--vp-c-divider);
+  font-weight: 500;
+  text-align: left;
+}
+
+.vp-doc .compat-table tr:nth-child(2n) th[scope="row"] {
+  background-color: var(--vp-c-bg-soft);
+}
+
+.vp-doc .compat-versions th[scope="row"] {
+  min-width: 10em;
+  max-width: 20em;
+  font-weight: 500;
+  text-align: left;
+}
+
+/* A row's page has the room for each value in full, on a line of its own. */
+.vp-doc .compat-versions td {
+  min-width: 10em;
+  width: 50%;
+}
+
+.vp-doc .compat-versions .compat-value {
+  display: block;
+  margin-top: 4px;
+}
+
+.vp-doc .compat-version,
+.vp-doc .compat-mode {
+  display: block;
+}
+
+.vp-doc .compat-mode {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--vp-c-text-2);
+}
+
+.vp-doc a.compat-status {
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* A value or a surface is text, in the colour of text, so that it never
+ * reads as a status. */
+.vp-doc .compat-table code,
+.vp-doc .compat-versions code {
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc .compat-value {
+  overflow-wrap: anywhere;
+}
+
+.vp-doc [data-status="works"] {
+  color: var(--compat-works);
+}
+
+.vp-doc [data-status="partly"] {
+  color: var(--compat-partly);
+}
+
+.vp-doc [data-status="not here"],
+.vp-doc [data-status="fails"] {
+  color: var(--compat-not-here);
+}
+
+.vp-doc [data-status="untested"],
+.vp-doc .compat-none {
+  color: var(--vp-c-text-2);
+}
+
+/* On a phone the row names take less of the width, so more than one client
+ * surface is in sight beside them. */
+@media (max-width: 639px) {
+  .vp-doc .compat-table th[scope="row"],
+  .vp-doc .compat-table thead th:first-child {
+    min-width: 7em;
+    max-width: 8.5em;
+  }
+
+  .vp-doc .compat-table thead th {
+    min-width: 7.5em;
+  }
+}

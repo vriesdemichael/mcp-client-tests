@@ -3,7 +3,9 @@ name: Pages
 # The docs site (ADR-011): built on every pull request, which fails on a
 # link to a file that does not exist, also when the pull request moves a file
 # that the docs link to, and published to GitHub Pages from main when the
-# docs change.
+# docs change. Its compatibility pages are made from the probe's results by
+# `clienttests compat` while it builds (ADR-012), so it needs Go, and it is
+# published again when those results or their generator change.
 on:
   pull_request:
     branches:
@@ -15,6 +17,10 @@ on:
       - README.md
       - docs/**
       - site/**
+      - probe/expected/**
+      - probe/history/**
+      - probe/clienttests.json
+      - compat.go
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -33,6 +39,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

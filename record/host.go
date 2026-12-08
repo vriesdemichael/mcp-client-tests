@@ -10,8 +10,8 @@ import (
 	"github.com/vriesdemichael/mcp-client-tests/scripted"
 )
 
-// hostGroup holds the rows a view's report of its host makes.
-const hostGroup = "What the host lets a view do"
+// HostGroup is the heading of the rows a view's report of its host makes.
+const HostGroup = "What the host lets a view do"
 
 // hostLabels name the rows a view's report of its host makes, by id. Every
 // reader takes its labels from here, so where the probe, bb's diagnose page
@@ -73,7 +73,7 @@ var declaredCapabilities = []string{"serverTools", "serverResources", "openLinks
 type hostRows []Check
 
 func (rows *hostRows) add(id string, status Status, value, note string) {
-	*rows = append(*rows, Check{ID: "host." + id, Label: hostLabels[id], Group: hostGroup, Status: status, Value: value, Note: note})
+	*rows = append(*rows, Check{ID: "host." + id, Label: hostLabels[id], Group: HostGroup, Status: status, Value: value, Note: note})
 }
 
 // hostChecks read a view's own report of its host, by the reader its shape
