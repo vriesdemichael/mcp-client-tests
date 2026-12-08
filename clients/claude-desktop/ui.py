@@ -9,7 +9,7 @@ element, the views' frames from other origins included.
     ui.py press-target NAME         press the layout's target NAME if it is there (exit 1 if not)
     ui.py press-in-view BUTTON [TEXT]  press a button in the last view that shows TEXT
     ui.py views [SECONDS]           the text the conversation's views drew
-    ui.py view-image FILE           the image of the last view and its tool call, as drawn
+    ui.py view-image FILE SURFACE   the image of the last view and its tool call, as drawn
     ui.py note LABEL                with DRIVE=calibrate, the screenshot and tree now
     ui.py evidence STEM             STEM.png and STEM.atspi.txt
     ui.py dump FILE | find SPEC | wait SPEC [SECONDS] | press SPEC
@@ -384,9 +384,16 @@ def dump_tree(path):
 
 
 def screenshot(path):
-    """The whole screen, at CSS pixels: the screen has SCALE device pixels to
-    a CSS pixel (driver.sh)."""
-    subprocess.run(["import", "-window", "root", "-resize", f"{100 / SCALE:g}%", "-depth", "8", path], check=False, stderr=subprocess.DEVNULL)
+    """The app's window, or the whole screen before there is one, at CSS
+    pixels: the screen has SCALE device pixels to a CSS pixel, and is taller
+    than the window, so that the window can grow for the image of a view
+    (driver.sh)."""
+    crop = []
+    window = app_window()
+    if window is not None:
+        g = window[1]
+        crop = ["-crop", f"{g['WIDTH']}x{g['HEIGHT']}+{g['X']}+{g['Y']}", "+repage"]
+    subprocess.run(["import", "-window", "root", *crop, "-resize", f"{100 / SCALE:g}%", "-depth", "8", path], check=False, stderr=subprocess.DEVNULL)
 
 
 # ---- the image of a view
@@ -464,19 +471,20 @@ def line_above(view, turn):
     return None, None
 
 
-def wheel_into_sight(boxes, ratio, area, stable):
+def wheel_into_sight(boxes, ratio, area, stable, top_of, bottom_of):
     """Scrolls the conversation with the mouse wheel until the top of the
-    area is in sight, with an eighth of the pane above it, as a person would
-    scroll. AT-SPI's own scroll_to scrolls too, but the app's main process
+    area is in sight, below what top_of says is the top of the conversation
+    in sight, as a person would scroll. AT-SPI's own scroll_to scrolls too, but the app's main process
     then crashes when the Code tab next starts a session. The wheel turns
-    over the middle of the last box (the pane), and the pointer then leaves
-    the window, so that nothing shows only because it is pointed at. Returns
-    the boxes measured after, or None when the view kept moving."""
-    px, py, pw, ph = boxes[-1]
-    cx, cy = round((px + pw / 2) * ratio), round((py + ph / 2) * ratio)
+    over the middle of the last bound (the pane), above what bottom_of says is
+    drawn over the conversation, and the pointer then leaves the window, so
+    that nothing shows only because it is pointed at. Returns the boxes
+    measured after, or None when the view kept moving."""
+    px, py, pw, ph = boxes[-2]
+    cx, cy = round((px + pw / 2) * ratio), round((py + min(ph, bottom_of(boxes) - py) / 2) * ratio)
     for _ in range(40):
         _, y1, _, _ = area(boxes)
-        if y1 >= py + ph / 8:
+        if y1 >= top_of(boxes):
             break
         xdotool("mousemove", cx, cy, "click", "4")
         boxes = stable()
@@ -486,23 +494,71 @@ def wheel_into_sight(boxes, ratio, area, stable):
     return stable() if boxes is not None else None
 
 
-def view_image(path):
+def app_window():
+    """The app's main window on the X screen: its id and geometry, the
+    largest visible window named Claude."""
+    found = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", f"^{WINDOW}$"],
+                           capture_output=True, text=True, check=False).stdout.split()
+    best = None
+    for wid in found:
+        shown = subprocess.run(["xdotool", "getwindowgeometry", "--shell", wid], capture_output=True, text=True, check=False).stdout
+        geometry = dict(re.findall(r"^(\w+)=(\d+)$", shown, re.M))
+        if not all(k in geometry for k in ("X", "Y", "WIDTH", "HEIGHT")):
+            continue
+        g = {k: int(geometry[k]) for k in ("X", "Y", "WIDTH", "HEIGHT")}
+        if best is None or g["WIDTH"] * g["HEIGHT"] > best[1]["WIDTH"] * best[1]["HEIGHT"]:
+            best = (wid, g)
+    return best
+
+
+def cover_top(surface, ratio):
+    """The top of the composer's card, which the app draws over the bottom
+    of the conversation: the highest ancestor of the surface's composer (the
+    layout's composer) that is no taller than a card. None when there is no
+    composer."""
+    spec = layout().get("composer", {}).get(surface)
+    node = find(Spec.of(spec)) if spec else None
+    if node is None:
+        return None
+    try:
+        _, top, _, height = extents(node)
+    except Exception:  # noqa: BLE001 - gone while it was read
+        return None
+    if height <= 0:
+        return None
+    card = 300 * SCALE / ratio
+    parent = node.get_parent()
+    while parent is not None and role_of(parent) not in ("frame", "application", ""):
+        try:
+            _, y, _, h = extents(parent)
+        except Exception:  # noqa: BLE001
+            break
+        if h > card:
+            break
+        top = min(top, y)
+        parent = parent.get_parent()
+    return top
+
+
+def view_image(path, surface):
     """Writes the image of the conversation's last view as the app drew it:
-    the part of the view's turn that holds it, from its top, where the line
-    of the tool call is, down to the view's bottom, with a margin, inside
-    the conversation and nothing else of the window. The turn and what bounds it are the view's ancestors
-    that the layout's view-image names. Returns why it wrote no image, or ""
-    when it wrote one."""
+    from the line of the tool call just above the view down to the view's
+    bottom, with a margin, inside the conversation and above the composer,
+    which the app draws over the conversation's bottom. The turn and what
+    bounds it are the view's ancestors that the layout's view-image names.
+    When the conversation is too short for the line and the whole view, the
+    window is made taller for the image and put back after. Returns what it
+    wrote, or why it wrote no image."""
     conf = layout().get("view-image")
     if not conf:
-        return "the layout file has no view-image"
+        return "no image: the layout file has no view-image"
     drawn = [v for v in views() if view_text(v)]
     if not drawn:
-        return "no view drew text"
+        return "no image: no view drew text"
     view = drawn[-1]
     turn, part = ancestor_and_child(view, Spec.of(conf["turn"]))
     if turn is None:
-        return f"the view has no ancestor {Spec.of(conf['turn'])} (layout view-image turn)"
+        return f"no image: the view has no ancestor {Spec.of(conf['turn'])} (layout view-image turn)"
     # The line of the call is drawn just before the view's branch of the
     # turn. The turn can hold more before it, such as a notice of the app's,
     # which the image leaves out. Without such a line, the image starts at
@@ -510,19 +566,35 @@ def view_image(path):
     line, branch = line_above(view, Spec.of(conf["turn"]))
     if line is None:
         line, branch = part, part
-    bounds = []
+    found = []
     for within in conf.get("within", []):
         node = ancestor(view, Spec.of(within))
         if node is None:
-            return f"the view has no ancestor {Spec.of(within)} (layout view-image within)"
-        bounds.append(node)
+            return f"no image: the view has no ancestor {Spec.of(within)} (layout view-image within)"
+        found.append(node)
+    # What bounds the conversation in sight: the first of within and every
+    # ancestor up to the last. Its scroller is one of them, below the
+    # conversation's header, so the highest top and the lowest bottom among
+    # them are what is in sight.
+    bounds = found[:1]
+    if found:
+        parent = found[0].get_parent()
+        while parent is not None and role_of(parent) not in ("frame", "application", ""):
+            bounds.append(parent)
+            if Spec.of(conf["within"][-1]).matches(parent):
+                break
+            parent = parent.get_parent()
+    ratio = screen_pixels(view)
+    # The margin is in CSS pixels; an extent's pixel is SCALE / ratio of one.
+    margin = VIEW_MARGIN * SCALE / ratio
 
     def measure():
-        return [extents(view), extents(line), extents(branch)] + [extents(b) for b in bounds]
+        cover = cover_top(surface, ratio)
+        return [extents(view), extents(line), extents(branch)] + [extents(b) for b in bounds] + [(0, cover if cover is not None else 10 ** 9, 0, 0)]
 
     def stable():
         """Measures until two measures a moment apart agree, so a view that
-        still moves after a scroll is not cut."""
+        still moves after a scroll or a resize is not cut."""
         last = measure()
         deadline = time.time() + 10
         while time.time() < deadline:
@@ -535,37 +607,86 @@ def view_image(path):
 
     def area(boxes):
         (vx, vy, vw, vh), (lx, ly, lw, lh), (bx, by, bw, bh) = boxes[:3]
-        x1, y1 = min(vx, lx, bx), min(vy, ly)
-        x2, y2 = max(vx + vw, lx + lw, bx + bw), vy + vh
-        return x1, y1, x2, y2
+        return min(vx, lx, bx), min(vy, ly) - margin, max(vx + vw, lx + lw, bx + bw), vy + vh + margin
 
-    def inside(x1, y1, x2, y2, boxes):
-        return all(bx <= x1 and by <= y1 and x2 <= bx + bw and y2 <= by + bh for bx, by, bw, bh in boxes[3:])
+    def top_of(boxes):
+        return max([by for _, by, _, bh in boxes[3:-1] if bh > 0] + [0])
+
+    def bottom_of(boxes):
+        """The lowest point of the conversation that nothing is drawn over:
+        the bottom of every bound, and the top of the composer's card."""
+        return min([by + bh for _, by, _, bh in boxes[3:-1] if bh > 0] + [boxes[-1][1] - margin])
+
+    def inside(boxes):
+        _, y1, _, y2 = area(boxes)
+        return y1 >= top_of(boxes) and y2 <= bottom_of(boxes)
 
     boxes = stable()
     if boxes is None or boxes[0][2] <= 0 or boxes[0][3] <= 0:
-        return "the view has no size, or kept moving"
-    ratio = screen_pixels(view)
-    if not inside(*area(boxes), boxes):
-        boxes = wheel_into_sight(boxes, ratio, area, stable)
-        if boxes is None:
-            return "the view kept moving after it was scrolled to"
-    x1, y1, x2, y2 = area(boxes)
-    bottom = y2
-    # The margin is in CSS pixels; an extent's pixel is SCALE / ratio of one.
-    margin = VIEW_MARGIN * SCALE / ratio
-    x1, y1, x2, y2 = x1 - margin, y1 - margin, x2 + margin, y2 + margin
-    for bx, by, bw, bh in boxes[3:]:
-        x1, y1, x2, y2 = max(x1, bx), max(y1, by), min(x2, bx + bw), min(y2, by + bh)
-    if x2 <= x1 or y2 <= y1:
-        return "the view is outside the conversation"
-    whole = "/tmp/view-window.png"
-    subprocess.run(["import", "-window", "root", whole], check=False, stderr=subprocess.DEVNULL)
-    x, y, w, h = (round(v * ratio) for v in (x1, y1, x2 - x1, y2 - y1))
-    cut = subprocess.run(["convert", whole, "-crop", f"{w}x{h}+{x}+{y}", "+repage", path], capture_output=True, text=True, check=False)
-    if cut.returncode != 0:
-        return f"ImageMagick could not cut the image: {cut.stderr.strip()[:200]}"
-    return "written, cut at the conversation's bottom edge" if y2 < bottom else ""
+        return "no image: the view has no size, or kept moving"
+    grown = None
+    try:
+        _, y1, _, y2 = area(boxes)
+        # Tall enough for the whole conversation, when the screen has room:
+        # then nothing below the view is out of sight, and the app draws no
+        # button to scroll down over it.
+        feed_height = boxes[3][3] if len(boxes) > 4 else 0
+        need = max(y2 - y1, feed_height) - (bottom_of(boxes) - top_of(boxes))
+        window = app_window() if need > 0 else None
+        if window is not None:
+            # Made taller for the image, and put back after, so the next
+            # scenario runs in the window as before.
+            wid, g = window
+            screen = subprocess.run(["xdotool", "getdisplaygeometry"], capture_output=True, text=True, check=False).stdout.split()
+            screen_height = int(screen[1]) if len(screen) == 2 else g["Y"] + g["HEIGHT"]
+            height = min(g["HEIGHT"] + round(need * ratio) + round(300 * SCALE), screen_height)
+            top = min(g["Y"], screen_height - height)
+            grown = window
+            xdotool("windowmove", wid, g["X"], top)
+            xdotool("windowsize", wid, g["WIDTH"], height)
+            boxes = stable()
+            if boxes is None:
+                return "no image: the view kept moving when the window grew"
+        if not inside(boxes):
+            boxes = wheel_into_sight(boxes, ratio, area, stable, top_of, bottom_of)
+            if boxes is None:
+                return "no image: the view kept moving after it was scrolled to"
+        view_box, line_box = boxes[0], boxes[1]
+        x1, y1, x2, y2 = area(boxes)
+        x1, x2 = x1 - margin, x2 + margin
+        for bx, by, bw, bh in boxes[3:-1]:
+            if bw > 0:
+                x1, x2 = max(x1, bx), min(x2, bx + bw)
+        y1, y2 = max(y1, top_of(boxes)), min(y2, bottom_of(boxes))
+        if x2 <= x1 or y2 <= y1:
+            return "no image: the view is outside the conversation"
+        whole = "/tmp/view-window.png"
+        subprocess.run(["import", "-window", "root", whole], check=False, stderr=subprocess.DEVNULL)
+        x, y, w, h = (round(v * ratio) for v in (x1, y1, x2 - x1, y2 - y1))
+        cut = subprocess.run(["convert", whole, "-crop", f"{w}x{h}+{x}+{y}", "+repage", path], capture_output=True, text=True, check=False)
+        if cut.returncode != 0:
+            return f"no image: ImageMagick could not cut the image: {cut.stderr.strip()[:200]}"
+        # What the image leaves out, said as it is, in CSS pixels.
+        notes = []
+        css = ratio / SCALE
+        if y1 > line_box[1] + 1:
+            notes.append("cut: the call's line is above the conversation's top")
+        if y2 < view_box[1] + view_box[3] - 1:
+            notes.append(f"cut: the conversation shows {round(max(0, y2 - view_box[1]) * css)} of the view's {round(view_box[3] * css)} px")
+        return "written; " + "; ".join(notes) if notes else "written"
+    finally:
+        if grown is not None:
+            wid, g = grown
+            xdotool("windowsize", wid, g["WIDTH"], g["HEIGHT"])
+            xdotool("windowmove", wid, g["X"], g["Y"])
+            # Back at its size once the app's page is as tall as the window.
+            deadline = time.time() + 10
+            while time.time() < deadline:
+                again = app_window()
+                if again is not None and again[1]["HEIGHT"] == g["HEIGHT"]:
+                    break
+                time.sleep(0.2)
+            stable()
 
 
 def evidence(stem):
@@ -811,13 +932,16 @@ def main(argv):
         # The image is for people: whatever stops it costs the image, never
         # the run, so this always exits 0 and says what it did.
         try:
-            why = view_image(args[0])
+            why = view_image(args[0], args[1] if len(args) > 1 else "chat")
         except Exception as error:  # noqa: BLE001
-            why = str(error) or type(error).__name__
-        print(why or "written")
+            why = "no image: " + (str(error) or type(error).__name__)
+        print(why)
         return 0
     if command == "note":
         note(args[0], args[1] if len(args) > 1 else "")
+        return 0
+    if command == "shot":
+        screenshot(args[0])
         return 0
     if command == "evidence":
         evidence(args[0])

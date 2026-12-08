@@ -27,9 +27,10 @@ SERVER=$(node -e 'console.log(require("/opt/clienttests/clienttests.json").serve
 APP=$CLIENTTESTS_CLIENT_DIR/usr/lib/claude-desktop/claude-desktop
 VERSION=$CLIENTTESTS_CLIENT_VERSION
 TAB=$(printf '\t')
-# SCALE device pixels to a CSS pixel, on a screen SCALE times 1400x900, so
+# SCALE device pixels to a CSS pixel, on a screen SCALE times 1400x2400, so
 # the window keeps its size in CSS pixels and a view's image is sharp. The
-# screenshots of the whole screen stay at 1400x900.
+# screen is taller than the window, so that the window can grow for the image
+# of a view (ui.py view-image). Screenshots are of the window, at CSS pixels.
 export DISPLAY=:99 OUT=/out SCALE=2
 LAYOUT=$HERE/layout-$VERSION.json
 if [ ! -f "$LAYOUT" ]; then
@@ -39,7 +40,7 @@ fi
 export LAYOUT
 
 $CT model -addr 127.0.0.1:18080 -server "$SERVER" -log /out/model.jsonl 2>/out/model.err &
-Xvfb :99 -screen 0 $((1400 * SCALE))x$((900 * SCALE))x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb :99 -screen 0 $((1400 * SCALE))x$((2400 * SCALE))x24 -nolisten tcp >/dev/null 2>&1 &
 i=0; while [ ! -e /tmp/.X11-unix/X99 ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done
 openbox >/dev/null 2>&1 &
 # One session bus for the app, the keyring, the accessibility bus and ui.py.
@@ -54,7 +55,7 @@ $CT scenarios > /tmp/scenarios.tsv
 : > /tmp/ran
 
 ui() { python3 -W ignore $HERE/ui.py "$@" </dev/null; }
-shot() { import -window root -resize $((100 / SCALE))% -depth 8 "/out/$1.png" 2>/dev/null; }
+shot() { ui shot "/out/$1.png"; }
 # How many turns the model ended (Done, or no tool offered): the binary reads its log
 # (ADR-009).
 done_count() { $CT wait -log /out/model.jsonl -done 0 -timeout 0s; }
@@ -120,7 +121,9 @@ finish() {
   # The image of the last view, with its tool call, as the app drew it: once
   # the scenario has ended, so nothing that taking it sets off counts in the
   # record. ui.py writes no image, and says why, when it cannot find the area.
-  echo "$surface $scenario view image: $(ui view-image "/out/$scenario-$surface.view.png")" >&2
+  imaged=$(ui view-image "/out/$scenario-$surface.view.png" "$surface")
+  echo "$imaged" > "/out/$scenario-$surface.view-image.txt"
+  echo "$surface $scenario view image: $imaged" >&2
 }
 
 # run_surface SURFACE: each scenario in a conversation of its own.

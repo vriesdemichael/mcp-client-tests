@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // ScenarioScreenshot is the path of the screenshot that a run's folder holds
@@ -62,4 +63,16 @@ func StopScreenshots(dir string) []string {
 func fileExists(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
+}
+
+// ViewImageNote is what the driver said of its image of a scenario's view in
+// a client surface: <scenario>-<surface>.view-image.txt, which holds
+// "written", "written; " and what the image leaves out, or "no image: " and
+// why there is none. ok is false when the driver wrote no such file.
+func ViewImageNote(dir, scenario, surface string) (note string, ok bool) {
+	content, err := os.ReadFile(filepath.Join(dir, scenario+"-"+surface+".view-image.txt")) //nolint:gosec // the run's own folder
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(content)), true
 }

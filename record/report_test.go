@@ -174,6 +174,24 @@ func TestReportSaysWhyAViewThatDrewHasNoImage(t *testing.T) {
 	if group.ViewImage != nil || !strings.Contains(group.NoViewImage, `"view image:"`) {
 		t.Errorf("a view that drew text without an image gave %+v, %q", group.ViewImage, group.NoViewImage)
 	}
+	// With the driver's note, the report gives the driver's reason.
+	if err := os.WriteFile(filepath.Join(dir, "greet-chat.view-image.txt"), []byte("no image: the view is outside the conversation\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	group = reportGroupOf(dir, "chat", Check{Group: "greet", Scenario: "greet"}, nil)
+	if !strings.HasSuffix(group.NoViewImage, "the driver said: the view is outside the conversation") {
+		t.Errorf("the driver's reason gave %q", group.NoViewImage)
+	}
+}
+
+// An image that leaves part of the view out says so beside it, in the
+// driver's words.
+func TestReportSaysWhatAViewImageLeavesOut(t *testing.T) {
+	t.Parallel()
+	page := report(t)
+	if !strings.Contains(page, "The image does not show the whole view: cut: the conversation shows 300 of the view&#39;s 900 px.") {
+		t.Error("the image's cut is not in the page")
+	}
 }
 
 func TestReportGivesEachVerdictAndDifference(t *testing.T) {

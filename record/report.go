@@ -80,10 +80,13 @@ type reportGroup struct {
 	Checks      []reportCheck
 	ViewImage   *reportImage
 	NoViewImage string
-	Screenshot  *reportImage
-	NoShot      string
-	ViewText    string
-	HasViewText bool
+	// ViewImageLeavesOut is what the driver said its image of the view
+	// leaves out, such as a part the conversation cuts off.
+	ViewImageLeavesOut string
+	Screenshot         *reportImage
+	NoShot             string
+	ViewText           string
+	HasViewText        bool
 }
 
 type reportCheck struct {
@@ -181,6 +184,7 @@ func reportGroupOf(dir, surface string, check Check, ran map[string]RanScenario)
 	}
 	// A driver that takes no screenshot takes no image of a view either, and
 	// the line above says so already.
+	said, hasSaid := ViewImageNote(dir, check.Scenario, surface)
 	switch path, ok := ViewImage(dir, check.Scenario, surface); {
 	case ok:
 		if image, ok := embed(path); ok {
@@ -189,9 +193,15 @@ func reportGroupOf(dir, surface string, check Check, ran map[string]RanScenario)
 		} else {
 			group.NoViewImage = tooLarge(path)
 		}
+		// What the image leaves out, as the driver measured it.
+		if left, cut := strings.CutPrefix(said, "written; "); cut {
+			group.ViewImageLeavesOut = left
+		}
 	case !shot:
 	case group.HasViewText && group.ViewText == "":
 		group.NoViewImage = "No view drew text in this scenario, so there is no image of a view."
+	case hasSaid && strings.HasPrefix(said, "no image: "):
+		group.NoViewImage = "There is no image of this scenario's view, because the driver said: " + strings.TrimPrefix(said, "no image: ")
 	default:
 		group.NoViewImage = "The run's folder holds no image of this scenario's view: the driver could not find the view's area, and its line with \"view image:\" in the client's log says why."
 	}
