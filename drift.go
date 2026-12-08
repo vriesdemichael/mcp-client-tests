@@ -19,8 +19,11 @@ package main
 // difference that the pin move makes, with the move as the reason (ADR-005).
 // A FOLDER that keeps a history (FOLDER/history, record.HistoryFolder) gets
 // each expected file that moves, as it was, in the history of the old
-// version first. It renames the client's layout file to the new version.
-// -only limits the moves to some clients, by their folders under clients/.
+// version first. A FOLDER that keeps images (FOLDER/images) gets the image
+// of each moved surface from the new version's run in FOLDER/out/<client>,
+// once there is one, and the old image goes to the history too. It renames
+// the client's layout file to the new version. -only limits the moves to
+// some clients, by their folders under clients/.
 //
 // report judges each client that T moves, in every FOLDER/out that a run of
 // the moved clients left, against FOLDER/expected with the version moved as
@@ -127,8 +130,9 @@ func pinMoves(from, to map[string]string, only []string) ([]pinMove, error) {
 	return moves, nil
 }
 
-// A fileChange writes Content to Path, and removes Removed when it is set:
-// a layout file renamed to a new version.
+// A fileChange writes Content to Path when Path is set, and removes Removed
+// when it is set: a layout file renamed to a new version, or an image that
+// the new version has none of.
 type fileChange struct {
 	Path    string
 	Content []byte
@@ -182,11 +186,13 @@ func driftMove(out io.Writer, pinsPath, toPath, layouts string, only, folders []
 		return fmt.Errorf("%s: %w", toPath, err)
 	}
 	for _, change := range changes {
-		if err := os.MkdirAll(filepath.Dir(change.Path), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(change.Path, change.Content, 0o644); err != nil { //nolint:gosec // files of the repository
-			return err
+		if change.Path != "" {
+			if err := os.MkdirAll(filepath.Dir(change.Path), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(change.Path, change.Content, 0o644); err != nil { //nolint:gosec // files of the repository
+				return err
+			}
 		}
 		if change.Removed != "" {
 			if err := os.Remove(change.Removed); err != nil {
@@ -235,6 +241,12 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 		return nil, err
 	}
 	keep, history := record.KeepsHistory(expectedDir), record.HistoryFolder(expectedDir)
+	var runs []record.FoundRecord
+	if record.KeepsImages(expectedDir) {
+		if runs, err = movedRuns(folder, move); err != nil {
+			return nil, err
+		}
+	}
 	var changes []fileChange
 	for _, file := range files {
 		content, err := os.ReadFile(file) //nolint:gosec // an expected file of the repository
@@ -250,9 +262,18 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 		}
 		if expected.Version != move.Old {
 			fmt.Fprintf(os.Stderr, "%s expects %s %s, not the pin %s, so its version stays and the run will show it\n", file, expected.Client, expected.Version, move.Old)
-		} else if keep {
-			// The old version's results, as they were reviewed.
-			changes = append(changes, fileChange{Path: record.HistoryPath(history, expected.Client, expected.Version, expected.Surface), Content: content})
+		} else {
+			if keep {
+				// The old version's results, as they were reviewed.
+				changes = append(changes, fileChange{Path: record.HistoryPath(history, expected.Client, expected.Version, expected.Surface), Content: content})
+			}
+			if record.KeepsImages(expectedDir) {
+				moved, err := movedImage(expectedDir, expected, move.New, keep, runs)
+				if err != nil {
+					return nil, err
+				}
+				changes = append(changes, moved...)
+			}
 		}
 		moveExpectedVersion(&expected, move.Old, move.New)
 		encoded, err := json.MarshalIndent(expected, "", "  ")
@@ -263,6 +284,55 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 		if !bytes.Equal(encoded, content) {
 			changes = append(changes, fileChange{Path: file, Content: encoded})
 		}
+	}
+	return changes, nil
+}
+
+// movedRuns are the records that a run of the moved client left in
+// folder/out/<client>, as the action and the drift workflow leave them;
+// none before the client has run.
+func movedRuns(folder string, move pinMove) ([]record.FoundRecord, error) {
+	out := filepath.Join(folder, "out", move.Pin.Client)
+	if _, err := os.Stat(out); err != nil {
+		return nil, nil
+	}
+	return record.FindRecords(out)
+}
+
+// movedImage moves a client surface's image with its expected file: the old
+// version's image, as it was, to the history beside the old expected file
+// when the folder keeps a history, and the image of the new version's run in
+// its place (record.KeptImage). Where no run of the new version holds an
+// image of the surface, as before the client has run, the surface is left
+// without one.
+func movedImage(expectedDir string, old record.Expected, newVersion string, keep bool, runs []record.FoundRecord) ([]fileChange, error) {
+	current := filepath.Join(record.ImagesFolder(expectedDir), record.ImageName(old.Client, old.Surface))
+	var changes []fileChange
+	content, err := os.ReadFile(current) //nolint:gosec // an image of the repository
+	switch {
+	case err == nil && keep:
+		changes = append(changes, fileChange{Path: record.HistoryImagePath(record.HistoryFolder(expectedDir), old.Client, old.Version, old.Surface), Content: content})
+	case err != nil && !errors.Is(err, os.ErrNotExist):
+		return nil, err
+	}
+	for _, run := range runs {
+		if run.Record.Client != old.Client || run.Record.Surface != old.Surface || run.Record.Version != newVersion {
+			continue
+		}
+		if source, ok := record.RunImage(run); ok {
+			drawn, err := os.ReadFile(source) //nolint:gosec // the run's own folder
+			if err != nil {
+				return nil, err
+			}
+			kept, err := record.KeptImage(drawn)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", source, err)
+			}
+			return append(changes, fileChange{Path: current, Content: kept}), nil
+		}
+	}
+	if err == nil {
+		changes = append(changes, fileChange{Removed: current})
 	}
 	return changes, nil
 }
@@ -513,6 +583,9 @@ func passBody(passed, differed []driftVerdict, folders []string, runURL string) 
 	if kept := historyFolders(folders); len(kept) > 0 {
 		fmt.Fprintf(&b, " It keeps the expected files of the old versions, as they were, in %s.", codeList(kept))
 	}
+	if images := imageFolders(folders); len(images) > 0 {
+		fmt.Fprintf(&b, " In %s it writes each moved client surface's image of the view from the drift run, and keeps the old image in the history.", codeList(images))
+	}
 	b.WriteString("\n\n")
 	if runURL != "" {
 		fmt.Fprintf(&b, "The run: %s\n\n", runURL)
@@ -548,6 +621,9 @@ func differedBody(v driftVerdict, runURL string) string {
 	}
 	if kept := historyFolders(folders); len(kept) > 0 {
 		fmt.Fprintf(&b, " It keeps the old version's expected files, as they were, in %s.", codeList(kept))
+	}
+	if images := imageFolders(folders); len(images) > 0 {
+		fmt.Fprintf(&b, " In %s it writes the image of the view from the drift run, which differed: when the difference is fixed rather than accepted, write the image again from a run that is as expected, with `clienttests images`.", codeList(images))
 	}
 	if runURL != "" {
 		fmt.Fprintf(&b, " The run: %s. Its artifacts `drift-out-<folder>` hold each folder's `out/`: the client's logs, screenshots, `records.json`, and the `drift-*` files of a layout drift.", runURL)
@@ -598,6 +674,17 @@ func differedBody(v driftVerdict, runURL string) string {
 	b.WriteString("- A check that changed because the harness misreads the new release is fixed in the harness, on this branch.\n\n")
 	b.WriteString(checksNote + " A push to this branch by a person starts them.\n")
 	return b.String()
+}
+
+// imageFolders are the image folders of those of folders that keep images.
+func imageFolders(folders []string) []string {
+	var kept []string
+	for _, folder := range folders {
+		if expected := filepath.Join(folder, "expected"); record.KeepsImages(expected) {
+			kept = append(kept, filepath.ToSlash(record.ImagesFolder(expected)))
+		}
+	}
+	return kept
 }
 
 // historyFolders are the history folders of those of folders that keep one.

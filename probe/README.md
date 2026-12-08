@@ -116,7 +116,8 @@ a loopback address without a person's permission.
 | `compose.yaml` | the server as a service of its own, `probe`, built from `Dockerfile` |
 | `Dockerfile` | the server's image: the server built for linux/amd64, and nothing else |
 | `expected/` | the expected results, one file for each client surface |
-| `history/` | the expected files of the client versions that the harness pinned before, kept when a pin moves ([history/README.md](history/README.md)); the site's compatibility pages are made from it and `expected/` |
+| `images/` | the card as each client surface drew it, at one pixel to a CSS pixel: the image of the view whose report the host rows come from ([docs/agents/records.md](../docs/agents/records.md#the-images-of-the-view)) |
+| `history/` | the expected files and images of the client versions that the harness pinned before, kept when a pin moves ([history/README.md](history/README.md)); the site's compatibility pages are made from it, `expected/` and `images/` |
 
 | Scenario | What it measures |
 |---|---|

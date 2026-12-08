@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -488,5 +490,84 @@ func TestDriftPullRequestsNameTheHistory(t *testing.T) {
 	}
 	if body := passBody([]driftVerdict{verdict}, nil, []string{filepath.Join(root, "example")}, ""); strings.Contains(body, "It keeps") {
 		t.Errorf("pass.md names a history that no folder keeps:\n%s", body)
+	}
+}
+
+// testViewImage is a PNG as a driver writes a view's image, at two pixels to
+// a CSS pixel: 8 by 6, so the kept image is 4 by 3.
+func testViewImage(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 6))
+	for i := range img.Pix {
+		img.Pix[i] = 200
+	}
+	var out bytes.Buffer
+	if err := png.Encode(&out, img); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+// A folder that keeps images gets each moved surface's image from the run
+// of the new version, at one pixel to a CSS pixel, and the old image goes
+// to the history beside the old expected file. A surface whose run left no
+// image of its view is left without one.
+func TestDriftMoveMovesTheImages(t *testing.T) {
+	t.Parallel()
+	root, to := driftTree(t)
+	probe := filepath.Join(root, "probe")
+	write := func(rel string, content []byte) {
+		t.Helper()
+		path := filepath.Join(probe, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, surface := range []string{"chat", "agents"} {
+		write("expected/vscode-"+surface+".json", []byte(`{"client": "vscode", "version": "1.149.0", "surface": "`+surface+`", "mode": "m", "checks": []}`+"\n"))
+		write("images/vscode-"+surface+".png", []byte("the image of 1.149.0 in "+surface))
+	}
+	if err := os.MkdirAll(filepath.Join(probe, "history"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The drift run of 1.150.0: the agents surface's view reported in
+	// probe_presses and has an image; the chat surface's has none. A record
+	// of 1.149.0 left over in the folder is not the new version's.
+	write("out/vscode/probe_presses-agents.view.png", testViewImage(t))
+	write("out/vscode/old/probe_presses-chat.view.png", testViewImage(t))
+	records := []record.Record{
+		{Client: "vscode", Version: "1.150.0", Surface: "agents", ReportScenario: "probe_presses"},
+		{Client: "vscode", Version: "1.150.0", Surface: "chat", ReportScenario: "probe_presses"},
+	}
+	if err := writeJSON(filepath.Join(probe, "out", "vscode", "records.json"), records); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(probe, "out", "vscode", "old", "records.json"), []record.Record{{Client: "vscode", Version: "1.149.0", Surface: "chat", ReportScenario: "probe_presses"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := driftMove(&bytes.Buffer{}, filepath.Join(root, "pins.env"), to, filepath.Join(root, "clients"), []string{"vscode"}, []string{probe}); err != nil {
+		t.Fatal(err)
+	}
+	for _, surface := range []string{"chat", "agents"} {
+		if got := readTree(t, root, "probe/history/vscode/1.149.0/vscode-"+surface+".png"); got != "the image of 1.149.0 in "+surface {
+			t.Errorf("the history keeps %q as the %s image, want the old one", got, surface)
+		}
+	}
+	kept, err := os.ReadFile(filepath.Join(probe, "images", "vscode-agents.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config, err := png.DecodeConfig(bytes.NewReader(kept)); err != nil || config.Width != 4 || config.Height != 3 {
+		t.Errorf("the agents image is %+v (%v), want the run's at 4 by 3", config, err)
+	}
+	if _, err := os.Stat(filepath.Join(probe, "images", "vscode-chat.png")); !os.IsNotExist(err) {
+		t.Errorf("the chat surface, whose run left no image, still has one: %v", err)
+	}
+	pass := passBody([]driftVerdict{{Move: pinMove{Pin: clientPins[0], Old: "1.149.0", New: "1.150.0"}}}, nil, []string{probe}, "")
+	if !strings.Contains(pass, "In `"+filepath.ToSlash(filepath.Join(probe, "images"))+"` it writes each moved client surface's image") {
+		t.Errorf("pass.md does not say where the images went:\n%s", pass)
 	}
 }

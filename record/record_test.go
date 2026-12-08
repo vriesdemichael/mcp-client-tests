@@ -205,6 +205,11 @@ func TestRecordsOfCodex(t *testing.T) {
 	assertRecord(t, records[0], Record{Client: "codex", Version: "26.1201.41126", Surface: "chat",
 		Mode: "custom Responses provider, signed out, scripted model", Date: time.Date(2026, 12, 6, 14, 16, 51, 806688000, time.UTC)},
 		"codex 26.1201.41126 (chat)")
+	// The host rows come from the diagnose page's report, so its view's
+	// image is the picture of them.
+	if records[0].ReportScenario != "diagnose" {
+		t.Errorf("the host rows come from %q, want diagnose", records[0].ReportScenario)
+	}
 
 	show := func(scenario, drew string) []wantCheck {
 		return showScenario{scenario: scenario, offered: "exec (code mode)", form: "whole result", formNote: wholeWithBoth,
@@ -467,6 +472,9 @@ func TestRecordsOfARunTheClientNeverJoined(t *testing.T) {
 	records := Records(config, run)
 	if len(records) != 1 || records[0].Column() != "vscode 1.107.0" {
 		t.Fatalf("records %+v", records)
+	}
+	if records[0].ReportScenario != "" {
+		t.Errorf("a run without a view's report names %q as the report's scenario", records[0].ReportScenario)
 	}
 	assertChecks(t, config, records[0].Checks, []wantCheck{
 		{id: "connection.initialize", status: Untested, note: "the client never said who it is"},
