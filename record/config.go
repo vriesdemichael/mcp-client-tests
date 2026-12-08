@@ -470,6 +470,8 @@ func pictureProblem(name string, seen map[string]int, step int) string {
 		return fmt.Sprintf("%q holds characters other than lower case letters, digits and _. The name ends the picture's file name, such as show_note-chat.picture-fullscreen.png.", name)
 	case name == "view":
 		return "\"view\" is the name of the view's own image. Give the picture another name, such as fullscreen."
+	case name == KeptCard:
+		return "\"card\" is the name under which a folder that keeps pictures keeps its card, the image of the view whose report the host rows come from. Give the picture another name, such as fullscreen."
 	}
 	if first, ok := seen[name]; ok {
 		return fmt.Sprintf("%q is also step %d's picture. Each picture of a scenario needs a name of its own, because the name ends its file's name.", name, first+1)

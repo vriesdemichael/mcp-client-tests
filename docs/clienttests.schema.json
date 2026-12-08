@@ -167,8 +167,8 @@
         "picture": {
           "type": "string",
           "pattern": "^[a-z0-9_]+$",
-          "not": { "const": "view" },
-          "description": "A name for a picture of the client's whole window once the press has had its effect: <scenario>-<surface>.picture-<name>.png. Lower case letters, digits and _, not view, and unique within the scenario."
+          "not": { "enum": ["view", "card"] },
+          "description": "A name for a picture of the client's whole window once the press has had its effect: <scenario>-<surface>.picture-<name>.png. Lower case letters, digits and _, not view or card, and unique within the scenario."
         }
       }
     },
