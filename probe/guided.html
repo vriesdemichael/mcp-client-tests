@@ -239,7 +239,13 @@ const state = { at: 0, sent: null, sending: false, pasted: "" };
 let resultCame;
 const resultArrives = new Promise((resolve) => { resultCame = resolve; });
 let inputGiven = null;
-on("ui/notifications/tool-result", (result) => { report.checks.result = row(result && (result.content || result.structuredContent) ? "works" : "partly"); resultCame(); });
+on("ui/notifications/tool-result", (result) => {
+  report.checks.result = row(result && (result.content || result.structuredContent) ? "works" : "partly");
+  // The server's key for this opening of the check, which ties a report that
+  // is posted straight to the server to the client that opened it.
+  if (result && result.structuredContent && typeof result.structuredContent.key === "string") report.key = result.structuredContent.key;
+  resultCame();
+});
 on("ui/notifications/tool-input", (params) => { inputGiven = params.arguments === undefined ? {} : params.arguments; });
 on("ui/notifications/host-context-changed", (context) => {
   applyContext(context);
@@ -284,13 +290,13 @@ function scene(hue) {
 const svgData = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 
 const PICTURES = [
-  { id: "built_in", label: "Built into the app", expect: "show", source: async () => svgData(scene(200)) },
-  { id: "server", label: "From the app's server", expect: "show", source: async () => SETTINGS.listed ? SETTINGS.listed + "/probe/picture.svg?" + Date.now() : null },
-  { id: "elsewhere", label: "From another site", expect: "block", source: async () => UNLISTED + "/picture.svg" },
+  { id: "built_in", label: "Built into the app", expect: "show", source: async () => SETTINGS.picture || svgData(scene(200)) },
+  { id: "server", label: "From the app's server", expect: "show", source: async () => SETTINGS.listed ? SETTINGS.listed + "/probe/picture.png?" + Date.now() : null },
+  { id: "elsewhere", label: "From another site", expect: "block", source: async () => UNLISTED + "/picture.png" },
   {
     id: "resource", label: "From the app's files", expect: "show",
     source: async () => {
-      const answer = await tried("resources/read", { uri: SETTINGS.picture_uri || "ui://probe/picture.svg" });
+      const answer = await tried("resources/read", { uri: SETTINGS.picture_uri || "ui://probe/picture.png" });
       const first = Array.isArray(answer.contents) ? answer.contents[0] : null;
       if (!first) return null;
       if (typeof first.text === "string") return svgData(first.text);
@@ -660,7 +666,16 @@ function options(step) {
   const question = typeof step.question === "function" ? step.question() : step.question;
   return el("div", { class: "question" }, el("b", {}, question),
     el("div", { class: "options", role: "group", "aria-label": question }, ...step.options.map(([id, label]) =>
-      el("button", { class: "option", type: "button", "aria-pressed": report.answers[step.id] === id ? "true" : "false", onclick: () => { report.answers[step.id] = id; render(); saveSoon(); } }, label))));
+      el("button", { class: "option", type: "button", "data-step": step.id, "data-answer": id, "aria-pressed": report.answers[step.id] === id ? "true" : "false", onclick: answer }, label))));
+}
+
+// answer takes an answer from the button's own step and answer, so a button
+// that a later drawing kept answers for its own step.
+function answer(event) {
+  const button = event.currentTarget;
+  report.answers[button.dataset.step] = button.dataset.answer;
+  render();
+  saveSoon();
 }
 
 function clipboardPart() {
@@ -677,9 +692,11 @@ function clipboardPart() {
       class: "paste", type: "text", value: state.pasted, placeholder: "Paste", "aria-label": "Paste the copied word",
       oninput: (event) => { state.pasted = event.target.value; renderSoon(); },
     }),
+    // The part keeps four children whatever was typed, so a redraw keeps the
+    // field where it is.
     matched ? el("div", { class: "said" }, icon("check", 18), el("span", { class: "result", "data-kind": "good" }, "That's the word. Copying works.")) :
-      pasted ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "partly" }, "That isn't the word the check copied. Press Copy a word, then paste again.")) : null,
-    matched ? null :
+      pasted ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "partly" }, "That isn't the word the check copied. Press Copy a word, then paste again.")) : el("div", { hidden: true }),
+    matched ? el("div", { hidden: true }) :
       el("button", { class: "quiet", type: "button", onclick: () => { report.answers.clipboard = "could_not"; saveSoon(); go(state.at + 1); } }, "Nothing pastes"));
 }
 
@@ -773,19 +790,52 @@ function fullscreenCopyView() {
     el("div", { class: "row" }, el("button", { class: "primary", type: "button", onclick: async () => { await displayMode("inline", "inline"); render(); } }, "Back to the chat")));
 }
 
+// patch makes parent's children the fresh ones, but keeps every node that
+// is drawn the same, so a button under the pointer is not swapped for a new
+// one while a picture loads or a save comes back. A button that changed is
+// replaced whole, with its new handler; the paste field is kept, so it keeps
+// its focus and what was typed.
+function patch(parent, fresh) {
+  const old = Array.from(parent.childNodes);
+  if (old.length !== fresh.length) {
+    parent.replaceChildren(...fresh);
+    return;
+  }
+  fresh.forEach((node, i) => {
+    const was = old[i];
+    if (was.nodeType !== node.nodeType || was.nodeName !== node.nodeName) {
+      parent.replaceChild(node, was);
+    } else if (node.nodeType !== Node.ELEMENT_NODE) {
+      if (was.textContent !== node.textContent) was.textContent = node.textContent;
+    } else if (was.outerHTML === node.outerHTML || (node.tagName === "INPUT" && was.className === node.className)) {
+      // Drawn the same: kept.
+    } else if (node.tagName === "BUTTON" || node.tagName === "IMG" || node.tagName === "svg") {
+      parent.replaceChild(node, was);
+    } else {
+      for (const name of was.getAttributeNames()) if (!node.hasAttribute(name)) was.removeAttribute(name);
+      for (const name of node.getAttributeNames()) if (was.getAttribute(name) !== node.getAttribute(name)) was.setAttribute(name, node.getAttribute(name));
+      patch(was, Array.from(node.childNodes));
+    }
+  });
+}
+
 function render() {
   const app = document.getElementById("app");
-  const focused = document.activeElement && document.activeElement.classList.contains("paste");
   let body;
   if (state.at === -1) body = el("section", { class: "step" }, el("h2", {}, "The client check runs inside an app"), el("p", { class: "lead" }, "Open it with the client check tool, in an app that shows MCP Apps."));
   else if (host.fullscreenCopy && host.mode === "fullscreen") body = fullscreenCopyView();
   else if (state.at === 0) body = welcome();
   else if (state.at > STEPS.length) body = summaryView();
   else body = stepView(STEPS[state.at - 1]);
-  app.replaceChildren(...header(), body);
-  if (focused) {
-    const input = app.querySelector(".paste");
-    if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+  // The paste field the person is typing in stays the same element, with its
+  // focus and caret, even where a redraw replaced the part around it.
+  const typing = app.querySelector(".paste");
+  const focused = typing !== null && document.activeElement === typing;
+  patch(app, [...header(), body]);
+  const drawn = app.querySelector(".paste");
+  if (typing && drawn && drawn !== typing) {
+    drawn.replaceWith(typing);
+    if (focused) typing.focus();
   }
 }
 
@@ -804,7 +854,6 @@ function go(at) {
   const step = STEPS[state.at - 1];
   if (step && step.enter && step.offered()) step.enter().then(() => { render(); saveSoon(); });
   render();
-  document.getElementById("app").scrollIntoView({ block: "start" });
 }
 
 // ---- Start

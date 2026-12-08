@@ -4,7 +4,9 @@ This folder holds the probe, a small MCP server whose view measures what its
 host lets a view do, and the consumer folder that runs it in every client. A
 second view, the showcase, measures nothing: it shows what its host lets a view
 draw and offer, as an app would, so that its picture shows each client at a
-glance ([The showcase](#the-showcase)).
+glance ([The showcase](#the-showcase)). A third view, the client check, is for a
+person: on a hosted probe it walks them through what their app lets a view do,
+and saves what it finds ([The client check](#the-client-check)).
 The harness's own CI runs it on every pull request
 (`.github/workflows/clients.yml`), so every host row that a view can measure
 without a person has a value in every client surface, and a change to how the
@@ -120,6 +122,102 @@ The scenario `probe_showcase` calls `probe_showcase` and then waits for the
 showcase's call of `probe_echo` (`await_view_call`), which the showcase makes
 last, once its pictures and what the host handed over are shown. So every
 driver ends the scenario on the view as it settled, and cuts its image then.
+
+## The client check
+
+The client check is a third view, for a person rather than for the harness. A
+person adds a hosted probe to their app, asks the model to run the client
+check, and the check walks them through what an app may ask of the app it runs
+in, one step at a time. Each step has one action and one question about what
+the person saw:
+
+| Step | What the person does, and is asked |
+|---|---|
+| Pictures | nothing: the check draws the same picture from four sources, as the showcase does, and shows each drawn or blocked |
+| Full screen | presses Open full screen; did the app fill the window? |
+| Writing in the chat | presses Send a hello; was it sent, left in the message box, or not to be seen? |
+| Telling the model something | the check tells the model a word with `ui/update-model-context`; the person asks the model for it: did it know? |
+| Copy and paste | presses Copy a word and pastes it into the check, which compares it |
+| Opening a page | presses Open example.com; did a page open, was the person asked first, or did nothing happen? |
+
+A step the app does not offer says so, and the person moves on. Meanwhile the
+check finds out by itself whether its tool calls reach the server, whether
+the app keeps a tool that is the model's alone from views, and whether the
+view is shown the model's arguments. A summary shows all of it, each result as
+a word and a colour.
+
+The check saves its report as the person goes: once its own checks are done,
+after each press and answer, and when the page is hidden. So an unfinished run
+still counts. The page tells the person so, and Send the result marks the run
+as complete. A report is the host-report shape with the person's answers
+(`answers`), the furthest step they reached, the browser's user agent, and a
+`run_id`; it holds no conversation and nothing about an account. It is saved
+in two ways, and the way that worked is part of the report (`delivery`):
+
+- as a call of `client_check_report`, which the host passes on to the server;
+- where the host does not pass that on, posted to `/probe/report` at the
+  server's own address, which the page declares in its policy.
+
+The server keeps one file a run, `<run_id>.json`, in the folder `-reports`
+names, and each save of the run replaces it. The file holds the client's name
+and version from the connection beside the report. A report that comes by post
+has no connection, so `client_check` hands the page a key, which the page puts
+in its report and the server matches with the connection that opened it.
+
+The client check is there only when the server runs with `-guided`, so the
+harness's runs list the tools they always did:
+
+| Tool | What it does | Seen by |
+|---|---|---|
+| `client_check` | opens the check, `ui://probe/guided.html`; gives the page its key | the model |
+| `client_check_report` | saves the check's report, under the argument `report` | the view alone |
+
+### Hosting it
+
+Each release publishes the probe's image as
+`ghcr.io/vriesdemichael/mcp-client-tests-probe:<tag>`, for linux/amd64 and
+linux/arm64, with no `latest` tag. A hosted check needs that image and an
+HTTPS address that the apps can reach. `-listed` is that address, without a
+path: the page declares it, draws a picture from it, and posts reports to it.
+
+```yaml
+services:
+  client-check:
+    image: ghcr.io/vriesdemichael/mcp-client-tests-probe:v1.0.0
+    command: ["-http", ":8080", "-listed", "https://check.example.org", "-guided", "-reports", "/reports"]
+    volumes: ["./reports:/reports"]
+```
+
+Put a reverse proxy with TLS in front of port 8080, so that
+`https://check.example.org/mcp` reaches it, and add that address to an app as a
+remote MCP server. With Caddy, for example:
+
+```
+check.example.org {
+	reverse_proxy client-check:8080
+}
+```
+
+The server has no sign-in: anyone with the address can run the check, and every
+run adds a file of at most 256 KiB to the reports folder.
+
+### The results
+
+The server adds up its reports at `/results.json`, and shows the same as a page
+at `/results`. The results are grouped by the client's name and version from
+the connection, the host the check met, and the month. A web app reports one
+version for months, so the month tells its results apart. For each group, they
+count the runs, the runs sent as complete, each row's statuses and each
+question's answers. They hold no run id, no browser, and no answer of a single
+person, which stay in the reports folder.
+
+People's reports are not checked by anyone, so they stay apart from what the
+harness measures. To take them into this repository, fetch the results and
+commit them in a pull request, which a person reviews:
+
+```sh
+curl -fsS https://check.example.org/results.json -o probe/reported/results.json
+```
 
 ## Where the listed address leads
 

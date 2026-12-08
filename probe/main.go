@@ -180,13 +180,15 @@ type ReachedOutput struct {
 func main() {
 	addr := flag.String("http", "", "serve streamable HTTP on this address, such as :8080, instead of stdio")
 	listed := flag.String("listed", "", "the origin at which the client reaches this server's HTTP handler, such as http://127.0.0.1:18090; the page declares it in its policy and fetches from it")
+	guided := flag.Bool("guided", false, "serve the client check, the guided view for a person, as a hosted server does")
+	reports := flag.String("reports", "", "with -guided, the folder the client check's reports go to, one file per run")
 	flag.Parse()
-	if err := run(*addr, *listed); err != nil {
+	if err := run(*addr, *listed, *guided, *reports); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(addr, listed string) error {
+func run(addr, listed string, guided bool, reports string) error {
 	if listed != "" {
 		parsed, err := url.Parse(listed)
 		if err != nil || parsed.Scheme == "" || parsed.Host == "" || (parsed.Path != "" && parsed.Path != "/") {
@@ -194,11 +196,21 @@ func run(addr, listed string) error {
 		}
 		listed = parsed.Scheme + "://" + parsed.Host
 	}
+	var checks *checkStore
+	if guided {
+		if reports == "" {
+			return errNoReports
+		}
+		var err error
+		if checks, err = newCheckStore(reports); err != nil {
+			return err
+		}
+	}
 	if addr == "" {
-		return newServer(listed).Run(context.Background(), &mcp.StdioTransport{})
+		return newServerWith(listed, checks).Run(context.Background(), &mcp.StdioTransport{})
 	}
 	fmt.Fprintf(os.Stderr, "probe-server: streamable HTTP on %s/mcp\n", addr)
-	server := &http.Server{Addr: addr, Handler: httpHandler(listed), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: addr, Handler: httpHandlerWith(listed, checks), ReadHeaderTimeout: 10 * time.Second}
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -209,8 +221,20 @@ func run(addr, listed string) error {
 // fetch and picture at /probe/ping and /probe/pixel.png, and the showcase's
 // picture at /probe/picture.png.
 func httpHandler(listed string) http.Handler {
+	return httpHandlerWith(listed, nil)
+}
+
+// httpHandlerWith is httpHandler, and with a store of the client check's
+// reports also the check, and /probe/report, where its page posts a report
+// that the host did not pass on.
+func httpHandlerWith(listed string, checks *checkStore) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return newServer(listed) }, nil))
+	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return newServerWith(listed, checks) }, nil))
+	if checks != nil {
+		mux.HandleFunc("/probe/report", checks.handleReport)
+		mux.HandleFunc("/results", checks.handleResults)
+		mux.HandleFunc("/results.json", checks.handleResults)
+	}
 	mux.HandleFunc("/probe/ping", func(w http.ResponseWriter, r *http.Request) {
 		if preflight(w, r) {
 			return
@@ -238,7 +262,8 @@ func preflight(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != http.MethodOptions {
 		return false
 	}
-	w.Header().Set("Access-Control-Allow-Methods", "GET")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 	w.Header().Set("Access-Control-Allow-Private-Network", "true")
 	w.WriteHeader(http.StatusNoContent)
 	return true
@@ -295,6 +320,12 @@ func showcaseText(listed string) string {
 // newServer is the server with its tools, its pages and the pages'
 // resources.
 func newServer(listed string) *mcp.Server {
+	return newServerWith(listed, nil)
+}
+
+// newServerWith is newServer, and with a store of the client check's
+// reports also the client check (guided.go).
+func newServerWith(listed string, checks *checkStore) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "probe", Version: "1.0.0"}, nil)
 	appOnly := func() mcp.Meta {
 		return mcp.Meta{"ui": map[string]any{"resourceUri": pageURI, "visibility": []string{"app"}}}
@@ -421,6 +452,9 @@ func newServer(listed string) *mcp.Server {
 	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "image/png", Blob: picture}}}, nil
 	})
+	if checks != nil {
+		addGuided(server, listed, checks)
+	}
 	return server
 }
 

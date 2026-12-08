@@ -5,4 +5,6 @@
 !*.go
 !page.html
 !showcase.html
+!guided.html
+!results.html
 *_test.go

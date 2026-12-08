@@ -347,7 +347,7 @@ func TestTheListedAddressAnswersThePage(t *testing.T) {
 
 func TestListedMustBeAnOrigin(t *testing.T) {
 	for _, bad := range []string{"127.0.0.1:18090", "http://127.0.0.1:18090/mcp", "http://"} {
-		if err := run("", bad); err == nil || !strings.Contains(err.Error(), "is not an origin") {
+		if err := run("", bad, false, ""); err == nil || !strings.Contains(err.Error(), "is not an origin") {
 			t.Errorf("-listed %q: %v", bad, err)
 		}
 	}
