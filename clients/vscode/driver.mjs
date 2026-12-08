@@ -453,6 +453,46 @@ try {
     await found.button.click({ timeout: 30_000 });
   };
 
+  // pressPicture keeps a picture of the client's window once a press has
+  // had its effect: <stem>.png, the whole window at device pixels, and
+  // <stem>.json, the press's button and what happened. The press has had its
+  // effect when the window stops changing: five screenshots in a row, three
+  // tenths of a second apart, are the same. When the press opened a window of
+  // its own, the picture is of that window. A picture that cannot be taken
+  // costs the picture, never the run.
+  const pressPicture = async (p, windowsBefore, pressed, stem, step) => {
+    let said;
+    try {
+      const opened = browser.contexts().flatMap((c) => c.pages()).filter((w) => !windowsBefore.has(w));
+      const shown = opened.length ? opened[opened.length - 1] : p;
+      said = await settledPicture((options) => shown.screenshot(options), `${stem}.png`);
+      if (opened.length && said.startsWith("written")) said += "; of the window that the press opened";
+    } catch (error) {
+      said = `no picture: ${error.message.split("\n")[0]}`;
+    }
+    fs.writeFileSync(`${stem}.json`, `${JSON.stringify({ step: step + 1, button: pressed.button, picture: pressed.picture, said })}\n`);
+    log(`picture ${pressed.picture}: ${said}`);
+  };
+  // settledPicture takes screenshots until five in a row are the same, and
+  // writes the last to file; after 15 s it writes the last one and says the
+  // window was still changing.
+  const settledPicture = async (shoot, file) => {
+    const deadline = Date.now() + 15_000;
+    const shots = [];
+    while (Date.now() < deadline) {
+      shots.push(await shoot({ scale: "device" }));
+      if (shots.length > 5) shots.shift();
+      if (shots.length === 5 && shots.every((shot) => shot.equals(shots[0]))) {
+        fs.writeFileSync(file, shots[4]);
+        return "written";
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    if (!shots.length) return "no picture: no screenshot could be taken";
+    fs.writeFileSync(file, shots[shots.length - 1]);
+    return "written; the window was still changing after 15 s";
+  };
+
   // untilShown waits until the views drawn since shownBefore show each text.
   const untilShown = async (p, texts, shownBefore) => {
     if (!texts || texts.length === 0) return;
@@ -519,11 +559,15 @@ try {
             }, 90_000);
           } else if (scripted.press) {
             since = new Date().toISOString();
+            const windowsBefore = new Set(browser.contexts().flatMap((c) => c.pages()));
             try {
               await press(p, scripted.press, framesBefore);
             } catch (error) {
               status = "failed";
               throw error;
+            }
+            if (scripted.press.picture) {
+              await pressPicture(p, windowsBefore, scripted.press, `/out/${scenario.name}-${surface}.picture-${scripted.press.picture}`, scenario.steps.indexOf(scripted));
             }
           } else if (scripted.await_view_call) {
             const awaited = scripted.await_view_call;

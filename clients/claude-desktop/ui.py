@@ -10,6 +10,7 @@ element, the views' frames from other origins included.
     ui.py press-in-view BUTTON [TEXT]  press a button in the last view that shows TEXT
     ui.py views [SECONDS]           the text the conversation's views drew
     ui.py view-image FILE SURFACE   the image of the last view and its tool call, as drawn
+    ui.py picture STEM BUTTON NAME STEP  the window once a press has had its effect
     ui.py note LABEL                with DRIVE=calibrate, the screenshot and tree now
     ui.py evidence STEM             STEM.png and STEM.atspi.txt
     ui.py dump FILE | find SPEC | wait SPEC [SECONDS] | press SPEC
@@ -31,6 +32,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -689,6 +691,71 @@ def view_image(path, surface):
             stable()
 
 
+def window_shot(path):
+    """The app's window at device pixels, as the screen shows it; False when
+    there is no window."""
+    window = app_window()
+    if window is None:
+        return False
+    g = window[1]
+    done = subprocess.run(["import", "-window", "root", "-crop", f"{g['WIDTH']}x{g['HEIGHT']}+{g['X']}+{g['Y']}", "+repage", path],
+                          check=False, stderr=subprocess.DEVNULL)
+    return done.returncode == 0 and os.path.exists(path)
+
+
+def changed(a, b):
+    """How many pixels differ between two screenshots of the same size, or
+    None when they cannot be compared."""
+    done = subprocess.run(["compare", "-metric", "AE", a, b, "null:"], capture_output=True, text=True, check=False)
+    try:
+        return int(float(done.stderr.split()[0]))
+    except (IndexError, ValueError):
+        return None
+
+
+# A caret that blinks in the composer changes about this many pixels; a
+# press's effect changes far more.
+CARET = 1000
+
+
+def picture(stem, button, name, step):
+    """Keeps a picture of the app's window once a press has had its effect:
+    stem.png, the window at device pixels, and stem.json, the press's button
+    and what happened. The press has had its effect when the window stops
+    changing: five screenshots in a row, three tenths of a second apart,
+    differ by no more than a blinking caret. After 15 s it keeps the last one and
+    says the window was still changing. Returns what it did."""
+    shots = []
+    said = "no picture: the app has no window"
+    deadline = time.time() + 15
+    try:
+        while time.time() < deadline:
+            shot = f"/tmp/picture-{time.time():.3f}.png"
+            if not window_shot(shot):
+                break
+            for old in shots[:-4]:
+                if os.path.exists(old):
+                    os.remove(old)
+            shots = (shots + [shot])[-5:]
+            if len(shots) == 5 and all(changed(shots[0], other) is not None and changed(shots[0], other) <= CARET for other in shots[1:]):
+                shutil.copyfile(shots[4], stem + ".png")
+                said = "written"
+                break
+            time.sleep(0.3)
+        else:
+            if shots:
+                shutil.copyfile(shots[-1], stem + ".png")
+                said = "written; the window was still changing after 15 s"
+    except Exception as error:  # noqa: BLE001 - the picture is for people
+        said = "no picture: " + (str(error) or type(error).__name__)
+    for shot in shots:
+        if os.path.exists(shot):
+            os.remove(shot)
+    with open(stem + ".json", "w", encoding="utf-8") as f:
+        f.write(json.dumps({"step": step, "button": button, "picture": name, "said": said}) + "\n")
+    return said
+
+
 def evidence(stem):
     screenshot(stem + ".png")
     try:
@@ -939,6 +1006,9 @@ def main(argv):
         return 0
     if command == "note":
         note(args[0], args[1] if len(args) > 1 else "")
+        return 0
+    if command == "picture":
+        print(picture(args[0], args[1], args[2], int(args[3])))
         return 0
     if command == "shot":
         screenshot(args[0])

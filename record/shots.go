@@ -1,6 +1,7 @@
 package record
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
@@ -75,4 +76,42 @@ func ViewImageNote(dir, scenario, surface string) (note string, ok bool) {
 		return "", false
 	}
 	return strings.TrimSpace(string(content)), true
+}
+
+// PressPicture is a picture of the client's whole window that a driver took
+// after a press that asked for one: <scenario>-<surface>.picture-<name>.png,
+// with <scenario>-<surface>.picture-<name>.json, which names the press.
+type PressPicture struct {
+	// Step is the press's step in the scenario, counted from 1.
+	Step    int    `json:"step"`
+	Button  string `json:"button"`
+	Picture string `json:"picture"`
+	// Said is what the driver said: "written", "written; " and a note, or
+	// "no picture: " and why.
+	Said string `json:"said"`
+	// Path is the picture's file, or "" when the folder holds none.
+	Path string `json:"-"`
+}
+
+// PressPictures are the pictures that the driver took after the presses of a
+// scenario in a client surface, in the order of the presses.
+func PressPictures(dir, scenario, surface string) []PressPicture {
+	found, _ := filepath.Glob(filepath.Join(dir, scenario+"-"+surface+".picture-*.json"))
+	var pictures []PressPicture
+	for _, path := range found {
+		content, err := os.ReadFile(path) //nolint:gosec // the run's own folder
+		if err != nil {
+			continue
+		}
+		var picture PressPicture
+		if json.Unmarshal(content, &picture) != nil || picture.Picture == "" {
+			continue
+		}
+		if image := strings.TrimSuffix(path, ".json") + ".png"; fileExists(image) {
+			picture.Path = image
+		}
+		pictures = append(pictures, picture)
+	}
+	sort.Slice(pictures, func(i, j int) bool { return pictures[i].Step < pictures[j].Step })
+	return pictures
 }

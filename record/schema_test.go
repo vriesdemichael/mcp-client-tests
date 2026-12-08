@@ -169,6 +169,8 @@ func TestSchemaRefusesMistakes(t *testing.T) {
 		"steps and messages":       scenario(`"steps": [{"call": {"tool": "show"}}], "messages": ["SCRIPT_show"]`),
 		"no steps":                 scenario(`"expect": []`),
 		"a press without a button": scenario(`"steps": [{"call": {"tool": "show"}}, {"press": {"view_text": "x"}}]`),
+		"a picture with capitals":  scenario(`"steps": [{"call": {"tool": "show"}}, {"press": {"button": "Edit", "picture": "Full"}}]`),
+		"a picture named view":     scenario(`"steps": [{"call": {"tool": "show"}}, {"press": {"button": "Edit", "picture": "view"}}]`),
 		"a server with capitals":   `{"server": "Notes", "scenarios": [{"name": "a", "title": "a", "messages": ["SCRIPT_a"]}]}`,
 		"a name with a space":      `{"server": "notes", "scenarios": [{"name": "show note", "title": "a", "messages": ["SCRIPT_a"]}]}`,
 	} {

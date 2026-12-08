@@ -106,13 +106,14 @@ The message must start with a script that calls a tool. The scripted model answe
 ### press
 
 ```json
-{ "press": { "button": "Edit", "view_text": "Buy milk" } }
+{ "press": { "button": "Edit", "view_text": "Buy milk", "picture": "editor" } }
 ```
 
 The driver presses a button inside a view.
 
 - `button` is the button's accessible name. The name comes from the element that `aria-labelledby` points to, or else from `aria-label`, or else from the button's visible text. The drivers of VS Code and Codex press a button or a link with exactly this name. Claude Desktop's driver presses any element in the view's accessibility tree that has exactly this name and can be pressed. Paths through a page's layout, such as CSS selectors, are never used.
 - `view_text` picks the view when several are drawn: the driver presses in the view that shows this text. Leave it out when one view is drawn.
+- `picture` asks for a picture of the client's whole window once the press has had its effect, such as the view in full screen after `Full screen`, or the conversation after `Send a message`. The driver writes it as `<scenario>-<surface>.picture-<name>.png`, where `<name>` is this field ([running.md](running.md#the-runs-folder)). The name is lower case letters, digits and `_`, it is not `view`, and no other press of the scenario has it. A picture that cannot be taken costs the picture, never the run. How each driver decides that a press has had its effect is in [clients.md](clients.md#pictures-after-a-press).
 
 A press in a client that draws no views cannot happen. Claude Code's driver then stops the scenario at the press, so its later steps do not run, and the scenario's "Conversation finishes" check is `not here`, not a failure.
 
@@ -212,6 +213,7 @@ The harness checks `clienttests.json` when it reads it, so a mistake stops a run
 - a field that the harness does not know, such as a misspelt `expect_view_txt`, with the field it most likely means, because the harness would otherwise ignore it and check nothing;
 - a missing `server`, `name`, `title`, tool, button, `label` or `path`, and a server name that clients would rewrite;
 - two scenarios with the same name, because their checks and files would mix;
+- a press's `picture` that holds other characters than lower case letters, digits and `_`, that is `view`, or that another press of the scenario has, because the picture's file would be named wrong or taken twice;
 - a step that is empty, or that gives more than one of `call`, `say`, `press` and `await_view_call`;
 - a `say` or a message that is not a script, a script whose arguments are not a JSON object, and text after the arguments, because the model would call nothing, or call the tool with `{}`;
 - an empty `expect_view_text`, which any view shows;

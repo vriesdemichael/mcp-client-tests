@@ -194,6 +194,39 @@ func TestReportSaysWhatAViewImageLeavesOut(t *testing.T) {
 	}
 }
 
+// A scenario's press pictures are in the order of the presses, under the
+// view's image and above the whole window at the scenario's end, each named
+// by its button and its picture's name; a picture the driver could not take
+// says why.
+func TestReportShowsThePressPictures(t *testing.T) {
+	t.Parallel()
+	pictures := PressPictures(filepath.Join(reportRuns, "vscode"), "greet", "chat")
+	if len(pictures) != 2 || pictures[0].Picture != "after" || pictures[1].Picture != "closed" ||
+		filepath.Base(pictures[0].Path) != "greet-chat.picture-after.png" || pictures[1].Path != "" {
+		t.Fatalf("the press pictures are %+v", pictures)
+	}
+	whole := report(t)
+	page := whole[strings.Index(whole, `<h2 id="vscode-1-149-0-chat">`):]
+	greet := page[strings.Index(page, "<h3>greet: the greeting card</h3>"):strings.Index(page, "<h3>greet, then Greet again pressed on the card</h3>")]
+	view, picture, window := strings.Index(greet, dataURI(t, "greet-chat.view.png")), strings.Index(greet, dataURI(t, "greet-chat.picture-after.png")), strings.Index(greet, dataURI(t, "greet-chat.png"))
+	if view < 0 || picture < view || window < picture {
+		t.Errorf("in greet, the view image is at %d, the press picture at %d and the window at %d", view, picture, window)
+	}
+	// The fixture's picture is 6 pixels wide: 3 CSS pixels.
+	if !strings.Contains(greet, dataURI(t, "greet-chat.picture-after.png")+`" width="3"`) {
+		t.Error("the press picture is not shown at its CSS width")
+	}
+	for _, want := range []string{
+		"window after pressing &quot;Greet again&quot; (picture after).",
+		"window after pressing &quot;Close&quot; (picture closed).",
+		"There is no picture, because the driver said: the app has no window",
+	} {
+		if !strings.Contains(greet, want) {
+			t.Errorf("greet does not say %q", want)
+		}
+	}
+}
+
 func TestReportGivesEachVerdictAndDifference(t *testing.T) {
 	t.Parallel()
 	page := report(t)
