@@ -73,7 +73,7 @@ let evidenceCount = 0;
 const evidence = async (p, prefix, label) => {
   const slug = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
   const stem = `${prefix}${String(++evidenceCount).padStart(2, "0")}-${slug}`;
-  await p.screenshot({ path: `${stem}.png` }).catch(() => {});
+  await p.screenshot({ path: `${stem}.png`, scale: "css" }).catch(() => {});
   const tree = await p.locator("body").ariaSnapshot({ timeout: 10_000 }).catch((error) => `no tree: ${error.message}`);
   fs.writeFileSync(`${stem}.aria.yml`, `${tree}\n`);
   return path.basename(stem);
@@ -136,8 +136,11 @@ fs.writeFileSync(path.join(user, "mcp.json"), JSON.stringify({ servers: { [confi
   ? { type: "http", url: served.url }
   : { type: "stdio", command: CT, args: ["serve"] } } }));
 const vscodeLog = fs.openSync("/out/vscode.log", "w");
+// Two device pixels to a CSS pixel, on a screen twice the size
+// (entrypoint.sh), so the window keeps its size in CSS pixels and a view's
+// image is sharp. The screenshots of the whole window stay at CSS pixels.
 const code = spawn(path.join(VSCODE, "code"), [
-  "--no-sandbox", "--disable-gpu", "--password-store=basic", `--remote-debugging-port=${PORT}`,
+  "--no-sandbox", "--disable-gpu", "--password-store=basic", `--remote-debugging-port=${PORT}`, "--force-device-scale-factor=2",
   "--user-data-dir", path.join(home, "data"), "--extensions-dir", path.join(home, "data", "extensions"),
   `--extensionDevelopmentPath=/harness/vscode/scripted-model`,
   "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", "--new-window", path.join(home, "workspace"),
@@ -241,11 +244,11 @@ try {
   // The text of every frame below a window, with that of the frames inside
   // each from its own origin: VS Code draws a view in a frame inside its
   // webview's.
-  const frameTexts = async (p) => {
-    const texts = [];
+  const framesWithText = async (p) => {
+    const found = [];
     for (const frame of p.frames()) {
       if (frame === p.mainFrame()) continue;
-      texts.push(await frame.evaluate(() => {
+      const text = await frame.evaluate(() => {
         const out = [];
         const walk = (doc) => {
           if (!doc) return;
@@ -256,9 +259,105 @@ try {
         };
         walk(document);
         return out.join("\n").trim();
-      }).catch(() => ""));
+      }).catch(() => "");
+      if (text) found.push({ frame, text });
     }
-    return texts.filter(Boolean);
+    return found;
+  };
+  const frameTexts = async (p) => (await framesWithText(p)).map((f) => f.text);
+
+  // viewImage writes the image of the last view drawn since shownBefore as
+  // VS Code drew it: from the line of the tool call above the view down to
+  // the view's bottom, with a margin, inside the conversation and nothing
+  // else of the window. VS Code lays a view's webview over the conversation
+  // rather than inside its turn, so the area is the call's line, found by
+  // role and name (the layout's view-call), together with the webview's
+  // frame. It returns why it wrote no image, or "" when it wrote one.
+  const VIEW_MARGIN = 12;
+  const viewImage = async (p, file, shownBefore) => {
+    const drawn = (await framesWithText(p)).filter((f) => !shownBefore.has(f.text));
+    if (!drawn.length) return "no view drew text";
+    let outer = drawn[drawn.length - 1].frame;
+    while (outer.parentFrame() && outer.parentFrame() !== p.mainFrame()) outer = outer.parentFrame();
+    const webview = await outer.frameElement().catch(() => null);
+    if (!webview) return "the view's frame is gone";
+    let calls, conversation, turns;
+    try {
+      calls = find(p, "view-call", config.server);
+      conversation = find(p, "conversation").first();
+      turns = find(p, "turn");
+    } catch (error) {
+      return error.message;
+    }
+    // measure finds the call's line closest above the view.
+    const measure = async () => {
+      const view = await webview.boundingBox();
+      // A locator waits for its element; a short wait, since one that is
+      // not there now is not coming.
+      const room = await conversation.boundingBox({ timeout: 2_000 }).catch(() => null);
+      if (!view || !view.height || !room) return null;
+      let line, at = -1;
+      const all = await calls.all();
+      for (let i = 0; i < all.length; i++) {
+        const box = await all[i].boundingBox({ timeout: 2_000 }).catch(() => null);
+        if (box && box.y <= view.y && (!line || box.y >= line.y)) { line = box; at = i; }
+      }
+      if (!line) return { view, room };
+      // The call's icon, which has no role, is left of its button: the line
+      // is the button's nearest ancestor that reaches further left, short of
+      // the list item that is the turn.
+      line = await all[at].evaluate((button) => {
+        const start = button.getBoundingClientRect().left;
+        let row = button;
+        for (let n = button.parentElement; n && n.getAttribute("role") !== "listitem"; n = n.parentElement) {
+          if (n.getBoundingClientRect().left < start - 1) { row = n; break; }
+        }
+        const r = row.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      }).catch(() => line);
+      // The turn that holds the call's line.
+      let turn;
+      for (const each of await turns.all()) {
+        const box = await each.boundingBox({ timeout: 2_000 }).catch(() => null);
+        if (box && box.y <= line.y && line.y < box.y + box.height) turn = box;
+      }
+      if (!turn) return { view, room };
+      return { view, room, line, turn, call: all[at] };
+    };
+    const same = (a, b) => JSON.stringify(a && [a.view, a.room, a.line, a.turn]) === JSON.stringify(b && [b.view, b.room, b.line, b.turn]);
+    // stable measures until two measures a moment apart agree, so a view
+    // that still moves after a scroll is not cut.
+    const stable = async () => {
+      let last = await measure();
+      return until("the view to stay in place", async () => {
+        const now = await measure();
+        const settled = now && same(now, last);
+        last = now;
+        return settled && now;
+      }, 10_000, 200);
+    };
+    let at = await stable().catch(() => null);
+    if (!at) return "the view has no size, or kept moving";
+    if (!at.line) return `no line of a call to ${config.server} in a turn above the view (layout targets view-call and turn)`;
+    const top = Math.min(at.line.y, at.view.y), bottom = at.view.y + at.view.height;
+    if (top < at.room.y || bottom > at.room.y + at.room.height) {
+      // Scrolled out of sight in part: bring the call's line into sight,
+      // and the view under it as far as the conversation has room.
+      await at.call.evaluate((el) => el.scrollIntoView({ block: "start" })).catch(() => {});
+      at = await stable().catch(() => null);
+      if (!at || !at.line) return "the view went out of sight when it was scrolled to";
+    }
+    // From the line of the call, with its icon, down to the view's bottom
+    // right, inside the turn and the conversation.
+    const { view, room, line, turn } = at;
+    const left = Math.max(room.x, turn.x), right = Math.min(room.x + room.width, turn.x + turn.width);
+    const x1 = Math.max(left, Math.min(line.x, view.x) - VIEW_MARGIN);
+    const y1 = Math.max(room.y, Math.min(line.y, view.y) - VIEW_MARGIN);
+    const x2 = Math.min(right, Math.max(line.x + line.width, view.x + view.width) + VIEW_MARGIN);
+    const y2 = Math.min(room.y + room.height, view.y + view.height + VIEW_MARGIN);
+    if (x2 <= x1 || y2 <= y1) return "the view is outside the conversation";
+    await p.screenshot({ path: file, clip: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }, scale: "device" });
+    return y2 < view.y + view.height ? "written, cut at the conversation's bottom edge" : "";
   };
 
   // press presses a button inside a view as a person would, with a real click
@@ -378,12 +477,17 @@ try {
         if (status === "answered") status = "timeout";
         note = error.message.slice(0, 300);
       }
-      await p.screenshot({ path: `/out/${scenario.name}-${surface}.png` }).catch(() => {});
+      await p.screenshot({ path: `/out/${scenario.name}-${surface}.png`, scale: "css" }).catch(() => {});
       // What the views drew in this scenario: frames whose text is new.
       const drawn = (await frameTexts(p)).filter((t) => !shownBefore.has(t));
       fs.writeFileSync(`/out/${scenario.name}-${surface}.view.txt`, drawn.join("\n----\n"));
       account("add", "-name", scenario.name, "-surface", surface, "-start", start, "-status", status, "-note", note);
       log(surface, scenario.name, status, note);
+      // The image of the last view, once the scenario has ended, so nothing
+      // that taking it sets off counts in the record. It is for people: a
+      // client that moved what frames it costs the image, never the run.
+      const imaged = await viewImage(p, `/out/${scenario.name}-${surface}.view.png`, shownBefore).catch((error) => error.message);
+      log(surface, scenario.name, "view image:", imaged || "written");
     }
   };
 
@@ -421,7 +525,7 @@ try {
       await until("the Agents Window's side panel to close", async () => (await toggle.getAttribute("aria-pressed")) === "false", 10_000, 200);
     });
     await hideSidePanel();
-    await agents.screenshot({ path: "/out/agents-ready.png" }).catch(() => {});
+    await agents.screenshot({ path: "/out/agents-ready.png", scale: "css" }).catch(() => {});
     await runSurface("agents", agents, async () => {
       await step(agents, "start a new session", async () => {
         await agents.keyboard.press("Escape");
@@ -435,7 +539,7 @@ try {
 } catch (error) {
   failed = true;
   log("FAILED", error.message);
-  if (page) await page.screenshot({ path: "/out/failure.png" }).catch(() => {});
+  if (page) await page.screenshot({ path: "/out/failure.png", scale: "css" }).catch(() => {});
 } finally {
   if (browser) await browser.close().catch(() => {});
   try { process.kill(-code.pid, "SIGTERM"); } catch { /* gone */ }

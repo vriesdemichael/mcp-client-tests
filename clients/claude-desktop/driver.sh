@@ -14,7 +14,8 @@
 # the scripted model's log or the tap's, never on pixels.
 #
 # It decides nothing: it writes /out/driver.json (the account of what ran
-# when), <scenario>-<surface>.view.txt (what the views drew) and .png, and
+# when), <scenario>-<surface>.view.txt (what the views drew), .png (the
+# screen) and .view.png (the last view with its tool call, as drawn), and
 # runtime.json (what the app downloaded as it ran). With DRIVE=calibrate it
 # walks the same steps without failing and leaves a screenshot and the tree of
 # each in /out/calibrate/, from which the layout file can be repaired.
@@ -26,7 +27,10 @@ SERVER=$(node -e 'console.log(require("/opt/clienttests/clienttests.json").serve
 APP=$CLIENTTESTS_CLIENT_DIR/usr/lib/claude-desktop/claude-desktop
 VERSION=$CLIENTTESTS_CLIENT_VERSION
 TAB=$(printf '\t')
-export DISPLAY=:99 OUT=/out
+# SCALE device pixels to a CSS pixel, on a screen SCALE times 1400x900, so
+# the window keeps its size in CSS pixels and a view's image is sharp. The
+# screenshots of the whole screen stay at 1400x900.
+export DISPLAY=:99 OUT=/out SCALE=2
 LAYOUT=$HERE/layout-$VERSION.json
 if [ ! -f "$LAYOUT" ]; then
   LAYOUT=$(ls $HERE/layout-*.json | sort -V | tail -1)
@@ -35,7 +39,7 @@ fi
 export LAYOUT
 
 $CT model -addr 127.0.0.1:18080 -server "$SERVER" -log /out/model.jsonl 2>/out/model.err &
-Xvfb :99 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb :99 -screen 0 $((1400 * SCALE))x$((900 * SCALE))x24 -nolisten tcp >/dev/null 2>&1 &
 i=0; while [ ! -e /tmp/.X11-unix/X99 ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done
 openbox >/dev/null 2>&1 &
 # One session bus for the app, the keyring, the accessibility bus and ui.py.
@@ -43,14 +47,14 @@ eval "$(dbus-launch --sh-syntax)"
 echo pw | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1
 /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
 export ACCESSIBILITY_ENABLED=1
-"$APP" --force-renderer-accessibility >/out/app.out 2>&1 &
+"$APP" --force-renderer-accessibility --force-device-scale-factor=$SCALE >/out/app.out 2>&1 &
 
 $CT account init -client claude-desktop -version "$VERSION" -mode "3P gateway mode, scripted Anthropic Messages"
 $CT scenarios > /tmp/scenarios.tsv
 : > /tmp/ran
 
 ui() { python3 -W ignore $HERE/ui.py "$@" </dev/null; }
-shot() { import -window root "/out/$1.png" 2>/dev/null; }
+shot() { import -window root -resize $((100 / SCALE))% -depth 8 "/out/$1.png" 2>/dev/null; }
 # How many turns the model ended (Done, or no tool offered): the binary reads its log
 # (ADR-009).
 done_count() { $CT wait -log /out/model.jsonl -done 0 -timeout 0s; }
@@ -113,6 +117,10 @@ finish() {
   ui note "$surface $scenario: done" "$status $note"
   $CT account add -name "$scenario" -surface "$surface" -start "$started" -status "$status" -note "$note"
   echo "$scenario $surface" >> /tmp/ran
+  # The image of the last view, with its tool call, as the app drew it: once
+  # the scenario has ended, so nothing that taking it sets off counts in the
+  # record. ui.py writes no image, and says why, when it cannot find the area.
+  echo "$surface $scenario view image: $(ui view-image "/out/$scenario-$surface.view.png")" >&2
 }
 
 # run_surface SURFACE: each scenario in a conversation of its own.
