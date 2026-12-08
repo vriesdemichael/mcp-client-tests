@@ -1,17 +1,13 @@
 name: Pages
 
-# The docs site (ADR-011): built from README.md and docs/ on every pull
-# request that changes them, which fails on a link to a file that does not
-# exist, and published to GitHub Pages from main.
+# The docs site (ADR-011): built on every pull request, which fails on a
+# link to a file that does not exist, also when the pull request moves a file
+# that the docs link to, and published to GitHub Pages from main when the
+# docs change.
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - README.md
-      - docs/**
-      - site/**
-      - .github/workflows/pages.yml
   push:
     branches:
       - main

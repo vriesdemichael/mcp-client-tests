@@ -111,4 +111,4 @@ A client needs these pieces. Each one names where it goes.
 | `docs/agents/` | the docs for an agent that tests a server with the harness: every file, field, check, message and command |
 | `README.md`, `docs/how-it-works.md`, `docs/getting-started.md` | the docs for people: why the harness is worth using, how a run works, and a first run |
 | `site/` | the docs site on GitHub Pages: `stage.mjs` copies README.md and `docs/` into `site/src/`, and VitePress builds it (`.vitepress/config.mts` holds the navigation) |
-| `.github/workflows/pages.yml` | builds the site on pull requests that change the docs, and publishes it from main |
+| `.github/workflows/pages.yml` | builds the site on every pull request, and publishes it from main when the docs change |
