@@ -102,13 +102,20 @@ func judgeAdjusted(dir string, found []record.FoundRecord, adjust func(*record.E
 // that keeps a history (record.KeepsHistory), an expected file of another
 // client version than the record's is kept there first, as it was, so the
 // results of the version the client moved away from stay. In one that keeps
-// images (record.KeepsImages), a surface whose client version changes, or
-// that had no expected file, gets the image of its run (replaceImage).
+// pictures (record.KeepsImages), a surface whose client version changes, or
+// that had no expected file, gets the pictures of its run (movedPictures).
 func acceptAll(dir string, found []record.FoundRecord) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	keep, images := record.KeepsHistory(dir), record.KeepsImages(dir)
+	var config record.Config
+	if images {
+		var err error
+		if config, err = folderConfig(dir); err != nil {
+			return err
+		}
+	}
 	for _, f := range found {
 		earlier, ok, err := record.LoadExpected(dir, f.Record.Client, f.Record.Surface)
 		if err != nil {
@@ -130,10 +137,18 @@ func acceptAll(dir string, found []record.FoundRecord) error {
 				fmt.Println("kept " + kept)
 			}
 		}
-		// A surface's image changes with its client version; otherwise only
-		// `clienttests images` writes it.
+		// A surface's pictures change with its client version; otherwise only
+		// `clienttests images` writes them.
 		if images && (previous == nil || previous.Version != f.Record.Version) {
-			if err := replaceImage(dir, f, previous, keep); err != nil {
+			old := ""
+			if previous != nil {
+				old = previous.Version
+			}
+			changes, err := movedPictures(dir, f.Record.Client, f.Record.Surface, old, keep, &f, config)
+			if err != nil {
+				return err
+			}
+			if err := applyChanges(changes, os.Stdout); err != nil {
 				return err
 			}
 		}
@@ -149,51 +164,14 @@ func acceptAll(dir string, found []record.FoundRecord) error {
 	return nil
 }
 
-// replaceImage writes a client surface's image from its run into the
-// consumer folder's images, at one pixel to a CSS pixel (record.KeptImage).
-// When earlier is the expected file of another version and the folder keeps
-// a history, the image it replaces is kept beside that file in the history
-// first. A run that holds no image of the surface leaves it none.
-func replaceImage(dir string, f record.FoundRecord, earlier *record.Expected, keepHistory bool) error {
-	current := filepath.Join(record.ImagesFolder(dir), record.ImageName(f.Record.Client, f.Record.Surface))
-	old, err := os.ReadFile(current) //nolint:gosec // a file of the repository
-	switch {
-	case err == nil && earlier != nil && earlier.Version != f.Record.Version && keepHistory:
-		kept := record.HistoryImagePath(record.HistoryFolder(dir), earlier.Client, earlier.Version, earlier.Surface)
-		if err := os.MkdirAll(filepath.Dir(kept), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(kept, old, 0o644); err != nil { //nolint:gosec // a file of the repository
-			return err
-		}
-		fmt.Println("kept " + kept)
-	case err != nil && !errors.Is(err, os.ErrNotExist):
-		return err
-	}
-	source, ok := record.RunImage(f)
-	if !ok {
-		if err := os.Remove(current); err == nil {
-			fmt.Printf("removed %s: the run holds no image of the view whose report the host rows come from\n", current)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	if err := record.WriteKeptImage(source, current); err != nil {
-		return err
-	}
-	fmt.Println("wrote " + current)
-	return nil
-}
-
-// runImages writes the image of each client surface of a run into the
-// consumer folder's images (replaceImage), for a run that measured what the
-// surface's expected file holds, version included, so a picture never
+// runImages writes the pictures of each client surface of a run into the
+// consumer folder's images (refreshedPictures), for a run that measured what
+// the surface's expected file holds, version included, so a picture never
 // stands beside results it did not come from. A surface that differs keeps
-// its image, and the command fails and names it; one whose run holds no
-// image of the view keeps its image too. It is how the images are
-// first written, and how they are written anew without a change of client
-// version, such as after a change of the probe's page.
+// its pictures, and the command fails and names it; a picture that the run
+// does not give stays as it is. It is how the pictures are first written,
+// and how they are written anew without a change of client version, such as
+// after a change of the probe's page.
 func runImages(args []string) error {
 	flags := flag.NewFlagSet("images", flag.ExitOnError)
 	dir := flags.String("expected", "tests/clients/expected", "the folder of expected files, beside which images/ is")
@@ -203,6 +181,10 @@ func runImages(args []string) error {
 	}
 	if !record.KeepsImages(*dir) {
 		return fmt.Errorf("%s has no folder beside it to keep images in: make %s first", *dir, record.ImagesFolder(*dir))
+	}
+	config, err := folderConfig(*dir)
+	if err != nil {
+		return err
 	}
 	found, err := record.FindRecords(flags.Args()...)
 	if err != nil {
@@ -221,20 +203,16 @@ func runImages(args []string) error {
 			refused = append(refused, fmt.Sprintf("%s (%s): %d difference(s) from its expected file", f.Record.Client, f.Record.Surface, len(differences)))
 			continue
 		}
-		// A run whose driver took no image of the view says nothing new
-		// about the picture, so the one the surface has stays.
-		if _, ok := record.RunImage(f); !ok {
-			if f.Record.ReportScenario != "" {
-				fmt.Printf("%s (%s): %s holds no image of the view of %s, so its image stays as it is\n", f.Record.Client, f.Record.Surface, f.Dir, f.Record.ReportScenario)
-			}
-			continue
+		changes, err := refreshedPictures(*dir, f, config)
+		if err != nil {
+			return err
 		}
-		if err := replaceImage(*dir, f, nil, false); err != nil {
+		if err := applyChanges(changes, os.Stdout); err != nil {
 			return err
 		}
 	}
 	if len(refused) > 0 {
-		return fmt.Errorf("no image written for %s; run verify to see the differences", strings.Join(refused, "; "))
+		return fmt.Errorf("no picture written for %s; run verify to see the differences", strings.Join(refused, "; "))
 	}
 	return nil
 }

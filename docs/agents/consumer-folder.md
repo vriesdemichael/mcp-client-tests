@@ -9,7 +9,7 @@ The consumer folder holds everything that a run needs to know about one server. 
 | `compose.yaml` | Docker Compose | the server's service, and any backend or HTTP server |
 | `expected/` | the client container | one expected file for each client surface |
 | `history/` | written by `verify -accept` | optional: the expected files of the client versions the folder ran before ([records.md](records.md#the-history-of-earlier-client-versions)) |
-| `images/` | written by `verify -accept` and `images` | optional: a picture of each client surface's view ([records.md](records.md#the-images-of-the-view)) |
+| `images/` | written by `verify -accept` and `images` | optional: pictures of each client surface, a folder each ([records.md](records.md#the-pictures-of-each-client-surface)) |
 | `clienttests.env` | the client container | optional: what the run provides, and the values of variables |
 | `out/<client>/` | written by the run | the run's results and evidence ([running.md](running.md#the-runs-folder)) |
 

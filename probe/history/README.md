@@ -1,8 +1,8 @@
 # The probe's history
 
-This folder keeps the probe's results at the client versions that the harness pinned before. The results at the pinned versions are the expected files in [`../expected`](../expected). When a client's pin moves to another version, the expected files of that client move with it, and the files of the version they leave are kept here first, as they were. So are the pictures of the probe's card in [`../images`](../images).
+This folder keeps the probe's results at the client versions that the harness pinned before. The results at the pinned versions are the expected files in [`../expected`](../expected). When a client's pin moves to another version, the expected files of that client move with it, and the files of the version they leave are kept here first, as they were. So are the pictures of each client surface in [`../images`](../images).
 
-The layout is `<client>/<version>/<client>-<surface>.json`, such as `vscode/1.149.0/vscode-chat.json`, with the picture beside it as `<client>-<surface>.png`. A file here is an expected file or a picture, unchanged, so a version's folder can be given to `verify -expected` like `expected/`.
+The layout is `<client>/<version>/<client>-<surface>.json`, such as `vscode/1.149.0/vscode-chat.json`, with the surface's pictures beside it in `<client>-<surface>/`, as `../images` keeps them. A file here is an expected file or a picture, unchanged, so a version's folder can be given to `verify -expected` like `expected/`.
 
 No file of results here is written by hand. Two commands keep the history, because each moves an expected file to another client version:
 

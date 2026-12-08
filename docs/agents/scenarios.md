@@ -71,6 +71,8 @@ The first scenario uses a `say` step, because its note's id is a variable that m
 | `await_view_call` | no | With `messages`: a call the view makes once it has done its work. After each message but the last, the driver waits for this call before it sends the next message. With `steps`, use an `await_view_call` step instead. |
 | `needs` | no | What the scenario needs besides the server, such as seeded data ([Needs](#needs)). |
 | `client_tool` | no | `true` when the last tool that the scenario scripts is the client's own tool, not the server's ([The client's own tools](#the-clients-own-tools)). |
+| `view_picture` | no | In a consumer folder that keeps pictures (`images/`): the name under which it keeps the image of the scenario's last view ([The pictures of each client surface](records.md#the-pictures-of-each-client-surface)). |
+| `window_picture` | no | In the same folder: the name under which it keeps the screenshot of the client's window when the scenario ends. |
 
 A scenario gives `steps` or `messages`, not both.
 
@@ -214,6 +216,7 @@ The harness checks `clienttests.json` when it reads it, so a mistake stops a run
 - a missing `server`, `name`, `title`, tool, button, `label` or `path`, and a server name that clients would rewrite;
 - two scenarios with the same name, because their checks and files would mix;
 - a press's `picture` that holds other characters than lower case letters, digits and `_`, that is `view`, or that another press of the scenario has, because the picture's file would be named wrong or taken twice;
+- a `view_picture` or `window_picture` that holds other characters, that is `view` or `card`, or that a press's picture or another scenario's `view_picture` or `window_picture` has, because the kept picture's file would be named wrong or written twice;
 - a step that is empty, or that gives more than one of `call`, `say`, `press` and `await_view_call`;
 - a `say` or a message that is not a script, a script whose arguments are not a JSON object, and text after the arguments, because the model would call nothing, or call the tool with `{}`;
 - an empty `expect_view_text`, which any view shows;

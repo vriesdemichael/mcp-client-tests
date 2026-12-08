@@ -30,8 +30,9 @@ func compatPNG(t *testing.T, width, height int) []byte {
 // compatFolder writes a consumer folder like the probe's in a temporary
 // folder: the probe's page, a config with two scenarios, expected files for
 // VS Code's chat, Codex and Claude Code, the history of VS Code 1.148.0 and
-// 1.147.0, and the images of VS Code's chat at 1.149.0 and 1.148.0 and of
-// Codex. It returns the folder.
+// 1.147.0, and the pictures of VS Code's chat at 1.149.0 (its card, the
+// window when probe ended, and the message press with its note), of its
+// card at 1.148.0, and of Codex's card. It returns the folder.
 func compatFolder(t *testing.T) string {
 	t.Helper()
 	folder := t.TempDir()
@@ -53,8 +54,9 @@ func compatFolder(t *testing.T) string {
 	write("clienttests.json", []byte(`{
   "server": "probe",
   "scenarios": [
-    { "name": "probe", "title": "probe: the view measures its host", "steps": [{ "call": { "tool": "probe" } }] },
-    { "name": "app_only", "title": "a tool for the view alone", "steps": [{ "call": { "tool": "probe_report" } }] }
+    { "name": "probe", "title": "probe: the view measures its host", "window_picture": "inline", "steps": [{ "call": { "tool": "probe" } }] },
+    { "name": "app_only", "title": "a tool for the view alone", "steps": [{ "call": { "tool": "probe_report" } }] },
+    { "name": "probe_showcase", "title": "the showcase", "view_picture": "showcase", "steps": [{ "call": { "tool": "probe_showcase" } }] }
   ]
 }`))
 	expected := func(rel string, e record.Expected) {
@@ -76,6 +78,7 @@ func compatFolder(t *testing.T) string {
 			check("host.container", "Room for an inline view", record.Works, `{"maxHeight":675,"width":`+width+`}`),
 			check("host.declares.message", "Declares: send a message", record.Works, `{"text":{}}`),
 			check("host.press.message", "A view's message reaches the chat", record.NotHere, ""),
+			check("host.tools_list", "A view's tools/list is answered", record.NotHere, ""),
 			check("app_only.offered", "Model is offered the tool", record.NotHere, ""),
 		}}
 	}
@@ -97,9 +100,12 @@ func compatFolder(t *testing.T) string {
 	expected("history/vscode/1.147.0/vscode-chat.json", older)
 	expected("history/vscode/1.148.0/vscode-chat.json", vscode("1.148.0", "248"))
 	write("history/README.md", []byte("# The history\n"))
-	write("images/vscode-chat.png", compatPNG(t, 273, 400))
-	write("images/codex-chat.png", compatPNG(t, 292, 300))
-	write("history/vscode/1.148.0/vscode-chat.png", compatPNG(t, 270, 390))
+	write("images/vscode-chat/card.png", compatPNG(t, 273, 400))
+	write("images/vscode-chat/inline.png", compatPNG(t, 720, 450))
+	write("images/vscode-chat/message.png", compatPNG(t, 720, 450))
+	write("images/vscode-chat/message.json", []byte(`{"step": 9, "button": "Send a message", "picture": "message", "said": "written; the host refused it"}`))
+	write("images/codex-chat/card.png", compatPNG(t, 292, 300))
+	write("history/vscode/1.148.0/vscode-chat/card.png", compatPNG(t, 270, 390))
 	return folder
 }
 
@@ -129,13 +135,16 @@ func TestCompatColumnsAndRows(t *testing.T) {
 	site := loadTestCompat(t, compatFolder(t))
 	var columns []string
 	for _, c := range site.columns {
-		columns = append(columns, c.Name+" "+c.Surface+" "+c.Version+" "+c.image.Site)
+		columns = append(columns, c.Name+" "+c.Surface+" "+c.Version+" "+c.pictures[record.KeptCard].Site)
 	}
-	if want := []string{"VS Code chat 1.149.0 vscode-chat.png", "Codex (the ChatGPT desktop app) chat 26.1201.41126 codex-chat.png", "Claude Code's CLI cli 2.1.337 "}; !slices.Equal(columns, want) {
+	if want := []string{"VS Code chat 1.149.0 vscode-chat/card.png", "Codex (the ChatGPT desktop app) chat 26.1201.41126 codex-chat/card.png", "Claude Code's CLI cli 2.1.337 "}; !slices.Equal(columns, want) {
 		t.Errorf("columns %q, want %q", columns, want)
 	}
-	if got := site.columns[0].image; got.Width != 273 || got.Height != 400 {
-		t.Errorf("VS Code's image is %+v, want its size, 273 by 400", got)
+	if got := site.columns[0].pictures[record.KeptCard]; got.Width != 273 || got.Height != 400 {
+		t.Errorf("VS Code's card is %+v, want its size, 273 by 400", got)
+	}
+	if got := site.columns[0].pictures["message"].Press; got.Button != "Send a message" || got.Said != "written; the host refused it" {
+		t.Errorf("VS Code's message picture has the note %+v, want the driver's", got)
 	}
 	var rows []string
 	for _, r := range site.rows {
@@ -147,6 +156,7 @@ func TestCompatColumnsAndRows(t *testing.T) {
 		"host host.container host-container",
 		"host host.declares.message host-declares-message",
 		"host host.press.message host-press-message",
+		"host host.tools_list host-tools-list",
 		"host host.press.link_own_scheme host-press-link-own-scheme",
 	}
 	if !slices.Equal(rows, want) {
@@ -157,9 +167,9 @@ func TestCompatColumnsAndRows(t *testing.T) {
 	}
 	var history []string
 	for _, h := range site.history {
-		history = append(history, h.Version+" "+h.Path+" "+h.image.Site)
+		history = append(history, h.Version+" "+h.Path+" "+h.pictures[record.KeptCard].Site)
 	}
-	if want := []string{"1.148.0 probe/history/vscode/1.148.0/vscode-chat.json vscode/1.148.0/vscode-chat.png", "1.147.0 probe/history/vscode/1.147.0/vscode-chat.json "}; !slices.Equal(history, want) {
+	if want := []string{"1.148.0 probe/history/vscode/1.148.0/vscode-chat.json vscode/1.148.0/vscode-chat/card.png", "1.147.0 probe/history/vscode/1.147.0/vscode-chat.json "}; !slices.Equal(history, want) {
 		t.Errorf("history %q, want the newest version first, each with its image if it has one: %q", history, want)
 	}
 }
@@ -253,10 +263,11 @@ func TestCompatRowPageWithoutHistory(t *testing.T) {
 	}
 }
 
-// A proof page of a host row that the card shows: the verdict, the client
-// and its mode, the card with where the row is on it, the check as the file
-// holds it with its lines on GitHub, and the same at each earlier version.
-func TestCompatProofPageOfARowOnTheCard(t *testing.T) {
+// A proof page of a row that a picture proves: the verdict, the client and
+// its mode, the picture with what it is, the check as the file holds it with
+// its lines on GitHub, and the card, smaller, under a heading of its own; and
+// the same at each earlier version, which may keep fewer pictures.
+func TestCompatProofPageOfARowWithAPicture(t *testing.T) {
 	t.Parallel()
 	site := loadTestCompat(t, compatFolder(t))
 	row := rowOf(t, site, "host.container")
@@ -266,16 +277,53 @@ func TestCompatProofPageOfARowOnTheCard(t *testing.T) {
 		"[Room for an inline view in every client surface](./) · [The table](../#host) · In the other client surfaces: [Codex (the ChatGPT desktop app) `chat`](./codex-chat)\n",
 		"## At the pinned version {#pinned}\n\n" + `<p class="compat-verdict" v-pre><span class="compat-mark" data-status="works">✓ works</span> <code class="compat-value">{&#34;maxHeight&#34;:675,&#34;width&#34;:249}</code></p>`,
 		"VS Code `chat` 1.149.0, in the mode \"a language-model provider extension\".",
-		`<figure class="compat-card"><img src="../images/vscode-chat.png" width="273" height="400" alt="The probe&#39;s card as VS Code chat 1.149.0 drew it" loading="lazy"><figcaption>On the card: the line under the title.</figcaption></figure>`,
+		`<figure class="compat-card compat-proof compat-window"><img src="../images/vscode-chat/inline.png" width="720" height="450" alt="VS Code chat 1.149.0&#39;s window when the scenario probe ended" loading="lazy"><figcaption>VS Code chat 1.149.0&#39;s window when the scenario probe ended.</figcaption></figure>`,
 		"The check as [`probe/expected/vscode-chat.json` holds it, lines 25 to 30](https://github.com/o/r/blob/abc123/probe/expected/vscode-chat.json#L25-L30):\n\n```json\n{\n  \"id\": \"host.container\",\n  \"label\": \"Room for an inline view\",\n  \"status\": \"works\",\n  \"value\": \"{\\\"maxHeight\\\":675,\\\"width\\\":249}\"\n}\n```\n",
+		"\n### The probe's report of itself {#card}\n\n" + `<figure class="compat-card compat-card-small"><img src="../images/vscode-chat/card.png" width="273" height="400" alt="The probe&#39;s card as VS Code chat 1.149.0 drew it" loading="lazy"><figcaption>On the card: the line under the title.</figcaption></figure>`,
 		"### 1.148.0 {#version-1-148-0}",
-		`<img src="../images/vscode/1.148.0/vscode-chat.png" width="270" height="390"`,
+		"The repository keeps no picture inline of this client surface at this version.",
+		"#### The probe's report of itself {#card-version-1-148-0}",
+		`<img src="../images/vscode/1.148.0/vscode-chat/card.png" width="270" height="390"`,
 		"### 1.147.0 {#version-1-147-0}",
 		"The repository keeps no picture of the probe's card in this client surface at this version.",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s:\n%s", want, page)
 		}
+	}
+	// The picture comes before the source, and the card after it.
+	if picture, source, card := strings.Index(page, "inline.png"), strings.Index(page, "The check as"), strings.Index(page, "{#card}"); !(picture < source && source < card) {
+		t.Errorf("the page does not show the picture, the source and the card in that order:\n%s", page)
+	}
+	// A press's picture says which press, and what the driver noted.
+	press := site.proofPage(rowOf(t, site, "host.press.message"), &site.columns[0], nil, nil)
+	if want := `<figcaption>VS Code chat 1.149.0&#39;s window after a press of &#34;Send a message&#34; in the probe&#39;s view. The driver noted: the host refused it.</figcaption>`; !strings.Contains(press, want) {
+		t.Errorf("the press's picture lacks its caption %s:\n%s", want, press)
+	}
+	if want := `<figure class="compat-card compat-proof compat-window"><img src="../images/vscode-chat/message.png"`; !strings.Contains(press, want) {
+		t.Errorf("the press's picture is not marked as a window's %s:\n%s", want, press)
+	}
+	// A phone fits a window's picture to the page; the card and a view keep
+	// their own size.
+	for name, want := range map[string]bool{"inline": true, "message": true, "showcase": false, record.KeptCard: false} {
+		if got := site.ofWindow(name, site.columns[0].pictures[name]); got != want {
+			t.Errorf("ofWindow(%s) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// A row on the card that no picture proves has the card, full size, above
+// the check, as its proof.
+func TestCompatProofPageOfARowTheCardProves(t *testing.T) {
+	t.Parallel()
+	site := loadTestCompat(t, compatFolder(t))
+	page := site.proofPage(rowOf(t, site, "host.tools_list"), &site.columns[0], nil, nil)
+	want := `<figure class="compat-card"><img src="../images/vscode-chat/card.png" width="273" height="400" alt="The probe&#39;s card as VS Code chat 1.149.0 drew it" loading="lazy"><figcaption>On the card: &#34;Lists the tools&#34; under &#34;What a view can do&#34;.</figcaption></figure>`
+	if !strings.Contains(page, want) || strings.Index(page, want) > strings.Index(page, "The check as") {
+		t.Errorf("the page does not show the card above the check:\n%s", page)
+	}
+	if strings.Contains(page, "report of itself") {
+		t.Errorf("the card is shown twice:\n%s", page)
 	}
 }
 
@@ -408,7 +456,7 @@ func TestCompatWrite(t *testing.T) {
 	}
 	// A proof page for each row in each client surface that holds it, at
 	// the pinned version or an earlier one; none for a dash.
-	for _, file := range []string{"host-container/index.md", "host-container/vscode-chat.md", "host-container/codex-chat.md", "probe-view-drew/claude-code-cli.md", "images/vscode-chat.png", "images/vscode/1.148.0/vscode-chat.png"} {
+	for _, file := range []string{"host-container/index.md", "host-container/vscode-chat.md", "host-container/codex-chat.md", "probe-view-drew/claude-code-cli.md", "images/vscode-chat/card.png", "images/vscode-chat/message.png", "images/vscode/1.148.0/vscode-chat/card.png"} {
 		if _, err := os.Stat(filepath.Join(out, filepath.FromSlash(file))); err != nil {
 			t.Errorf("compat did not write %s: %v", file, err)
 		}
@@ -546,8 +594,9 @@ func TestCompatOfTheProbe(t *testing.T) {
 			}
 		}
 		_, reported := column.checks["host.report"]
-		if reported != (column.image.File != "") {
-			t.Errorf("%s has host rows %v and an image %v: want both or neither", column.Path, reported, column.image.File != "")
+		_, card := column.pictures[record.KeptCard]
+		if reported != card {
+			t.Errorf("%s has host rows %v and a card %v: want both or neither", column.Path, reported, card)
 		}
 	}
 	headings := func(file string) []string {
@@ -581,5 +630,53 @@ func TestCompatOfTheProbe(t *testing.T) {
 	}
 	if n := strings.Count(string(content), compatMarker+"\n"); n != 1 {
 		t.Errorf("%s holds the line %s %d times, want once", intro, compatMarker, n)
+	}
+}
+
+// Every row of the probe's table says which picture proves it, or none, and
+// every picture it names is one that the probe's folder keeps (a press's
+// picture, a scenario's view_picture or window_picture, or the card) and
+// holds for at least one client surface.
+func TestProofPicturesNameEveryRow(t *testing.T) {
+	t.Parallel()
+	site, err := loadCompat("probe", "probe", "https://github.com/vriesdemichael/mcp-client-tests", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range site.rows {
+		if _, ok := proofPictures[row.ID]; !ok {
+			t.Errorf("proofPictures does not say which picture proves %s, or that none does", row.ID)
+		}
+	}
+	for id := range proofPictures {
+		if !slices.ContainsFunc(site.rows, func(r compatRow) bool { return r.ID == id }) {
+			t.Errorf("proofPictures names %s, which is no row of the table", id)
+		}
+	}
+	config, err := record.LoadConfig(filepath.Join("probe", "clienttests.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := map[string]bool{record.KeptCard: true}
+	for _, scenario := range config.Scenarios {
+		for _, name := range []string{scenario.ViewPicture, scenario.WindowPicture} {
+			kept[name] = name != ""
+		}
+		for _, step := range scenario.Steps {
+			if step.Press != nil && step.Press.Picture != "" {
+				kept[step.Press.Picture] = true
+			}
+		}
+	}
+	for id, name := range proofPictures {
+		if name == "" {
+			continue
+		}
+		if !kept[name] {
+			t.Errorf("%s is proved by %q, which probe/clienttests.json does not ask a folder to keep", id, name)
+		}
+		if !slices.ContainsFunc(site.columns, func(c compatVersion) bool { _, ok := c.pictures[name]; return ok }) {
+			t.Errorf("%s is proved by %q, which probe/images holds for no client surface", id, name)
+		}
 	}
 }

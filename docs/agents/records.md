@@ -38,7 +38,7 @@ Every status can be expected. A run fails when a status or a value differs from 
 
 `group` is the heading that the check appears under in the matrix: `Connection`, a scenario's `title`, or `What the host lets a view do`.
 
-`report_scenario` is the scenario whose view's report the host rows come from: the last scenario that reported, because a later report's rows take the places of an earlier one's. It is missing when no view reported. The image of that scenario's view, `<report_scenario>-<surface>.view.png` in the run's folder, is the picture of what the host rows measured ([The images of the view](#the-images-of-the-view)).
+`report_scenario` is the scenario whose view's report the host rows come from: the last scenario that reported, because a later report's rows take the places of an earlier one's. It is missing when no view reported. The image of that scenario's view, `<report_scenario>-<surface>.view.png` in the run's folder, is the picture of what the host rows measured ([The pictures of each client surface](#the-pictures-of-each-client-surface)).
 
 ## Connection checks
 
@@ -296,15 +296,24 @@ When `verify -accept` writes an expected file whose client version differs from 
 
 Each version's folder holds expected files named as in `expected/`, so `verify -expected history/<client>/<version>` judges a run of that version against them.
 
-### The images of the view
+### The pictures of each client surface
 
-A consumer folder may keep a picture of each client surface's view, in a folder `images/` beside `expected/`. Make the folder, empty, to turn this on. The picture is the image of the view of the scenario whose report the host rows come from (`report_scenario` in `records.json`), at one image pixel to a CSS pixel: `images/<client>-<surface>.png`. The run's own image has two pixels to a CSS pixel; each pixel of the kept image is the mean of the four it stands for. A client surface whose view never reported, such as Claude Code's CLI, has none. The harness's probe keeps its images so, and its compatibility pages show them ([View compatibility](../compatibility/README.md)).
+A consumer folder may keep pictures of each client surface, in a folder `images/` beside `expected/`. Make the folder, empty, to turn this on. Each client surface has a folder of its own, `images/<client>-<surface>/`, with a picture `<name>.png` for each of these, where its run holds one:
 
-An image changes with its client version, and otherwise only when asked:
+| Name | The picture |
+|---|---|
+| `card` | the image of the view of the scenario whose report the host rows come from (`report_scenario` in `records.json`) |
+| a press's `picture` | the picture of the client's window after that press, in the scenario whose report the host rows come from, with the driver's `<name>.json` beside it: the press's step, its button and what the driver said ([scenarios.md](scenarios.md#press)) |
+| a scenario's `view_picture` | the image of that scenario's last view |
+| a scenario's `window_picture` | the screenshot of the client's window when that scenario ended |
 
-- `verify -accept` writes a client surface's image from the run when the run's client version differs from the expected file's, or when the surface had no expected file. In a folder that also keeps a history, the image it replaces goes to `history/<client>/<version>/<client>-<surface>.png`, beside the expected file of that version. A run without an image of the view leaves the surface none.
-- `drift move` does the same when it moves a pin, with the image of the drift run's view ([releases.md](releases.md#how-the-pins-move)).
-- `images -expected expected out/vscode ...` writes the image of each client surface from a run that measured what its expected file holds, version included, and writes none for a surface that differs or whose run holds no image of the view ([running.md](running.md#the-harnesss-commands)). It writes the images the first time, and after a change to the view that the expected files accepted at the same client version.
+Every picture is kept at one image pixel to a CSS pixel. A view's image and a press's picture have two pixels to a CSS pixel in the run's folder, and each pixel of the kept picture is the mean of the four it stands for. A window's screenshot has one already, and is kept as it is. A client surface whose view never reported, such as Claude Code's CLI, has no `card` and no press's pictures. The harness's probe keeps its pictures so, and its compatibility pages show them ([View compatibility](../compatibility/README.md)).
+
+The pictures change with the client version, and otherwise only when asked:
+
+- `verify -accept` writes a client surface's pictures from the run when the run's client version differs from the expected file's, or when the surface had no expected file. In a folder that also keeps a history, the pictures it replaces go to `history/<client>/<version>/<client>-<surface>/`, beside the expected file of that version. A picture that the run does not give is removed, because it shows the old version.
+- `drift move` does the same when it moves a pin, with the pictures of the drift run ([releases.md](releases.md#how-the-pins-move)).
+- `images -expected expected out/vscode ...` writes the pictures of each client surface from a run that measured what its expected file holds, version included, and writes none for a surface that differs ([running.md](running.md#the-harnesss-commands)). A picture that the run does not give keeps the one the folder has. It writes the pictures the first time, and after a change to a view that the expected files accepted at the same client version.
 
 ## Differences
 

@@ -95,21 +95,24 @@ type compatVersion struct {
 	checks  map[string]record.ExpectedCheck
 	// lines are the first and last line of each check in the file.
 	lines map[string][2]int
-	// image is the card of the probe's view as the surface drew it at this
-	// version, when the folder keeps one.
-	image compatImage
+	// pictures are the pictures the folder keeps of the surface at this
+	// version, by name (record.RunPictures).
+	pictures map[string]compatImage
 }
 
-// A compatImage is the picture of the probe's card in a client surface at a
+// A compatImage is a picture that the folder keeps of a client surface at a
 // version.
 type compatImage struct {
-	// File is where the folder keeps it; empty when it keeps none.
+	// File is where the folder keeps it.
 	File string
 	// Site is its path under the site's images folder.
 	Site string
-	// Width and Height are its size in CSS pixels, because a kept image has
+	// Width and Height are its size in CSS pixels, because a kept picture has
 	// one pixel to a CSS pixel.
 	Width, Height int
+	// Press is what the driver wrote of a press's picture in its .json: the
+	// press and what it said. Empty for another picture.
+	Press record.PressPicture
 }
 
 // key names a client surface, as a proof page's file does.
@@ -159,6 +162,8 @@ type compatSite struct {
 	rows              []compatRow
 	// places are where the probe's card shows each host row, by id.
 	places map[string]cardPlace
+	// kinds are what each picture name of the folder is (pictureKinds).
+	kinds map[string]pictureKind
 }
 
 func loadCompat(folder, repoFolder, repo, ref string) (compatSite, error) {
@@ -171,6 +176,7 @@ func loadCompat(folder, repoFolder, repo, ref string) (compatSite, error) {
 		return site, fmt.Errorf("%s/clienttests.json has no scenario", repoFolder)
 	}
 	first := config.Scenarios[0]
+	site.kinds = pictureKinds(config)
 	site.groups = []compatGroup{
 		{ID: "connection", Title: record.ConnectionGroup, Doc: "connection-checks"},
 		{ID: "scenario", Title: first.Title, Doc: "scenario-checks"},
@@ -201,8 +207,8 @@ func loadCompat(folder, repoFolder, repo, ref string) (compatSite, error) {
 		if want := record.ExpectedName(version.Client, version.Surface); filepath.Base(file) != want {
 			return site, fmt.Errorf("%s holds %s (%s), whose file is %s", version.Path, version.Client, version.Surface, want)
 		}
-		name := record.ImageName(version.Client, version.Surface)
-		if version.image, err = compatImageAt(filepath.Join(record.ImagesFolder(expectedDir), name), name); err != nil {
+		pictures := record.SurfacePictures(record.ImagesFolder(expectedDir), version.Client, version.Surface)
+		if version.pictures, err = compatPictures(pictures, version.key()); err != nil {
 			return site, err
 		}
 		site.columns = append(site.columns, version)
@@ -226,12 +232,12 @@ func loadCompat(folder, repoFolder, repo, ref string) (compatSite, error) {
 		if err != nil {
 			return site, err
 		}
-		image := record.HistoryImagePath(history, version.Client, version.Version, version.Surface)
-		imageRel, err := filepath.Rel(history, image)
+		pictures := record.HistoryPictures(history, version.Client, version.Version, version.Surface)
+		pictureRel, err := filepath.Rel(history, pictures)
 		if err != nil {
 			return site, err
 		}
-		if version.image, err = compatImageAt(image, filepath.ToSlash(imageRel)); err != nil {
+		if version.pictures, err = compatPictures(pictures, filepath.ToSlash(pictureRel)); err != nil {
 			return site, err
 		}
 		site.history = append(site.history, version)
@@ -267,21 +273,29 @@ func loadCompat(folder, repoFolder, repo, ref string) (compatSite, error) {
 	return site, nil
 }
 
-// compatImageAt is the image a folder keeps at file, which the site serves
-// at site under its images folder; none when there is no file.
-func compatImageAt(file, site string) (compatImage, error) {
-	content, err := os.ReadFile(file) //nolint:gosec // a file of the repository
-	if errors.Is(err, os.ErrNotExist) {
-		return compatImage{}, nil
-	}
+// compatPictures are the pictures in a folder of a surface's pictures, by
+// name, which the site serves under site in its images folder; none when the
+// folder does not exist.
+func compatPictures(folder, site string) (map[string]compatImage, error) {
+	files, err := record.KeptPictures(folder)
 	if err != nil {
-		return compatImage{}, err
+		return nil, err
 	}
-	config, err := png.DecodeConfig(bytes.NewReader(content))
-	if err != nil {
-		return compatImage{}, fmt.Errorf("%s: %w", file, err)
+	pictures := map[string]compatImage{}
+	for _, name := range record.PictureNames(files) {
+		config, err := png.DecodeConfig(bytes.NewReader(files[name+".png"]))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Join(folder, name+".png"), err)
+		}
+		picture := compatImage{File: filepath.Join(folder, name+".png"), Site: path.Join(site, name+".png"), Width: config.Width, Height: config.Height}
+		if note, ok := files[name+".json"]; ok {
+			if err := json.Unmarshal(note, &picture.Press); err != nil {
+				return nil, fmt.Errorf("%s: %w", filepath.Join(folder, name+".json"), err)
+			}
+		}
+		pictures[name] = picture
 	}
-	return compatImage{File: file, Site: site, Width: config.Width, Height: config.Height}, nil
+	return pictures, nil
 }
 
 // groupOf is the group of the table that a check is a row of, and false for

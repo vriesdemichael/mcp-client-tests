@@ -65,6 +65,12 @@ type Scenario struct {
 	// server's, such as Claude's read_widget_context: the server sees no call,
 	// and the record keeps what the model got back.
 	ClientTool bool `json:"client_tool,omitempty"`
+	// ViewPicture and WindowPicture, when given, name pictures of the
+	// scenario that a consumer folder keeps when it keeps images
+	// (record.KeptPictures): the image of its last view, and the screenshot
+	// of the client's window when it ends.
+	ViewPicture   string `json:"view_picture,omitempty"`
+	WindowPicture string `json:"window_picture,omitempty"`
 }
 
 // Step is one thing the person does: have the model call a tool, say a
@@ -282,6 +288,18 @@ func (c Config) problems() []string {
 	}
 	seen := map[string]int{}
 	calls := map[string]bool{}
+	// The names of the pictures a folder keeps: a press's, kept from the
+	// scenario that reports, and a scenario's own, which must differ from
+	// those and from each other, because each is a file of its own.
+	pressed := map[string]bool{}
+	for _, s := range c.Scenarios {
+		for _, step := range s.Steps {
+			if step.Press != nil && step.Press.Picture != "" {
+				pressed[step.Press.Picture] = true
+			}
+		}
+	}
+	kept := map[string]string{}
 	for i, s := range c.Scenarios {
 		where := fmt.Sprintf("scenario %d", i+1)
 		if s.Name != "" {
@@ -297,6 +315,11 @@ func (c Config) problems() []string {
 		}
 		for _, tool := range s.scriptedTools() {
 			calls[tool] = true
+		}
+		for _, field := range []struct{ name, value string }{{"view_picture", s.ViewPicture}, {"window_picture", s.WindowPicture}} {
+			if problem := keptPictureProblem(field.value, pressed, kept, where+", "+field.name); problem != "" {
+				out = append(out, where+": "+field.name+": "+problem)
+			}
 		}
 	}
 	if c.PageReport != "" && !calls[c.PageReport] {
@@ -412,6 +435,28 @@ func (s Scenario) problems(where string) []string {
 		}
 	}
 	return out
+}
+
+// keptPictureProblem is what is wrong with a scenario's view_picture or
+// window_picture, or "": pressed are the names of the presses' pictures, and
+// kept the scenarios' own picture names so far, by where they are given,
+// which it adds this one to.
+func keptPictureProblem(name string, pressed map[string]bool, kept map[string]string, where string) string {
+	switch {
+	case name == "":
+		return ""
+	case !pictureName.MatchString(name):
+		return fmt.Sprintf("%q holds characters other than lower case letters, digits and _. The name is the kept picture's file name, such as images/vscode-chat/%s.png.", name, "showcase")
+	case name == "view" || name == KeptCard:
+		return fmt.Sprintf("%q is the name of a picture the folder keeps already. Give the picture another name.", name)
+	case pressed[name]:
+		return fmt.Sprintf("%q is also a press's picture. A kept picture needs a name of its own, because the name is its file's name.", name)
+	}
+	if first, ok := kept[name]; ok {
+		return fmt.Sprintf("%q is also %s. A kept picture needs a name of its own, because the name is its file's name.", name, first)
+	}
+	kept[name] = where
+	return ""
 }
 
 // pictureProblem is what is wrong with a press's picture name, or "": name is

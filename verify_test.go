@@ -83,10 +83,11 @@ func TestAcceptKeepsTheOldVersionsResultsInTheHistory(t *testing.T) {
 	}
 }
 
-// imageFolder is a consumer folder that keeps a history and images, with
-// VS Code's chat accepted at 1.149.0 and its image, and a run's folder of
-// VS Code's chat at version, whose view reported in probe_presses and drew
-// an image.
+// imageFolder is a consumer folder that keeps a history and pictures, whose
+// config keeps the showcase's view as showcase, with VS Code's chat accepted
+// at 1.149.0 and its card and message pictures, and a run's folder of VS
+// Code's chat at version, whose view reported in probe_presses, with its
+// card and the showcase's view.
 func imageFolder(t *testing.T, version string) (expected, run string, got record.Record) {
 	t.Helper()
 	folder := t.TempDir()
@@ -103,8 +104,17 @@ func imageFolder(t *testing.T, version string) (expected, run string, got record
 	if err := writeJSON(filepath.Join(expected, "vscode-chat.json"), record.Accept(accepted, nil)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(folder, "images", "vscode-chat.png"), []byte("the image of 1.149.0"), 0o644); err != nil {
+	config := `{"server": "probe", "scenarios": [{"name": "probe_showcase", "title": "showcase", "messages": ["SCRIPT_probe_showcase"], "view_picture": "showcase"}]}`
+	if err := os.WriteFile(filepath.Join(folder, "clienttests.json"), []byte(config), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(folder, "images", "vscode-chat"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"card.png": "the card of 1.149.0", "message.png": "the message of 1.149.0"} {
+		if err := os.WriteFile(filepath.Join(folder, "images", "vscode-chat", name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	run = filepath.Join(folder, "out", "vscode")
 	if err := os.MkdirAll(run, 0o755); err != nil {
@@ -113,8 +123,10 @@ func imageFolder(t *testing.T, version string) (expected, run string, got record
 	if err := writeJSON(filepath.Join(run, "records.json"), []record.Record{got}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(run, "probe_presses-chat.view.png"), testViewImage(t), 0o644); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"probe_presses-chat.view.png", "probe_showcase-chat.view.png"} {
+		if err := os.WriteFile(filepath.Join(run, name), testViewImage(t), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return expected, run, got
 }
@@ -131,54 +143,63 @@ func readImage(t *testing.T, path string) string {
 	return string(content)
 }
 
-// Accepting a run of another client version moves the surface's image with
-// its expected file: the old one to the history, the run's in its place. A
-// run of the same version leaves the image as it is.
-func TestAcceptMovesTheImageWithTheVersion(t *testing.T) {
+// Accepting a run of another client version moves the surface's pictures
+// with its expected file: the old ones to the history, the run's in their
+// place, and one the run does not give is gone. A run of the same version
+// leaves the pictures as they are.
+func TestAcceptMovesThePicturesWithTheVersion(t *testing.T) {
 	t.Parallel()
 	expected, run, same := imageFolder(t, "1.149.0")
 	same.Checks[0].Status = record.NotHere
 	if err := acceptAll(expected, []record.FoundRecord{{Record: same, Dir: run}}); err != nil {
 		t.Fatal(err)
 	}
-	images := record.ImagesFolder(expected)
-	if got := readImage(t, filepath.Join(images, "vscode-chat.png")); got != "the image of 1.149.0" {
-		t.Errorf("accepting the same version changed the image to %s", got)
+	images := filepath.Join(record.ImagesFolder(expected), "vscode-chat")
+	if got := readImage(t, filepath.Join(images, "card.png")); got != "the card of 1.149.0" {
+		t.Errorf("accepting the same version changed the card to %s", got)
 	}
 
 	expected, run, moved := imageFolder(t, "1.150.0")
 	if err := acceptAll(expected, []record.FoundRecord{{Record: moved, Dir: run}}); err != nil {
 		t.Fatal(err)
 	}
-	images = record.ImagesFolder(expected)
-	if got := readImage(t, filepath.Join(images, "vscode-chat.png")); got != "png 4x3" {
-		t.Errorf("the image is %s, want the run's at one pixel to a CSS pixel", got)
+	images = filepath.Join(record.ImagesFolder(expected), "vscode-chat")
+	for _, name := range []string{"card.png", "showcase.png"} {
+		if got := readImage(t, filepath.Join(images, name)); got != "png 4x3" {
+			t.Errorf("%s is %s, want the run's at one pixel to a CSS pixel", name, got)
+		}
 	}
-	if got := readImage(t, filepath.Join(record.HistoryFolder(expected), "vscode", "1.149.0", "vscode-chat.png")); got != "the image of 1.149.0" {
-		t.Errorf("the history keeps %s, want the 1.149.0 image beside its expected file", got)
+	if _, err := os.Stat(filepath.Join(images, "message.png")); !os.IsNotExist(err) {
+		t.Errorf("the 1.149.0 message picture, which the run does not give, stays: %v", err)
+	}
+	old := filepath.Join(record.HistoryFolder(expected), "vscode", "1.149.0", "vscode-chat")
+	if got := readImage(t, filepath.Join(old, "card.png")) + ", " + readImage(t, filepath.Join(old, "message.png")); got != "the card of 1.149.0, the message of 1.149.0" {
+		t.Errorf("the history keeps %s, want the 1.149.0 pictures beside its expected file", got)
 	}
 }
 
-// images writes a surface's image only from a run that is as its expected
-// file holds, version included.
+// images writes a surface's pictures only from a run that is as its
+// expected file holds, version included, and keeps a picture the run does
+// not give.
 func TestImagesWritesOnlyForARunAsExpected(t *testing.T) {
 	t.Parallel()
 	expected, run, _ := imageFolder(t, "1.149.0")
 	if err := runImages([]string{"-expected", expected, run}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readImage(t, filepath.Join(record.ImagesFolder(expected), "vscode-chat.png")); got != "png 4x3" {
-		t.Errorf("the image is %s, want the run's", got)
+	images := filepath.Join(record.ImagesFolder(expected), "vscode-chat")
+	if got := readImage(t, filepath.Join(images, "card.png")) + ", " + readImage(t, filepath.Join(images, "showcase.png")) + ", " + readImage(t, filepath.Join(images, "message.png")); got != "png 4x3, png 4x3, the message of 1.149.0" {
+		t.Errorf("the pictures are %s, want the run's two and the message kept", got)
 	}
-	// A run whose driver took no image of the view leaves the image as it is.
+	// A run whose driver took no image of the view leaves the card as it is.
 	if err := os.Remove(filepath.Join(run, "probe_presses-chat.view.png")); err != nil {
 		t.Fatal(err)
 	}
 	if err := runImages([]string{"-expected", expected, run}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readImage(t, filepath.Join(record.ImagesFolder(expected), "vscode-chat.png")); got != "png 4x3" {
-		t.Errorf("a run without an image changed the image to %s", got)
+	if got := readImage(t, filepath.Join(images, "card.png")); got != "png 4x3" {
+		t.Errorf("a run without a card changed the card to %s", got)
 	}
 
 	expected, run, _ = imageFolder(t, "1.150.0")
@@ -186,8 +207,8 @@ func TestImagesWritesOnlyForARunAsExpected(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "vscode (chat): 1 difference(s)") {
 		t.Errorf("a run of another version gave %v, want the surface refused", err)
 	}
-	if got := readImage(t, filepath.Join(record.ImagesFolder(expected), "vscode-chat.png")); got != "the image of 1.149.0" {
-		t.Errorf("a refused run changed the image to %s", got)
+	if got := readImage(t, filepath.Join(record.ImagesFolder(expected), "vscode-chat", "card.png")); got != "the card of 1.149.0" {
+		t.Errorf("a refused run changed the card to %s", got)
 	}
 	if err := os.RemoveAll(record.ImagesFolder(expected)); err != nil {
 		t.Fatal(err)
