@@ -103,7 +103,8 @@ Each run writes to `out/<client>/` in the consumer folder. The client's containe
 | `model.jsonl` | every client | the scripted model's log: one line for each request, with the tools offered, what was said, the call made and the result given back |
 | `model.err` | every client | the scripted model's own errors |
 | `tap.jsonl` | every client | every message between the client and the server, in both directions, one line each, with the time, the direction and the server process |
-| `<scenario>-<surface>.png` | VS Code, Codex, Claude Desktop | a screenshot at the end of the scenario |
+| `<scenario>-<surface>.png` | VS Code, Codex, Claude Desktop | a screenshot of the whole window at the end of the scenario, one image pixel to a CSS pixel |
+| `<scenario>-<surface>.view.png` | VS Code, Codex, Claude Desktop | an image of the scenario's last view as the client drew it: the client's line for the tool call and the view below it, cut from the window with a small margin, at two image pixels to a CSS pixel ([clients.md](clients.md#images-of-the-views)). There is no file when no view drew text, or when the driver could not find the view's area; the driver then says why in the output of `docker compose up`, in a line with `view image:`. |
 | `<scenario>-<surface>.view.txt` | VS Code, Codex, Claude Desktop | the text that the views drew in the scenario |
 | `runtime.json` | Codex, Claude Desktop, Claude Code | what the client fetched or ran besides its pinned build, such as Claude Desktop's Claude Code engine |
 | `composer.jsonl` | Claude Desktop | text that a view left waiting in the message box |
