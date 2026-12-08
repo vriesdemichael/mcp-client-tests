@@ -33,7 +33,7 @@ HTTP at `http://<host>:8080/mcp` instead.
 
 | File | What it holds |
 |---|---|
-| `clienttests.json` | the server's name, `example`, and the scenarios |
+| `clienttests.json` | the server's name, `example`, and the scenarios, with the schema that an editor checks them against |
 | `mcp.json` | the server's command in its image, `/usr/local/bin/example-server` |
 | `compose.yaml` | the server's service, built from `Dockerfile` in this folder |
 | `Dockerfile` | the server's image: the server built for linux/amd64, and nothing else |
@@ -52,11 +52,12 @@ host rows, which need a view that reports on its host:
 ## Running it
 
 From the repository's root, with an image of the harness built from this
-source:
+source, check the folder, then run a client:
 
 ```
 docker build -f image/Dockerfile -t clienttests:local .
 export CLIENTTESTS_IMAGE=clienttests:local
+docker run --rm -v "$PWD/example:/consumer" -w /consumer --entrypoint clienttests \n  "$CLIENTTESTS_IMAGE" check
 docker compose --project-directory example -p clienttests-vscode \
   -f compose.yaml -f example/compose.yaml up --exit-code-from vscode vscode
 ```

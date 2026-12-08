@@ -10,10 +10,7 @@ These lines start with `client:` and stop the run before the client starts.
 
 | Message | Meaning | What to do |
 |---|---|---|
-| `<path>: a config needs a server name and scenarios` | `clienttests.json` has no `server` field, or no scenarios. | Add them ([scenarios.md](scenarios.md)). |
-| `scenario <name> gives both steps and messages` | A scenario has both `steps` and `messages`. | Keep one of the two. |
-| `scenario <name>, step <n>: a step is one of say, press or await_view_call` | A step has none of the three, or more than one. | Give each step exactly one. |
-| `scenario <name> says nothing` | A scenario has no `say` step and no message. | Every scenario sends at least one message. |
+| `<path> has <n> problems:` and a list, or `<path>: <problem>` | `clienttests.json` has mistakes, such as a misspelt field, a missing name, or a `say` that is not a script. Each line names the scenario and the step, and says what to change. | Change what each line says ([scenarios.md](scenarios.md#checking-the-file)). Run `clienttests check` to find them without starting a client. |
 | `scenario <name> holds ${NAME}, which no -var fills` | A variable is used and `CLIENTTESTS_VAR_NAME` is not set. | Set it in `clienttests.env` ([consumer-folder.md](consumer-folder.md#clienttestsenv)), or add a `needs` that skips the scenario when its data is missing. |
 | `-var NAME: a value may not hold quotes, backslashes or control characters` | A variable's value would break the JSON it lands in. | Use a value without those characters, such as an id. |
 | `CLIENTTESTS_RELAY names no relay: ...` | The client's container was started without the harness's `compose.yaml`. | Run with both Compose files, the harness's first ([running.md](running.md#run-one-client)). |

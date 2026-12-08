@@ -8,8 +8,8 @@ An agent that changes the harness itself starts at [AGENTS.md](../../AGENTS.md) 
 
 - **Consumer**: the repository of a server that the harness tests.
 - **Consumer folder**: the folder in that repository that holds the server's tests, usually `tests/clients/`. It is the Compose project's directory.
-- **Scenario**: one conversation in a client, made of steps that send messages, press buttons in a view, and wait for the view's calls.
-- **Scripted model**: the model that the harness gives each client in place of a real one. It answers a message that starts with `SCRIPT <tool> <arguments>` by calling that tool with those arguments, so every run makes the same calls.
+- **Scenario**: one conversation in a client, made of steps that have the model call a tool, press buttons in a view, and wait for the view's calls.
+- **Scripted model**: the model that the harness gives each client in place of a real one. It answers a message that starts with `SCRIPT <tool> <arguments>` by calling that tool with those arguments, so every run makes the same calls. A scenario's `call` step writes that message for you.
 - **Driver**: the program that starts a client, types each message, presses buttons in views, and writes down when each scenario ran, a screenshot, and the text each view drew. Each client has its own driver.
 - **Relay**: the connection between the client and the server. For a stdio server, the client starts the relay's client end as its MCP server. The client end reaches the relay's server end in the server's container over the Compose network, and the server end starts the server. For an HTTP server, a proxy in each container takes the relay's place. Either way, every message in both directions is logged.
 - **Client surface**: a place in a client where a conversation happens. VS Code has two, its chat view (`chat`) and its Agents Window (`agents`). Claude Desktop has two, Chat (`chat`) and the Code tab (`code`). Codex has one (`chat`), and Claude Code's CLI has one (`cli`).

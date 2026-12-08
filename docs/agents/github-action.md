@@ -49,7 +49,10 @@ The action reads it from `github.action_ref`.
    the image, which holds the version each client is pinned to, and builds
    the cache key from the chosen clients and their pinned versions. It
    creates `expected/` in the folder when the folder has none, because
-   Compose mounts it into each client's container.
+   Compose mounts it into each client's container. Last, it checks the
+   folder with `clienttests check`, and stops the job when the check names
+   a problem, such as a misspelt field in `clienttests.json`, so a mistake
+   costs seconds instead of a run ([scenarios.md](scenarios.md#checking-the-file)).
 2. **Let Claude Desktop's sandbox create user namespaces**, on a
    GitHub-hosted Linux runner when Claude Desktop is among the clients.
    Claude Desktop's sandbox creates user namespaces. Ubuntu 24.04, which

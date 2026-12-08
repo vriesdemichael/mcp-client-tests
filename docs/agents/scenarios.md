@@ -6,13 +6,15 @@
 
 ```json
 {
+  "$schema": "https://vriesdemichael.github.io/mcp-client-tests/clienttests.schema.json",
   "server": "notes",
-  "page_report": "check_views",
   "scenarios": [
     {
       "name": "note_card",
       "title": "show: a note's card",
-      "steps": [{ "say": "SCRIPT show {\"kind\":\"note\",\"id\":${NOTE_ID}}" }],
+      "steps": [
+        { "say": "SCRIPT show {\"kind\":\"note\",\"id\":${NOTE_ID}}" }
+      ],
       "expect_view_text": ["Buy milk"],
       "expect": [
         { "label": "show says it was shown", "path": "shown", "equals": true, "without_views": false },
@@ -24,7 +26,7 @@
       "name": "note_edit_press",
       "title": "show, then Edit pressed on the card",
       "steps": [
-        { "say": "SCRIPT show {\"kind\":\"note\",\"id\":17}" },
+        { "call": { "tool": "show", "arguments": { "kind": "note", "id": 17 } } },
         { "press": { "button": "Edit", "view_text": "Buy milk" } },
         { "await_view_call": { "tool": "refresh_view", "argument": "kind" } }
       ],
@@ -33,18 +35,25 @@
     {
       "name": "list",
       "title": "list_notes, a tool without a view",
-      "messages": ["SCRIPT list_notes {}"],
-      "expect": [{ "label": "the third note is number 3", "path": "notes.2.id", "equals": 3 }]
+      "steps": [
+        { "call": { "tool": "list_notes" } }
+      ],
+      "expect": [
+        { "label": "the third note is number 3", "path": "notes.2.id", "equals": 3 }
+      ]
     }
   ]
 }
 ```
 
+The first scenario uses a `say` step, because its note's id is a variable that must reach the tool as a number ([Variables](#variables)). The others use `call` steps, which say the same in plain JSON.
+
 ## The top level
 
 | Field | Required | What it is |
 |---|---|---|
-| `server` | yes | The name that clients give the server. Clients put it before the tool names they offer the model, such as `mcp__notes__show` or `notes-show`. Use plain lowercase letters, such as `bb`. Clients rewrite a name with dots, spaces or capitals, and the scripted model then cannot find the server's tools. |
+| `$schema` | no | The JSON Schema that an editor checks the file against: `https://vriesdemichael.github.io/mcp-client-tests/clienttests.schema.json` ([Checking the file](#checking-the-file)). The harness ignores it. |
+| `server` | yes | The name that clients give the server. Clients put it before the tool names they offer the model, such as `mcp__notes__show` or `notes-show`. Use lowercase letters, digits, `-` and `_`, such as `bb`. Clients rewrite a name with dots, spaces or capitals, and the scripted model then cannot find the server's tools, so the harness refuses such a name. |
 | `scenarios` | yes | The scenarios, in the order they run. |
 | `page_report` | no | The name of a tool whose view reports on its host. The record then holds host rows ([records.md](records.md#host-rows)). Leave it out when no view reports. |
 | `args` | no | The server's arguments when the harness is run from its own source with `run`. A Compose run starts the server from `mcp.json` and ignores this field. |
@@ -53,10 +62,10 @@
 
 | Field | Required | What it is |
 |---|---|---|
-| `name` | yes | The scenario's id. It starts the id of every check the scenario makes, such as `note_card.view_drew`, and names its screenshots and view text, such as `note_card-chat.png`. Use letters, digits and underscores. |
+| `name` | yes | The scenario's id. It starts the id of every check the scenario makes, such as `note_card.view_drew`, and names its screenshots and view text, such as `note_card-chat.png`. Use letters, digits and underscores, and give each scenario a name of its own. |
 | `title` | yes | What a person reads in the matrix, as the heading of the scenario's checks. |
 | `steps` | one of the two | What the person does, in order ([Steps](#steps)). |
-| `messages` | one of the two | The short form of a scenario that only sends messages: each message is a `say` step. |
+| `messages` | one of the two | The short form of a scenario that only sends scripts: each message is a `say` step. |
 | `expect` | no | Values that the result must hold, of the last call of the scenario's tool, which is the tool of its first script ([Expectations](#expectations)). |
 | `expect_view_text` | no | Texts that the views must show once the scenario is done, such as what a press opened. The drivers of VS Code and Codex wait for these texts before they read the views. Claude Desktop's driver waits only until each view shows some text ([clients.md](clients.md#claude-desktop)). The record checks every text in all three. |
 | `await_view_call` | no | With `messages`: a call the view makes once it has done its work. After each message but the last, the driver waits for this call before it sends the next message. With `steps`, use an `await_view_call` step instead. |
@@ -67,7 +76,22 @@ A scenario gives `steps` or `messages`, not both.
 
 ## Steps
 
-A step is exactly one of three things: `say`, `press` or `await_view_call`. The driver finishes each step before it starts the next.
+A step is exactly one of four things: `call`, `say`, `press` or `await_view_call`. The driver finishes each step before it starts the next.
+
+### call
+
+```json
+{ "call": { "tool": "show", "arguments": { "kind": "note", "id": 17 } } }
+```
+
+The scripted model calls the tool with the arguments. The step ends when the model ends its turn, as for a `say` step.
+
+| Field | Required | What it is |
+|---|---|---|
+| `tool` | yes | The server's tool name, without the client's prefix, such as `show`. Alternatives are written `a\|b`: the model calls the first that the client offers ([The script syntax](#the-script-syntax)). |
+| `arguments` | no | The tool's arguments, as a JSON object. Leave it out for a tool without arguments. |
+
+A `call` step is a `say` step written for you: the harness turns it into the script `SCRIPT_show{"kind":"note","id":17}`, and the driver types that. Use `say` when an argument is a variable that must reach the tool as a number ([Variables](#variables)).
 
 ### say
 
@@ -77,7 +101,7 @@ A step is exactly one of three things: `say`, `press` or `await_view_call`. The 
 
 The driver types the message into the client and sends it. The step ends when the model ends its turn: when the client has passed the tool's result back to the model and the model has answered it with `Done.`, or when the client does not offer the script's tool and the model has said so (see [The script syntax](#the-script-syntax)). The driver waits for the views once, after the scenario's last step, and before that only where a `press` or an `await_view_call` step needs a view.
 
-The message must start with a script that calls a tool. The scripted model answers any other message with text and calls nothing, so no tool's result comes back, and the step times out.
+The message must start with a script that calls a tool. The scripted model answers any other message with text and calls nothing, so no tool's result comes back, and the step would time out. The harness therefore refuses a `say` that is not a script before the run starts ([Checking the file](#checking-the-file)).
 
 ### press
 
@@ -118,7 +142,7 @@ SCRIPT_<tool>{JSON arguments}
 - When the client does not offer the tool at all, the model answers `no tool offered is <tool>.` and calls nothing. That answer ends its turn as `Done.` does, so the scenario goes on, and the record says that the tool was not offered. This is how a scenario can name a client's own tool, such as Claude's `read_widget_context`, and still run in a client that has no such tool.
 - A message that does not start with a script gets an answer in text and calls no tool. So a client's side requests, such as asking for a conversation's title, never call a tool.
 
-A scenario may say several scripts, one per `say` step. The scenario's tool, which the checks measure, is the tool of its first script.
+A scenario may call several tools, one per `call` or `say` step. The scenario's tool, which the checks measure, is the tool of its first script.
 
 ## Expectations
 
@@ -141,7 +165,7 @@ Each expectation is a check with the id `<scenario>.expect.<path>`.
 
 `${NAME}` inside any JSON string of a scenario is filled with the value of `CLIENTTESTS_VAR_NAME` from `clienttests.env` or the client container's environment ([consumer-folder.md](consumer-folder.md#clienttestsenv)).
 
-- `clienttests.json` is read as JSON before variables are filled, so `${NAME}` can only stand inside a string. `"equals": ${NOTE_ID}` is not valid JSON, and `"equals": "${NOTE_ID}"` compares a string. Inside a script, `{\"id\":${NOTE_ID}}` gives the tool a number, because the script's arguments are read as JSON after the variable is filled.
+- `clienttests.json` is read as JSON before variables are filled, so `${NAME}` can only stand inside a string. `"equals": ${NOTE_ID}` is not valid JSON, and `"equals": "${NOTE_ID}"` compares a string. The same holds for a `call` step's arguments: `{"id": "${NOTE_ID}"}` gives the tool a string. Inside a `say` step's script, `{\"id\":${NOTE_ID}}` gives the tool a number, because the script's arguments are read as JSON after the variable is filled.
 - A value may not hold quotes, backslashes or control characters, because it lands inside JSON strings, often inside a message that holds JSON itself.
 - A `${NAME}` that no variable fills, in a scenario that runs, fails the run with `scenario <name> holds ${NAME}, which no -var fills`.
 - A scenario that is skipped for its needs is not filled, so its variables may be missing.
@@ -156,10 +180,10 @@ The expected file holds that `untested` check too. So when a run that provided t
 
 A client may offer the model tools of its own, such as Claude Desktop's `read_widget_context`, which reads what a view put into the model's context. A scenario whose last script calls such a tool sets `client_tool: true`.
 
-The scripted model removes only the server's prefix from a tool's name, so a script names a client's tool as the client offers it. Claude Desktop offers `read_widget_context` under another prefix in each client surface, so the script names both as alternatives:
+The scripted model removes only the server's prefix from a tool's name, so a script names a client's tool as the client offers it. Claude Desktop offers `read_widget_context` under another prefix in each client surface, so the step names both as alternatives:
 
-```
-SCRIPT_mcp__cowork__read_widget_context|mcp__ccd_session__read_widget_context{}
+```json
+{ "call": { "tool": "mcp__cowork__read_widget_context|mcp__ccd_session__read_widget_context" } }
 ```
 
 The server sees no call of a client's tool, so the model's log decides the scenario's checks for it ([records.md](records.md#the-clients-own-tools)). When the scenario's only script calls the client's tool, the record makes no checks of a server's tool. When an earlier script calls a server's tool, the record makes both sets of checks.
@@ -169,9 +193,30 @@ The server sees no call of a client's tool, so the model's log decides the scena
 When `page_report` names a tool, a scenario that calls that tool reads the report that its view makes of its host, and the record gets a host row for each thing the report measured ([records.md](records.md#host-rows)). The harness finds the report in one of two places:
 
 - **In a call that the view makes.** The view calls a tool of the server and passes the report in one of the call's arguments, as an object or as JSON text. Give that call as the scenario's `await_view_call`, with `argument` set to the name of that argument. The driver waits for the call, and the harness reads the report from that argument.
-- **In the tool's result.** The result of the `page_report` tool holds the report under `structuredContent.page_report`. The harness reads the last call of the tool in the scenario. When the view hands its report to the server in some other way, the scenario says the tool's script a second time, so that the second result carries the report.
+- **In the tool's result.** The result of the `page_report` tool holds the report under `structuredContent.page_report`. The harness reads the last call of the tool in the scenario. When the view hands its report to the server in some other way, the scenario calls the tool a second time, so that the second result carries the report.
 
 When no report arrives in either place, the scenario gets the check `<scenario>.page_report` instead of host rows.
+
+## Checking the file
+
+The harness checks `clienttests.json` when it reads it, so a mistake stops a run before any client starts. It names every problem it finds, with the scenario and the step where it is:
+
+- a field that the harness does not know, such as a misspelt `expect_view_txt`, with the field it most likely means, because the harness would otherwise ignore it and check nothing;
+- a missing `server`, `name`, `title`, tool, button, `label` or `path`, and a server name that clients would rewrite;
+- two scenarios with the same name, because their checks and files would mix;
+- a step that is empty, or that gives more than one of `call`, `say`, `press` and `await_view_call`;
+- a `say` or a message that is not a script, a script whose arguments are not a JSON object, and text after the arguments, because the model would call nothing, or call the tool with `{}`;
+- an empty `expect_view_text`, which any view shows;
+- a `page_report` tool that no scenario calls.
+
+`clienttests check` runs the same checks on a whole consumer folder, without starting anything. It also reads `mcp.json` and the expected files, and finds an expected file whose name does not match the client surface it holds, which a run would never read:
+
+```sh
+docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
+  "$CLIENTTESTS_IMAGE" check
+```
+
+An editor can check the file as you type. `clienttests.schema.json`, a JSON Schema at `https://vriesdemichael.github.io/mcp-client-tests/clienttests.schema.json`, describes every field. Give its address as the file's `$schema`, as the examples on this page do, and VS Code and other editors mark a misspelt field and explain each field when you point at it. The schema cannot see everything that `check` sees, such as two scenarios with the same name.
 
 ## Writing good scenarios
 

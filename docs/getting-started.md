@@ -18,22 +18,36 @@ If you would rather start from files that already work, the folder [`example/`](
 
 Make a folder in your server's repository, such as `tests/clients/`. It holds these files.
 
-`clienttests.json` gives the name that clients use for your server, and the scenarios. A scenario is one conversation. A message that starts with `SCRIPT <tool> <JSON arguments>` makes the scripted model call that tool with those arguments. This scenario asks the model to call a tool named `show_note`, and expects its view to draw the note's text:
+`clienttests.json` names your server and lists the scenarios. A scenario is one conversation in a client. This one asks the model to call your tool `show_note` with the note's id, and expects the view to show the note's text:
 
 ```json
 {
+  "$schema": "https://vriesdemichael.github.io/mcp-client-tests/clienttests.schema.json",
   "server": "notes",
   "scenarios": [
     {
       "name": "show_note",
       "title": "show a note",
-      "steps": [{ "say": "SCRIPT show_note {\"id\": 1}" }],
+      "steps": [
+        { "call": { "tool": "show_note", "arguments": { "id": 1 } } }
+      ],
       "expect_view_text": ["Buy milk"],
-      "expect": [{ "label": "the result names the note", "path": "id", "equals": 1 }]
+      "expect": [
+        { "label": "the result names the note", "path": "id", "equals": 1 }
+      ]
     }
   ]
 }
 ```
+
+Read it from the top:
+
+- `$schema` lets your editor check the file as you type, and explain each field when you point at it. The harness ignores it.
+- `server` is the name that the clients give your server. Clients put it before your tools' names, as in `mcp__notes__show_note`, and the scripted model finds your tools by it.
+- `name` is the scenario's id. It names the scenario's results, such as the screenshot `show_note-chat.png`. `title` is the heading that a person reads above the scenario's results.
+- `steps` is what happens in the conversation, in order. The `call` step makes the model call `show_note` with `{"id": 1}`. The model is a scripted one, so it makes exactly this call in every client and every run. Other steps press a button in a view or wait for the view to call your server ([steps](agents/scenarios.md#steps)).
+- `expect_view_text` is text that the view must show once the conversation is over. Here the view must show the note, "Buy milk".
+- `expect` checks the tool's result: the value at `id` in the result's `structuredContent` must be `1`. The `label` is what the results call this check.
 
 `mcp.json` says how to start your server, in the shape that most clients use:
 
@@ -53,6 +67,15 @@ services:
 `expected/` is an empty folder for now. It will hold the results that you accept.
 
 Add `out/` to your `.gitignore`, because each run writes its results there.
+
+Check the folder before the first run. This reads the files as a run would and names each mistake, such as a misspelt field, in a second instead of minutes into a run:
+
+```sh
+docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
+  clienttests:local check
+```
+
+It ends with `The folder is ready to run.` when it found nothing wrong.
 
 ## 2. Run one client
 
