@@ -1,0 +1,247 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// connectGuided is a client session with a server that serves the client
+// check, over streamable HTTP, with the reports folder and the server's web
+// address.
+func connectGuided(t *testing.T) (*mcp.ClientSession, string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	store, err := newCheckStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := httptest.NewServer(httpHandlerWith(listed, store))
+	t.Cleanup(web.Close)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "checking-client", Version: "4.2"}, nil).Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: web.URL + "/mcp"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session, dir, web.URL
+}
+
+func saved(t *testing.T, dir, run string) SavedReport {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, run+".json")) //nolint:gosec // the test's own folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got SavedReport
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// The harness's server has no client check, so its runs list the tools they
+// always did; a hosted server adds the check's two tools and its page.
+func TestTheClientCheckIsOnlyOnAHostedServer(t *testing.T) {
+	plain, err := connect(t, true).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range plain.Tools {
+		if strings.HasPrefix(tool.Name, "client_check") {
+			t.Errorf("the harness's server lists %s", tool.Name)
+		}
+	}
+	session, _, _ := connectGuided(t)
+	tools, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ui := map[string]any{}
+	for _, tool := range tools.Tools {
+		ui[tool.Name] = tool.Meta["ui"]
+	}
+	if got, _ := json.Marshal(ui["client_check"]); string(got) != `{"resourceUri":"ui://probe/guided.html"}` {
+		t.Errorf("client_check's _meta.ui is %s", got)
+	}
+	if got, _ := json.Marshal(ui[checkReportTool]); string(got) != `{"resourceUri":"ui://probe/guided.html","visibility":["app"]}` {
+		t.Errorf("%s's _meta.ui is %s", checkReportTool, got)
+	}
+}
+
+// The page is a view that declares the server's own address, and is told
+// its picture, its address and the tool it saves with.
+func TestTheClientCheckPage(t *testing.T) {
+	session, _, _ := connectGuided(t)
+	read, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: guidedURI})
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := read.Contents[0]
+	if content.MIMEType != viewMIMEType {
+		t.Errorf("the page is %s", content.MIMEType)
+	}
+	if got, _ := json.Marshal(content.Meta["ui"]); !strings.Contains(string(got), `"connectDomains":["`+listed+`"]`) || !strings.Contains(string(got), "clipboardWrite") {
+		t.Errorf("the page's _meta.ui is %s", got)
+	}
+	for _, want := range []string{`"listed":"` + listed + `"`, `"report_tool":"` + checkReportTool + `"`, `"picture_uri":"` + showcasePictureURI + `"`, `"picture":"data:image/png;base64,`} {
+		if !strings.Contains(content.Text, want) {
+			t.Errorf("the page's settings lack %s", want)
+		}
+	}
+	if strings.Contains(content.Text, settingsMark) {
+		t.Error("the page still holds the settings mark")
+	}
+}
+
+// A report saved through the host keeps the client's name and version from
+// the connection, and each save of a run replaces the one before.
+func TestAReportSavedByToolCall(t *testing.T) {
+	session, dir, _ := connectGuided(t)
+	ctx := context.Background()
+	for saves := 1; saves <= 2; saves++ {
+		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: checkReportTool, Arguments: map[string]any{"report": map[string]any{"run_id": "run-1234abcd", "saves": saves}}})
+		if err != nil || result.IsError {
+			t.Fatalf("save %d: %v %+v", saves, err, result)
+		}
+	}
+	got := saved(t, dir, "run-1234abcd")
+	if got.Via != "tool call" || got.Client["name"] != "checking-client" || got.Client["version"] != "4.2" || got.Report["saves"] != float64(2) {
+		t.Errorf("the saved report is %+v", got)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*"))
+	if len(files) != 1 {
+		t.Errorf("the folder holds %v", files)
+	}
+}
+
+// A report posted straight to the server names the client by the key that
+// client_check gave the page.
+func TestAReportPostedStraightToTheServer(t *testing.T) {
+	session, dir, web := connectGuided(t)
+	opened, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "client_check", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out CheckOutput
+	data, _ := json.Marshal(opened.StructuredContent)
+	if err := json.Unmarshal(data, &out); err != nil || len(out.Key) != 24 {
+		t.Fatalf("client_check gave %s", data)
+	}
+	body := `{"run_id":"0b5e2c1a-9d7f-4e3b-8a61-2f4c5d6e7f80","key":"` + out.Key + `","finished":true}`
+	response, err := http.Post(web+"/probe/report", "text/plain", strings.NewReader(body)) //nolint:noctx // a test
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNoContent || response.Header.Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("the post answered %s, %q", response.Status, response.Header.Get("Access-Control-Allow-Origin"))
+	}
+	got := saved(t, dir, "0b5e2c1a-9d7f-4e3b-8a61-2f4c5d6e7f80")
+	if got.Via != "post" || got.Client["name"] != "checking-client" || got.Report["finished"] != true {
+		t.Errorf("the saved report is %+v", got)
+	}
+}
+
+// The server keeps only what is a report of a run: a run_id that could name
+// a file elsewhere, a report that is not JSON or one that is too large is
+// refused, and nothing is written.
+func TestAReportTheServerRefuses(t *testing.T) {
+	_, dir, web := connectGuided(t)
+	for name, body := range map[string]string{
+		"a path":    `{"run_id":"../../etc/passwd"}`,
+		"no run":    `{"checks":{}}`,
+		"not JSON":  `run_id=abcdefgh`,
+		"too large": `{"run_id":"run-1234abcd","filler":"` + strings.Repeat("x", mostReportBytes) + `"}`,
+	} {
+		response, err := http.Post(web+"/probe/report", "text/plain", strings.NewReader(body)) //nolint:noctx // a test
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode < 400 {
+			t.Errorf("%s: the post answered %s", name, response.Status)
+		}
+	}
+	if files, _ := filepath.Glob(filepath.Join(dir, "*")); len(files) != 0 {
+		t.Errorf("the folder holds %v", files)
+	}
+	request, _ := http.NewRequest(http.MethodOptions, web+"/probe/report", nil) //nolint:noctx // a test
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if !strings.Contains(response.Header.Get("Access-Control-Allow-Methods"), "POST") {
+		t.Errorf("a preflight allows %q", response.Header.Get("Access-Control-Allow-Methods"))
+	}
+}
+
+func TestGuidedNeedsAReportsFolder(t *testing.T) {
+	if err := run("", "", true, ""); !errors.Is(err, errNoReports) {
+		t.Errorf("-guided without -reports gave %v", err)
+	}
+}
+
+// The results add the saved reports up by client, host and month, and give
+// away no run id and no browser.
+func TestTheResultsAddUp(t *testing.T) {
+	session, _, web := connectGuided(t)
+	ctx := context.Background()
+	report := func(run string, finished bool, answer string) map[string]any {
+		return map[string]any{
+			"run_id": run, "finished": finished,
+			"client":     map[string]any{"user_agent": "Mozilla/5.0 (a browser of one person)"},
+			"initialize": map[string]any{"host_info": map[string]any{"name": "Host", "version": "1.0.0"}},
+			"checks":     map[string]any{"tools_call": map[string]any{"status": "works"}},
+			"presses":    map[string]any{"fullscreen": map[string]any{"status": "works"}},
+			"answers":    map[string]any{"fullscreen": answer},
+		}
+	}
+	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), report("run-bbbbbbbb", false, "nothing")} {
+		if _, err := session.CallTool(ctx, &mcp.CallToolParams{Name: checkReportTool, Arguments: map[string]any{"report": r}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	response, err := http.Get(web + "/results.json") //nolint:noctx // a test
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	var results Results
+	if err := json.Unmarshal(body, &results); err != nil {
+		t.Fatalf("%v: %s", err, body)
+	}
+	if results.Shape != resultsShape || len(results.Groups) != 1 {
+		t.Fatalf("the results are %s", body)
+	}
+	group := results.Groups[0]
+	if group.Client != "checking-client 4.2" || group.Host != "Host 1.0.0" || group.Runs != 2 || group.Finished != 1 ||
+		group.Checks["tools_call"]["works"] != 2 || group.Presses["fullscreen"]["works"] != 2 ||
+		group.Answers["fullscreen"]["filled"] != 1 || group.Answers["fullscreen"]["nothing"] != 1 || group.Via["tool call"] != 2 {
+		t.Errorf("the group is %+v", group)
+	}
+	for _, private := range []string{"run-aaaaaaaa", "Mozilla", "user_agent"} {
+		if strings.Contains(string(body), private) {
+			t.Errorf("the results give away %q", private)
+		}
+	}
+	page, err := http.Get(web + "/results") //nolint:noctx // a test
+	if err != nil {
+		t.Fatal(err)
+	}
+	html, _ := io.ReadAll(page.Body)
+	_ = page.Body.Close()
+	if !strings.Contains(string(html), "checking-client 4.2") || !strings.Contains(string(html), "filled: 1") {
+		t.Errorf("the page does not show the group: %s", html)
+	}
+}

@@ -1,12 +1,16 @@
-# The probe's image: the server built for linux/amd64, in an image with
-# nothing else. compose.yaml builds it and runs it as an HTTP server, which
-# the harness's proxy reaches.
-FROM golang:1.27 AS build
+# The probe's image: the server, in an image with nothing else. compose.yaml
+# builds it and runs it as an HTTP server, which the harness's proxy reaches;
+# a release publishes it for linux/amd64 and linux/arm64, to host the client
+# check (README.md). The build stage runs on the builder's own platform and
+# cross-compiles, so no platform needs emulating.
+FROM --platform=$BUILDPLATFORM golang:1.27 AS build
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go page.html showcase.html ./
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /probe-server .
+COPY *.go *.html ./
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /probe-server .
 
 FROM gcr.io/distroless/static-debian12
 COPY --from=build /probe-server /usr/local/bin/probe-server
