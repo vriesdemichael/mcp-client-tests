@@ -12,7 +12,7 @@ h3 { font-size: 1.05rem; margin: 1.75rem 0 0.5rem; }
 table { border-collapse: collapse; margin: 0.5rem 0; }
 th, td { border: 1px solid #c8c8c8; padding: 0.25rem 0.5rem; text-align: left; vertical-align: top; }
 th { background: #f2f2f2; }
-td.value { word-break: break-word; }
+td { overflow-wrap: anywhere; }
 tr.differs td { background: #fdf0d5; }
 code, pre { font-family: ui-monospace, Consolas, "Liberation Mono", monospace; font-size: 0.9em; }
 pre { background: #f6f6f6; border: 1px solid #ddd; padding: 0.5rem; white-space: pre-wrap; word-break: break-word; max-height: 24rem; overflow: auto; }
@@ -20,7 +20,7 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.1rem 1rem; ma
 dt { font-weight: 600; }
 dd { margin: 0; }
 .scenario { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1.5rem; align-items: start; }
-.scenario table { width: 100%; }
+.scenario table { width: 100%; table-layout: fixed; }
 figure { margin: 0; }
 figure img { display: block; max-width: 100%; height: auto; border: 1px solid #999; }
 figcaption { font-size: 0.9em; color: #444; margin-top: 0.25rem; }
@@ -87,9 +87,10 @@ figcaption { font-size: 0.9em; color: #444; margin-top: 0.25rem; }
 </html>
 {{define "checks"}}
 <table>
+<colgroup><col style="width: 34%"><col style="width: 14%"><col style="width: 30%"><col style="width: 22%"></colgroup>
 <thead><tr><th>Check</th><th>Status</th><th>Value</th><th>Note</th></tr></thead>
 <tbody>
-{{range .}}<tr{{if .Differs}} class="differs"{{end}}><td>{{.Label}}<br><code>{{.ID}}</code></td><td>{{.Status}}{{if .Differs}}<br>expected: {{.Expected}}{{end}}</td><td class="value">{{.Value}}</td><td>{{.Note}}</td></tr>
+{{range .}}<tr{{if .Differs}} class="differs"{{end}}><td>{{.Label}}<br><code>{{.ID}}</code></td><td>{{.Status}}{{if .Differs}}<br>expected: {{.Expected}}{{end}}</td><td>{{.Value}}</td><td>{{.Note}}</td></tr>
 {{end}}</tbody>
 </table>
 {{end}}
