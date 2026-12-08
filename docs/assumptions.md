@@ -56,7 +56,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Clients are their Linux amd64 builds. | limit |
 | Whether the clients run on Apple Silicon, where Docker emulates amd64. | unknown |
 | The vendors keep the pinned versions downloadable; a preview build may be withdrawn. A release checks this when it is made, because its image downloads every pinned client before the release is published. Nothing checks it again for a release that is already published. | unknown |
-| A run checks a pinned client against the checksums pinned with that version. A version that is not the pin, such as one the drift check tries, is checked against the checksum its publisher gives. | limit |
+| A run checks a pinned client against the checksums pinned with that version. A version that is not the pin, as `fetch -version` fetches, is checked against the checksum its publisher gives. The drift check pins the release it tries, with the checksums its publisher gave when `pins bump` read them, so its run checks against those. | limit |
 | When a publisher's index no longer lists a `.deb`'s version, the run fetches the `.deb` from the path that Debian's pool layout gives. Whether OpenAI keeps past releases there is not known, because its index lists only the newest release. | unknown |
 | Once a cached client folder has been checked, later runs trust it and do not hash it again. | limit |
 | The image installs each pinned client's Debian `Depends`, but not its `Recommends`, except git. VS Code's dependencies come from Microsoft's `.deb` of the same release, which is a separate build from the archive that runs. When an index no longer lists the pinned version, the image takes the dependencies of the newest version. | limit |
@@ -71,7 +71,11 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | The vendors' terms allow automated use in a consumer's CI. | unknown |
 | A view's frame in Claude Desktop and Codex is served from the vendor's domain, so a run needs the internet. | limit |
 | Codex and Claude Desktop download parts of themselves at run time, which their pins do not fix: Codex's runtime bundle as "latest", and Claude Desktop's Claude Code engine. The run records what it got in `runtime.json`. | limit |
-| Each client keeps the route the harness drives it by: the accessibility tree, a debugging port, a model of your own. The drift check finds out when one does not. | limit |
+| Each client keeps the route the harness drives it by: the accessibility tree, a debugging port, a model of your own. The drift check, which tries each client's newest release once a week, finds out when one does not. | limit |
+| The drift check judges a client's new release by the harness's own consumer folders (`example/`). A change in the client that their scenarios do not reach does not stop the pin from moving, and shows only in a consumer's own run after it upgrades. | limit |
+| The drift check takes a client's newest release as its publisher names it: VS Code's newest stable release, the newest version in Anthropic's and OpenAI's apt indexes, and the `latest` tag of Claude Code on npm. | limit |
+| Between two releases of a client, the expected files differ only in the client's version, where it stands as a version of its own: the file's `version`, and a check's value that names it, such as the client's name and version at `initialize`. The drift check moves the version in those places alone, so any other change is reported. A value that names the same version for another reason would be moved too. | limit |
+| A pull request that the drift workflow opens with its own token (`GITHUB_TOKEN`) starts no workflow, so its checks run only when a person closes and reopens it or pushes to its branch. The token opens a pull request only when the repository allows GitHub Actions to create pull requests; otherwise the workflow pushes the branch and warns with the link to open it. | limit |
 | Every client takes an HTTP server in its account-free mode, through a setting of its own: VS Code's `mcp.json`, Claude Desktop's `managedMcpServers` with `transport: "http"` in gateway mode, Codex's `url` under `mcp_servers`, and Claude Code's `--mcp-config`. So no client is bridged to an HTTP server through stdio. | limit |
 
 ## The machine

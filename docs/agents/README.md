@@ -50,5 +50,5 @@ How each client behaves, and what its driver can and cannot see, is in [clients.
 | [records.md](records.md) | every check a record makes, how its status is decided, the expected files and the verdict |
 | [clients.md](clients.md) | each client: how it runs, its surfaces, what its driver can read, and how it differs |
 | [github-action.md](github-action.md) | the GitHub Action: its inputs, the client cache, the job summary and artifact, and what the runner needs |
-| [releases.md](releases.md) | what a release contains, how a consumer upgrades, and how a release is made |
+| [releases.md](releases.md) | what a release contains, how the pins move, how a consumer upgrades, and how a release is made |
 | [troubleshooting.md](troubleshooting.md) | the messages a failed run prints, what each means and what to do |
