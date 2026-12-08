@@ -163,7 +163,7 @@ func runPins(args []string) error {
 		if err != nil {
 			return err
 		}
-		return movePins(*path, content, pinned, values)
+		return movePins(os.Stdout, *path, content, pinned, values)
 	case "set":
 		moves := map[string]string{}
 		for _, arg := range flags.Args() {
@@ -177,7 +177,7 @@ func runPins(args []string) error {
 		if err != nil {
 			return err
 		}
-		return movePins(*path, content, pinned, values)
+		return movePins(os.Stdout, *path, content, pinned, values)
 	}
 	return usage
 }
@@ -327,16 +327,16 @@ func newestPins(ctx context.Context, get getter, pinned map[string]string) (map[
 	return newest, nil
 }
 
-// movePins writes the moved pins to the file and prints each move as
+// movePins writes the moved pins to the file and prints each move to out as
 // "client NAME old new", the line the drift workflow reads.
-func movePins(path string, content []byte, pinned map[string]string, moves map[string]string) error {
+func movePins(out io.Writer, path string, content []byte, pinned map[string]string, moves map[string]string) error {
 	updated, err := setPins(content, moves)
 	if err != nil {
 		return err
 	}
 	for _, pin := range clientPins {
 		if version, ok := moves[pin.Variable]; ok && version != pinned[pin.Variable] {
-			fmt.Printf("%s %s %s %s\n", pin.Client, pin.Variable, pinned[pin.Variable], version)
+			fmt.Fprintf(out, "%s %s %s %s\n", pin.Client, pin.Variable, pinned[pin.Variable], version)
 		}
 	}
 	if bytes.Equal(updated, content) {

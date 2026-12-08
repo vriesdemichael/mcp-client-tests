@@ -71,11 +71,21 @@ func runVerify(args []string) error {
 // judge compares each record with the expected file of its client surface
 // in dir; a surface with no expected file is a difference too.
 func judge(dir string, found []record.FoundRecord) ([]record.Difference, error) {
+	return judgeAdjusted(dir, found, nil)
+}
+
+// judgeAdjusted is judge with each expected file changed by adjust, when
+// adjust is not nil, before the comparison. The drift check moves the
+// client's version in it this way.
+func judgeAdjusted(dir string, found []record.FoundRecord, adjust func(*record.Expected)) ([]record.Difference, error) {
 	var differences []record.Difference
 	for _, f := range found {
 		expected, ok, err := record.LoadExpected(dir, f.Record.Client, f.Record.Surface)
 		if err != nil {
 			return nil, err
+		}
+		if ok && adjust != nil {
+			adjust(&expected)
 		}
 		if !ok {
 			differences = append(differences, record.Difference{Client: f.Record.Client, Surface: f.Record.Surface,
