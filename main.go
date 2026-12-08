@@ -8,6 +8,7 @@
 //	clienttests report -expected E -out R.html D... (one HTML page: verdicts, screenshots, checks)
 //	clienttests run    -config C -client CLIENT -server-binary B [-env E] [-out D]
 //	clienttests release check|notes|compose      (a release's note, text and Compose file; see release.go)
+//	clienttests drift move|report                (the drift check: each client's newest release tried; see drift.go)
 //
 // and, inside the containers of a Compose run (compose.yaml):
 //
@@ -48,7 +49,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: clienttests check|client|fetch|host|serve|verify|stability|matrix|report|pins|release|run|record|model|tap|wait|scenarios|account ...")
+		fmt.Fprintln(os.Stderr, "usage: clienttests check|client|fetch|host|serve|verify|stability|matrix|report|pins|drift|release|run|record|model|tap|wait|scenarios|account ...")
 		os.Exit(2)
 	}
 	var err error
@@ -79,6 +80,8 @@ func main() {
 		err = runClient(os.Args[2:])
 	case "pins":
 		err = runPins(os.Args[2:])
+	case "drift":
+		err = runDrift(os.Args[2:])
 	case "release":
 		err = runRelease(os.Args[2:])
 	case "verify":
