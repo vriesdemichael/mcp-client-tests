@@ -148,6 +148,7 @@ docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clie
 
 | Command | What it does |
 |---|---|
+| `check` | Reads the consumer folder as a run would, without starting anything: `clienttests.json`, `mcp.json`, `compose.yaml` and the expected files. Prints each problem with where it is, or `The folder is ready to run.` Exits with 1 when it found a problem ([scenarios.md](scenarios.md#checking-the-file)). |
 | `verify -expected expected out/vscode out/codex` | Compares every `records.json` under the given folders with its expected file, and prints the verdict and the folder that holds each difference's evidence. Exits with 1 when something differs. |
 | `verify -json -expected expected out/vscode` | The same, printed as JSON: `{"pass": ..., "summary": ..., "differences": [...]}`. |
 | `verify -accept -expected expected out/vscode` | Writes the expected files from the run's records ([Accepting a change](#accepting-a-change)). |

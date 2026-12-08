@@ -43,7 +43,7 @@ golangci-lint run ./...
 gofmt -l .
 ```
 
-The example server under `example/` is a Go module of its own, so `./...` does not reach it. Run `go vet`, `go test -race` and `golangci-lint run` inside `example/` as well.
+The example server under `example/` is a Go module of its own, so `./...` does not reach it. Run `go vet`, `go test -race` and `golangci-lint run` inside `example/` as well. `go run . check example` checks its consumer folder as a run would read it.
 
 CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server in every client through the GitHub Action (`.github/workflows/clients.yml`), and builds the docs site (`.github/workflows/pages.yml`), which it publishes from main. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
 
@@ -88,14 +88,15 @@ A client needs these pieces. Each one names where it goes.
 |---|---|
 | `compose.yaml` | the Compose project a run is, which a consumer's own file completes |
 | `image/` | the one image |
-| `main.go`, `verify.go`, `pins.go`, `fetch.go` | the command, the verdict, the pins, and fetching a client from its vendor |
+| `main.go`, `verify.go`, `check.go`, `pins.go`, `fetch.go` | the command, the verdict, checking a consumer folder, the pins, and fetching a client from its vendor |
 | `client.go`, `container.go`, `relay.go` | a client's service, the helpers its driver calls, and the relay with the server's end |
 | `http.go` | an HTTP server: the host's proxy, the transport question, and the proxy in a client's container |
 | `proxy/` | the HTTP proxy, which passes requests on and logs every message in the tap's format |
 | `run.go` | a run from this source on the host, for working on the harness |
 | `scripted/` | the scripted model, on OpenAI Chat Completions, OpenAI Responses and Anthropic Messages |
 | `tap/` | the logger between a client and the server |
-| `record/` | records, the matrix, `verify`, `stability`, the HTML report with each scenario's screenshot, and the readers of view reports |
+| `record/` | records, the matrix, `verify`, `stability`, the HTML report with each scenario's screenshot, the readers of view reports, and `config.go`, which reads and checks `clienttests.json` |
+| `docs/clienttests.schema.json` | the JSON Schema of `clienttests.json`, which the site serves for editors; a test fails when it and `record/config.go` describe different fields |
 | `clients/<client>/` | each client's driver, entrypoint and layout files |
 | `example/` | the harness's own test server, a Go module of its own, and its consumer folder: what CI runs in every client, and the worked example for consumers |
 | `action.yml` | the GitHub Action, which runs a consumer folder in the clients, one Compose project each (`docs/agents/github-action.md`) |
