@@ -10,7 +10,7 @@ import (
 func TestReportWritesOnePageOfTheRunFolders(t *testing.T) {
 	t.Parallel()
 	out := filepath.Join(t.TempDir(), "report.html")
-	if err := runReport([]string{"-expected", "record/testdata/report/expected", "-out", out, "record/testdata/report/out"}); err != nil {
+	if err := runReport([]string{"-expected", "record/testdata/report/expected", "-out", out, "record/testdata/report/runs"}); err != nil {
 		t.Fatal(err)
 	}
 	page, err := os.ReadFile(out) //nolint:gosec // the test's own file

@@ -1,0 +1,8 @@
+{
+  "client": "claude-code",
+  "version": "2.1.337",
+  "mode": "scripted model through ANTHROPIC_BASE_URL",
+  "scenarios": [
+    { "name": "greet", "surface": "cli", "start": "2026-12-08T10:00:00Z", "end": "2026-12-08T10:00:05Z", "status": "answered" }
+  ]
+}

@@ -1,0 +1,13 @@
+[
+  {
+    "client": "claude-code",
+    "version": "2.1.337",
+    "surface": "cli",
+    "mode": "scripted model through ANTHROPIC_BASE_URL",
+    "date": "2026-12-08T10:00:00Z",
+    "checks": [
+      { "id": "connection.initialize", "label": "Client starts the server", "group": "Connection", "status": "works", "value": "claude-code 2.1.337" },
+      { "id": "greet.called", "label": "Model's call reaches the server", "group": "greet: the greeting card", "scenario": "greet", "status": "works", "value": "1 call(s)" }
+    ]
+  }
+]
