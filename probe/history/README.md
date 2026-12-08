@@ -10,3 +10,5 @@ No file of results here is written by hand. Two commands keep the history, becau
 - `verify -accept`, when it accepts a run of another client version than the expected file holds, as after `pins set` ([docs/agents/running.md](../../docs/agents/running.md#accepting-a-change)).
 
 Both keep a history only in a consumer folder that has a `history/` folder beside `expected/`, as this one.
+
+The site's compatibility pages are made from this folder and `../expected` when the site is built ([docs/compatibility/README.md](../../docs/compatibility/README.md)).

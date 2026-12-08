@@ -267,7 +267,7 @@ func TestMMMCPReportOfVSCode(t *testing.T) {
 		"host.sees.fullscreen":             {Untested, "offered", "only a press tries it"},
 	})
 	for _, check := range checks {
-		if check.Label == "" || check.Group != hostGroup {
+		if check.Label == "" || check.Group != HostGroup {
 			t.Errorf("%s has label %q in group %q", check.ID, check.Label, check.Group)
 		}
 	}
@@ -464,7 +464,7 @@ func TestBothReadersShareTheRowsForTheSameFacts(t *testing.T) {
 	}
 	for _, rows := range []map[string]Check{bb, mm} {
 		for id, check := range rows {
-			if check.Label == "" || check.Group != hostGroup {
+			if check.Label == "" || check.Group != HostGroup {
 				t.Errorf("%s has label %q in group %q", id, check.Label, check.Group)
 			}
 		}

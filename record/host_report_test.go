@@ -57,7 +57,7 @@ func TestTheDocumentedHostReportIsReadWhole(t *testing.T) {
 		}
 	}
 	for _, row := range rows {
-		if row.Group != hostGroup || row.Label == "" {
+		if row.Group != HostGroup || row.Label == "" {
 			t.Errorf("row %+v has no label or the wrong group", row)
 		}
 	}

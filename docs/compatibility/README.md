@@ -1,0 +1,34 @@
+# View compatibility
+
+What each client lets an MCP Apps view do, in each of its client surfaces, as the harness's probe measured it at the client versions that the harness pins. A page for each row shows that row at the versions the harness pinned before as well.
+
+<!-- github-only -->
+The table and the row pages are on the [docs site](https://vriesdemichael.github.io/mcp-client-tests/compatibility/), which makes them from the probe's expected files when it is built.
+<!-- /github-only -->
+
+## What the table measures
+
+The probe ([`probe/`](../../probe/README.md)) is a small MCP server whose one view measures what its host lets a view do. The host is the client that draws the view. The view tries what a view may ask of its host: whether its own tool calls reach the server, how much room it gets, whether it can go full screen or send a message to the chat, and what the frame's content security policy lets through. It hands what it found to the server in a call of its own, and the harness turns that report into host rows ([Host rows](../agents/records.md#host-rows)).
+
+The harness's own CI runs the probe in every client, as it runs any server: in containers, with a scripted model in place of a real one, with no person at the keyboard and no account ([ADR-001](../adr/001-real-clients-a-scripted-model-no-account.md)). A driver types each message and presses the view's buttons. The results that a pull request accepted are the probe's expected files, and the table below is made from those files when the site is built. Nothing in the table is written by hand.
+
+A client surface is one place in a client where a conversation runs, such as VS Code's chat view or its Agents Window. Each column runs its client in a mode that needs no account, and names that mode, because a signed-in mode of the same client can measure otherwise.
+
+<!-- compatibility-table -->
+
+## What the table cannot tell
+
+- It shows each client in a mode without an account. A signed-in mode can differ: Claude Desktop's gateway mode declares no MCP Apps extension, where its signed-in Code tab does.
+- It shows what the probe's view met. A view that is built another way, such as one that waits for a message that a host never sends, can meet the same host differently.
+- It shows the results that were accepted, not the latest run. A run that measures something else fails the harness's CI, and the table changes only when a pull request accepts the new results.
+- Rows that only a person can decide, such as what a person sees, or whether a plain link opens a page, are not measured, because the runs have no person.
+- A row is `untested` where the run could not tell, and its note in the expected file says why.
+- VS Code and Claude Desktop open a view's link only after a person agrees in a dialog, so the probe presses its links only in the other clients, and the link rows are dashes in their columns.
+- Some values are bounded by what the probe tries. The largest `_meta` it sends is 4 MiB, so `4096 KiB` means at least that much.
+- Every client runs on Linux. Its Windows and macOS builds can differ.
+
+[What the harness assumes](../assumptions.md) lists every assumption behind these results.
+
+## How the results are kept
+
+The probe's expected files ([`probe/expected`](../../probe/expected)) hold its results at the pinned versions. When a client's pin moves to another release ([How the pins move](../agents/releases.md#how-the-pins-move)), the expected files of the version it leaves are kept in [`probe/history`](../../probe/history/README.md), under the client and the version, before the new version is written into them. So each row's page shows the row at every version that the harness has pinned since the probe first ran, and the results need no storage outside the repository.

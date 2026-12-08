@@ -12,6 +12,7 @@ mcp-client-tests runs an MCP server's views in real AI clients, in containers, w
 - **A driver only drives**; the record and the verdict stay in the binary ([ADR-009](docs/adr/009-go-for-the-harness-the-drivers-where-automation-is-strongest.md)).
 - **An assumption that a change adds, lifts, discovers or settles is updated in `docs/assumptions.md`** in the same pull request ([ADR-010](docs/adr/010-every-assumption-is-written-down.md)).
 - **A change to what a consumer writes, runs or reads updates `docs/agents/`** in the same pull request. A test fails when a config field or a check is missing from those pages. The site on GitHub Pages is built from README.md and `docs/`, and a link to a file that does not exist fails its build ([ADR-011](docs/adr/011-docs-for-people-show-why-docs-for-agents-go-in-depth.md)).
+- **Move a client's version in the expected files with `drift move` or `verify -accept`, never by hand**, because those two keep the old version's results in `probe/history/`, from which the compatibility pages show each row's history. Nothing on those pages is written by hand but their introduction ([ADR-012](docs/adr/012-the-compatibility-pages-are-made-from-the-probes-results.md)).
 
 ## Reviewing a pull request against the decision records
 
@@ -58,7 +59,7 @@ npm run build
 npm run preview
 ```
 
-`npm run dev` serves it while you edit `site/`. It stages README.md and `docs/` once when it starts, so run it again after changing them.
+`npm run dev` serves it while you edit `site/`. It stages README.md and `docs/` once when it starts, so run it again after changing them. Staging runs `go run . compat`, which makes the compatibility pages from `probe/expected/` and `probe/history/`, so the build needs Go as well as Node.
 
 To run a client from this source while you work on the harness, `run` builds the image (`clienttests:<hash>`) and runs one client, with a server built for linux/amd64 inside the client's container:
 
@@ -92,7 +93,7 @@ A client needs these pieces. Each one names where it goes.
 2. The id and the label. The id is the kind's prefix (`connection.`, the scenario's name, or `host.`) and words in lower case joined by underscores; a name from MCP Apps keeps its spelling. The label says what the client or host does, so that `works` means it did. Reuse a host row that measures the same thing.
 3. The docs. A row in `docs/agents/records.md`, or `record/docs_test.go` fails. What the probe's view tries goes in `probe/README.md`, and a new assumption in `docs/assumptions.md`.
 4. The probe. A host row needs a check in `probe/page.html` that measures it. A tool of the probe's that the check calls goes in `probe/main.go` and in the list in `probe/main_test.go`. A connection or scenario check needs a scenario of `example/` or `probe/` that makes it.
-5. The expected files. Run the probe, or the example, in every client from an image of this source, and accept with `go run . verify -accept -expected probe/expected probe/out/<client>...`, or `record/coverage_test.go` fails. A check that no unattended run can make is listed in `notInAnyExpectedFile` in `record/coverage_test.go` instead, with the reason.
+5. The expected files. Run the probe, or the example, in every client from an image of this source, and accept with `go run . verify -accept -expected probe/expected probe/out/<client>...`, or `record/coverage_test.go` fails. A check that no unattended run can make is listed in `notInAnyExpectedFile` in `record/coverage_test.go` instead, with the reason. Once the probe's expected files hold a connection check or a host row, the compatibility pages show it, with a page of its own.
 6. Stability. Run the clients again and compare the rounds with `go run . stability`. A value that varies goes in the note; a status that varies is fixed, never marked.
 
 ## Layout
@@ -103,6 +104,7 @@ A client needs these pieces. Each one names where it goes.
 | `image/` | the one image |
 | `main.go`, `verify.go`, `check.go`, `pins.go`, `fetch.go` | the command, the verdict, checking a consumer folder, the pins, and fetching a client from its vendor |
 | `drift.go` | the drift check: moving the pins, the expected versions and the layout files to a client's new release, and judging its run |
+| `compat.go` | the site's compatibility pages, made from the probe's expected files and their history when the site is built |
 | `client.go`, `container.go`, `relay.go` | a client's service, the helpers its driver calls, and the relay with the server's end |
 | `http.go` | an HTTP server: the host's proxy, the transport question, and the proxy in a client's container |
 | `proxy/` | the HTTP proxy, which passes requests on and logs every message in the tap's format |
@@ -113,7 +115,7 @@ A client needs these pieces. Each one names where it goes.
 | `docs/clienttests.schema.json` | the JSON Schema of `clienttests.json`, which the site serves for editors; a test fails when it and `record/config.go` describe different fields |
 | `clients/<client>/` | each client's driver, entrypoint and layout files |
 | `example/` | the harness's own test server, a Go module of its own, and its consumer folder: what CI runs in every client, and the worked example for consumers |
-| `probe/` | the probe, a Go module of its own, whose view measures every host row a view can measure without a person and reports in the host-report shape, and its consumer folder, which CI runs in every client |
+| `probe/` | the probe, a Go module of its own, whose view measures every host row a view can measure without a person and reports in the host-report shape, and its consumer folder, which CI runs in every client; `probe/history/` keeps its expected files of the client versions pinned before |
 | `action.yml` | the GitHub Action, which runs a consumer folder in the clients, one Compose project each (`docs/agents/github-action.md`) |
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |
@@ -128,5 +130,6 @@ A client needs these pieces. Each one names where it goes.
 | `docs/agents/` | the docs for an agent that tests a server with the harness: every file, field, check, message and command |
 | `README.md`, `docs/how-it-works.md`, `docs/getting-started.md` | the docs for people: why the harness is worth using, how a run works, and a first run |
 | `docs/adding-a-check.md` | the guide to adding a check, for a person who changes the harness |
-| `site/` | the docs site on GitHub Pages: `stage.mjs` copies README.md and `docs/` into `site/src/`, and VitePress builds it (`.vitepress/config.mts` holds the navigation) |
-| `.github/workflows/pages.yml` | builds the site on every pull request, and publishes it from main when the docs change |
+| `site/` | the docs site on GitHub Pages: `stage.mjs` copies README.md and `docs/` into `site/src/` and runs `clienttests compat`, and VitePress builds it (`.vitepress/config.mts` holds the navigation) |
+| `docs/compatibility/` | the hand-written introduction of the compatibility pages, whose line `<!-- compatibility-table -->` the table takes the place of |
+| `.github/workflows/pages.yml` | builds the site on every pull request, and publishes it from main when the docs or the probe's results change |

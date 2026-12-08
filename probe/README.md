@@ -116,6 +116,7 @@ a loopback address without a person's permission.
 | `compose.yaml` | the server as a service of its own, `probe`, built from `Dockerfile` |
 | `Dockerfile` | the server's image: the server built for linux/amd64, and nothing else |
 | `expected/` | the expected results, one file for each client surface |
+| `history/` | the expected files of the client versions that the harness pinned before, kept when a pin moves ([history/README.md](history/README.md)); the site's compatibility pages are made from it and `expected/` |
 
 | Scenario | What it measures |
 |---|---|

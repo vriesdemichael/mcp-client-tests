@@ -125,7 +125,7 @@ func TestPressRows(t *testing.T) {
 			"host.press.message":    {Works, "", ""},
 		})
 		for _, row := range rows {
-			if strings.HasPrefix(row.ID, "host.press.") && (row.Group != hostGroup || row.Label == "" || row.Label == hostLabels["info"]) {
+			if strings.HasPrefix(row.ID, "host.press.") && (row.Group != HostGroup || row.Label == "" || row.Label == hostLabels["info"]) {
 				t.Errorf("row %+v", row)
 			}
 		}

@@ -71,6 +71,7 @@ Each client reaches the scripted model through a setting that its vendor documen
 - [example/](example) is a small server with a view, and the folder that tests it. The harness's own CI runs it in every client on every pull request, so it shows a working setup from end to end.
 - [The GitHub Action](docs/agents/github-action.md) runs your folder in every client in CI, and puts the results in the job's summary.
 - [How it works](docs/how-it-works.md) explains what a run does and why you can trust what it measures.
+- [View compatibility](docs/compatibility/README.md) shows what each client lets a view do, as the harness's own probe measures it in every client, version by version.
 - If an AI agent builds or maintains your views, point it at [docs/agents/](docs/agents/README.md). Those pages describe every file, field, check and message in full, so the agent can set up runs, read their results and fix what fails.
 
 ## What it does not test
