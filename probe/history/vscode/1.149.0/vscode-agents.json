@@ -1,0 +1,346 @@
+{
+  "client": "vscode",
+  "version": "1.149.0",
+  "surface": "agents",
+  "mode": "scripted model through a language-model provider extension",
+  "checks": [
+    {
+      "id": "connection.initialize",
+      "label": "Client starts the server",
+      "status": "works",
+      "value": "vscode-agent-host 1.149.0"
+    },
+    {
+      "id": "connection.protocol",
+      "label": "Protocol version",
+      "status": "works",
+      "value": "2025-11-25"
+    },
+    {
+      "id": "connection.declares_views",
+      "label": "Declares MCP Apps views",
+      "status": "works",
+      "value": "{\"mimeTypes\":[\"text/html;profile=mcp-app\"]}"
+    },
+    {
+      "id": "probe.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "probe-probe"
+    },
+    {
+      "id": "probe.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "text + structuredContent"
+    },
+    {
+      "id": "probe.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://probe/page.html"
+    },
+    {
+      "id": "probe.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "mcp-client-tests probe"
+    },
+    {
+      "id": "probe.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "works",
+      "value": "probe_echo, probe_meta, probe_report"
+    },
+    {
+      "id": "probe.expect.arguments.label",
+      "label": "probe gives back its arguments",
+      "status": "works",
+      "value": "probe-run"
+    },
+    {
+      "id": "host.info",
+      "label": "Host, as the view meets it",
+      "status": "works",
+      "value": "Visual Studio Code 1.149.0"
+    },
+    {
+      "id": "host.declares.serverTools",
+      "label": "Declares: a view's tool calls",
+      "status": "works",
+      "value": "{\"listChanged\":true}"
+    },
+    {
+      "id": "host.declares.serverResources",
+      "label": "Declares: a view's resource reads",
+      "status": "works",
+      "value": "{\"listChanged\":true}"
+    },
+    {
+      "id": "host.declares.openLinks",
+      "label": "Declares: open a link",
+      "status": "works",
+      "value": "{}"
+    },
+    {
+      "id": "host.declares.message",
+      "label": "Declares: send a message",
+      "status": "not here"
+    },
+    {
+      "id": "host.declares.updateModelContext",
+      "label": "Declares: update the model's context",
+      "status": "works",
+      "value": "{\"audio\":{},\"image\":{},\"resource\":{},\"resourceLink\":{},\"structuredContent\":{}}"
+    },
+    {
+      "id": "host.declares.downloadFile",
+      "label": "Declares: download a file",
+      "status": "works",
+      "value": "{}"
+    },
+    {
+      "id": "host.declares.logging",
+      "label": "Declares: a view's log messages",
+      "status": "works",
+      "value": "{}"
+    },
+    {
+      "id": "host.fullscreen",
+      "label": "Offers full screen",
+      "status": "works",
+      "value": "[\"inline\",\"fullscreen\"]"
+    },
+    {
+      "id": "host.pip",
+      "label": "Offers picture-in-picture",
+      "status": "not here",
+      "value": "[\"inline\",\"fullscreen\"]"
+    },
+    {
+      "id": "host.container",
+      "label": "Room for an inline view",
+      "status": "works",
+      "value": "{\"maxHeight\":675,\"width\":902}"
+    },
+    {
+      "id": "host.result",
+      "label": "The tool's result reaches the view whole",
+      "status": "works"
+    },
+    {
+      "id": "host.page_age",
+      "label": "The view's page is the server's build",
+      "status": "works"
+    },
+    {
+      "id": "host.tool_input",
+      "label": "The view is given the model's arguments",
+      "status": "works",
+      "value": "{\"label\":\"presses\"}"
+    },
+    {
+      "id": "host.tools_call",
+      "label": "A view's tool call reaches the server",
+      "status": "works"
+    },
+    {
+      "id": "host.model_only_call",
+      "label": "A view's call of a model-only tool is refused",
+      "status": "works",
+      "value": "refused"
+    },
+    {
+      "id": "host.tools_list",
+      "label": "A view's tools/list is answered",
+      "status": "not here"
+    },
+    {
+      "id": "host.resources_list",
+      "label": "A view's resources/list is answered",
+      "status": "not here"
+    },
+    {
+      "id": "host.resources_read",
+      "label": "A view's resource reads are answered",
+      "status": "works",
+      "value": "3 of 3"
+    },
+    {
+      "id": "host.meta_kib",
+      "label": "Largest _meta a view's call carries",
+      "status": "works",
+      "value": "4096 KiB"
+    },
+    {
+      "id": "host.model_context",
+      "label": "A view's context update is taken",
+      "status": "works"
+    },
+    {
+      "id": "host.data_image",
+      "label": "A data: image draws",
+      "status": "works"
+    },
+    {
+      "id": "host.csp_blocks",
+      "label": "An unlisted address is blocked by policy",
+      "status": "works",
+      "value": "connect-src"
+    },
+    {
+      "id": "host.csp_image",
+      "label": "An unlisted image is blocked by policy",
+      "status": "works",
+      "value": "img-src"
+    },
+    {
+      "id": "host.csp_listed",
+      "label": "A declared address's fetch gets through",
+      "status": "works"
+    },
+    {
+      "id": "host.csp_listed_img",
+      "label": "A declared address's image gets through",
+      "status": "works"
+    },
+    {
+      "id": "host.policy",
+      "label": "The policy matches what the host approved",
+      "status": "works",
+      "value": "{\"connectDomains\":[\"http://127.0.0.1:18090\"],\"resourceDomains\":[\"http://127.0.0.1:18090\"]}"
+    },
+    {
+      "id": "host.size",
+      "label": "The frame follows the view's height",
+      "status": "partly"
+    },
+    {
+      "id": "host.report",
+      "label": "The view's report is read",
+      "status": "works",
+      "value": "mcp-client-tests probe"
+    },
+    {
+      "id": "app_only.offered",
+      "label": "Model is offered the tool",
+      "status": "not here"
+    },
+    {
+      "id": "app_only.called",
+      "label": "Model's call reaches the server",
+      "status": "fails"
+    },
+    {
+      "id": "probe_presses.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "probe-probe"
+    },
+    {
+      "id": "probe_presses.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_presses.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "text + structuredContent"
+    },
+    {
+      "id": "probe_presses.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://probe/page.html"
+    },
+    {
+      "id": "probe_presses.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "mcp-client-tests probe"
+    },
+    {
+      "id": "probe_presses.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "works",
+      "value": "probe_echo, probe_meta, probe_report"
+    },
+    {
+      "id": "probe_presses.expect.arguments.label",
+      "label": "probe gives back its arguments",
+      "status": "works",
+      "value": "presses"
+    },
+    {
+      "id": "host.press.fullscreen",
+      "label": "Full screen on request",
+      "status": "works",
+      "value": "fullscreen"
+    },
+    {
+      "id": "host.press.inline",
+      "label": "Back inline",
+      "status": "works",
+      "value": "inline"
+    },
+    {
+      "id": "host.press.clipboard",
+      "label": "A view writes the clipboard",
+      "status": "works"
+    },
+    {
+      "id": "host.press.message",
+      "label": "A view's message reaches the chat",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.ran",
+      "label": "Scenario ran",
+      "status": "untested"
+    },
+    {
+      "id": "probe_showcase.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "probe-probe_showcase"
+    },
+    {
+      "id": "probe_showcase.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_showcase.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "text + structuredContent"
+    },
+    {
+      "id": "probe_showcase.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://probe/showcase.html"
+    },
+    {
+      "id": "probe_showcase.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "Probe showcase"
+    },
+    {
+      "id": "probe_showcase.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "works",
+      "value": "probe_echo"
+    }
+  ]
+}
