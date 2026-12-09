@@ -28,7 +28,8 @@ package main
 // and the images into the site's public folder, beside -out. Each status
 // links to its proof page, and each proof to its lines in the expected file
 // on GitHub at -ref. Nothing here is judged: every label, status, value and
-// mode on the pages is the files' own.
+// mode on the pages is the files' own. A value that a file holds as JSON is
+// written out as its names and items (compat_value.go).
 
 import (
 	"bytes"
