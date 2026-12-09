@@ -103,8 +103,71 @@ func TestTheClientCheckPage(t *testing.T) {
 			t.Errorf("the page lacks the answer %s", answer)
 		}
 	}
+	// The answers about the word told to the model, which the page gives
+	// itself once it has compared what the person typed.
+	for _, answer := range []string{`answered("knew")`, `answered("not_known")`, `["knew", "`, `["not_known", "`, `report.answers.context_via = "typed"`} {
+		if !strings.Contains(content.Text, answer) {
+			t.Errorf("the page lacks %s", answer)
+		}
+	}
 	if strings.Contains(content.Text, settingsMark) {
 		t.Error("the page still holds the settings mark")
+	}
+}
+
+// A client may give the model a view's text along with a message, so the
+// page never draws the word it told the model, nor the word it copied: it
+// sends the one in ui/update-model-context, writes the other to the
+// clipboard, and otherwise only compares them with what the person typed.
+func TestTheClientCheckDrawsNeitherWord(t *testing.T) {
+	uses := map[string][]string{
+		"word.context":   {`tried("ui/update-model-context", {`, `=== word.context`},
+		"word.clipboard": {`navigator.clipboard.writeText(word.clipboard)`, `=== word.clipboard`, `do word.clipboard = pick();`},
+	}
+	found := map[string]map[string]bool{}
+	for number, line := range strings.Split(guided, "\n") {
+		code := strings.TrimSpace(line)
+		if strings.HasPrefix(code, "//") {
+			continue
+		}
+		for name, allowed := range uses {
+			if !strings.Contains(code, name) {
+				continue
+			}
+			use := ""
+			for _, a := range allowed {
+				if strings.Contains(code, a) {
+					use = a
+					break
+				}
+			}
+			if use == "" || strings.Contains(code, "el(") {
+				t.Errorf("guided.html line %d uses %s for more than sending and comparing it, so the word may reach the view's text: %s", number+1, name, code)
+				continue
+			}
+			if found[name] == nil {
+				found[name] = map[string]bool{}
+			}
+			found[name][use] = true
+		}
+		// The words under another name would get past the lines above.
+		rest := strings.ReplaceAll(code, "=== word.", "")
+		for _, alias := range []string{"= word;", "= word.", "(word)", "(word,", ", word)", "...word", "{ word }", "word[", "WORDS["} {
+			if strings.Contains(rest, alias) && !strings.Contains(code, "const pick = () => WORDS[") {
+				t.Errorf("guided.html line %d gives a word another name (%s): %s", number+1, alias, code)
+			}
+		}
+	}
+	// A check that finds no use at all would pass without having looked.
+	for name, allowed := range uses {
+		for _, a := range allowed {
+			if !found[name][a] {
+				t.Errorf("guided.html no longer uses %s as %s: update this test to how the page uses the word now", name, a)
+			}
+		}
+	}
+	if strings.Contains(guided, "Did it answer") {
+		t.Error("guided.html still asks whether the model answered a word that it shows")
 	}
 }
 
@@ -214,7 +277,12 @@ func TestTheResultsAddUp(t *testing.T) {
 	}
 	noted := report("run-cccccccc", false, "filled")
 	noted["notes"] = map[string]any{"message": "It asked me first: a private remark"}
-	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), report("run-bbbbbbbb", false, "nothing"), noted,
+	// What the step about the word told to the model saves: the answer the
+	// page gave after comparing, and the way the question was asked.
+	noted["answers"] = map[string]any{"fullscreen": "filled", "context": "knew", "context_via": "typed"}
+	unknown := report("run-bbbbbbbb", false, "nothing")
+	unknown["answers"] = map[string]any{"fullscreen": "nothing", "context": "not_known", "context_via": "message"}
+	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), unknown, noted,
 		report("run-dddddddd", false, "side_pane"), report("run-eeeeeeee", false, "new_window"), report("run-ffffffff", false, "other")} {
 		if _, err := session.CallTool(ctx, &mcp.CallToolParams{Name: checkReportTool, Arguments: map[string]any{"report": r}}); err != nil {
 			t.Fatal(err)
@@ -238,6 +306,8 @@ func TestTheResultsAddUp(t *testing.T) {
 		group.Checks["tools_call"]["works"] != 6 || group.Presses["fullscreen"]["works"] != 6 ||
 		group.Answers["fullscreen"]["filled"] != 2 || group.Answers["fullscreen"]["nothing"] != 1 ||
 		group.Answers["fullscreen"]["side_pane"] != 1 || group.Answers["fullscreen"]["new_window"] != 1 || group.Answers["fullscreen"]["other"] != 1 ||
+		group.Answers["context"]["knew"] != 1 || group.Answers["context"]["not_known"] != 1 ||
+		group.Answers["context_via"]["typed"] != 1 || group.Answers["context_via"]["message"] != 1 ||
 		group.Via["tool call"] != 6 {
 		t.Errorf("the group is %+v", group)
 	}
