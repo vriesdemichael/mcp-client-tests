@@ -26,6 +26,9 @@
 //	probe-server                                        (stdio)
 //	probe-server -http :8080 -listed http://127.0.0.1:18090
 //	                                                    (streamable HTTP at http://<host>:8080/mcp)
+//
+// Over HTTP it logs every request to stderr, a JSON object a line
+// (requestlog.go); -quiet turns that off.
 package main
 
 import (
@@ -182,13 +185,23 @@ func main() {
 	listed := flag.String("listed", "", "the origin at which the client reaches this server's HTTP handler, such as http://127.0.0.1:18090; the page declares it in its policy and fetches from it")
 	guided := flag.Bool("guided", false, "serve the client check, the guided view for a person, as a hosted server does")
 	reports := flag.String("reports", "", "with -guided, the folder the client check's reports go to, one file per run")
+	quiet := flag.Bool("quiet", false, "with -http, write no request log: nothing but the line that says the server started")
+	logBodies := flag.Bool("log-bodies", false, "with -http, also log every JSON-RPC body in full, the requests and the answers; this exposes tool arguments and results, resource contents and whatever else a client sends, so use it only on a server of your own that no one else reaches")
 	flag.Parse()
-	if err := run(*addr, *listed, *guided, *reports); err != nil {
+	if err := serve(*addr, *listed, *guided, *reports, requestLogFor(*addr, *quiet, *logBodies, os.Stderr)); err != nil {
 		log.Fatal(err)
 	}
 }
 
+// run is serve without a request log.
 func run(addr, listed string, guided bool, reports string) error {
+	return serve(addr, listed, guided, reports, nil)
+}
+
+// serve runs the server: over stdio, or over HTTP at addr, where requests
+// is the log of what every client did, or nil for none. Over stdio it logs
+// nothing, whatever requests is.
+func serve(addr, listed string, guided bool, reports string, requests *requestLog) error {
 	if listed != "" {
 		parsed, err := url.Parse(listed)
 		if err != nil || parsed.Scheme == "" || parsed.Host == "" || (parsed.Path != "" && parsed.Path != "/") {
@@ -210,7 +223,8 @@ func run(addr, listed string, guided bool, reports string) error {
 		return newServerWith(listed, checks).Run(context.Background(), &mcp.StdioTransport{})
 	}
 	fmt.Fprintf(os.Stderr, "probe-server: streamable HTTP on %s/mcp\n", addr)
-	server := &http.Server{Addr: addr, Handler: httpHandlerWith(listed, checks), ReadHeaderTimeout: 10 * time.Second}
+	requests.started(addr, listed, guided)
+	server := &http.Server{Addr: addr, Handler: httpHandlerLogged(listed, checks, requests), ReadHeaderTimeout: 10 * time.Second}
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -228,8 +242,16 @@ func httpHandler(listed string) http.Handler {
 // reports also the check, and /probe/report, where its page posts a report
 // that the host did not pass on.
 func httpHandlerWith(listed string, checks *checkStore) http.Handler {
+	return httpHandlerLogged(listed, checks, nil)
+}
+
+// httpHandlerLogged is httpHandlerWith, and with a request log it logs
+// every request, the ones that no address here answers too (requestlog.go).
+func httpHandlerLogged(listed string, checks *checkStore, requests *requestLog) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return newServerWith(listed, checks) }, nil))
+	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
+		return newServerLogged(listed, checks, requests)
+	}, &mcp.StreamableHTTPOptions{Logger: requests.sdkLogger(), MaxRequestBodyBytes: mostBody}))
 	if checks != nil {
 		mux.HandleFunc("/probe/report", checks.handleReport)
 		mux.HandleFunc("/results", checks.handleResults)
@@ -251,7 +273,7 @@ func httpHandlerWith(listed string, checks *checkStore) http.Handler {
 			_, _ = w.Write(content)
 		})
 	}
-	return mux
+	return requests.wrap(mux)
 }
 
 // preflight lets any page reach the two addresses, including one that a
@@ -326,7 +348,18 @@ func newServer(listed string) *mcp.Server {
 // newServerWith is newServer, and with a store of the client check's
 // reports also the client check (guided.go).
 func newServerWith(listed string, checks *checkStore) *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "probe", Version: "1.0.0"}, nil)
+	return newServerLogged(listed, checks, nil)
+}
+
+// newServerLogged is newServerWith, and with a request log the server tells
+// the log what it answered and what it sent.
+func newServerLogged(listed string, checks *checkStore, requests *requestLog) *mcp.Server {
+	var options *mcp.ServerOptions
+	if requests != nil {
+		options = &mcp.ServerOptions{Logger: requests.sdkLogger()}
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "probe", Version: "1.0.0"}, options)
+	requests.observe(server)
 	appOnly := func() mcp.Meta {
 		return mcp.Meta{"ui": map[string]any{"resourceUri": pageURI, "visibility": []string{"app"}}}
 	}
