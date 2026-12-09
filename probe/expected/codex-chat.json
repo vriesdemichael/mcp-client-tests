@@ -1,6 +1,6 @@
 {
   "client": "codex",
-  "version": "26.1201.41126",
+  "version": "26.1204.51411",
   "surface": "chat",
   "mode": "custom Responses provider, signed out, scripted model",
   "checks": [
@@ -68,7 +68,7 @@
       "id": "host.info",
       "label": "Host, as the view meets it",
       "status": "works",
-      "value": "chatgpt 26.1201.41126"
+      "value": "chatgpt 26.1204.51411"
     },
     {
       "id": "host.declares.serverTools",
