@@ -1,5 +1,5 @@
 {
-  "release": "26.1201.41126",
+  "release": "26.1204.51411",
   "about": "What driver.py finds in the ChatGPT app's own window in this release, by ARIA role and accessible name. A name starting with ~ is a regular expression. onboarding is pressed in order, each if a fresh profile shows it. A step that does not find its target stops the run with layout drift at that step, a screenshot and the window's ARIA tree (/out/drift-*). conversation and view-call frame the image of a view: from the line of the tool call above the view (its Hide button) down to the view, inside the conversation and above the composer's card; when they are not found, the run goes on without the image. Repair from a calibrate run's /out/calibrate/ (screenshot and tree per step).",
   "onboarding": [
     {"role": "radio", "name": "Engineering"},
