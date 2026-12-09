@@ -36,7 +36,7 @@ const (
 	varPrefix = "CLIENTTESTS_VAR_"
 )
 
-func runClientService(args []string) int {
+func runClientService(args []string) (verdict int) {
 	flags := flag.NewFlagSet("client", flag.ExitOnError)
 	configPath := flags.String("config", consumerDir+"/clienttests.json", "the server's config")
 	expectedDir := flags.String("expected", consumerDir+"/expected", "the expected results, one file a client surface")
@@ -59,6 +59,9 @@ func runClientService(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
+	// Whatever the run leaves in its folder, and however it ends, is given
+	// to the owner of the consumer's config (owner.go).
+	defer handOver(outDir, *configPath)
 	// The run's folder holds this run alone: the traffic log is appended to.
 	if err := emptyFolder(outDir); err != nil {
 		return fail(err)
@@ -93,7 +96,6 @@ func runClientService(args []string) int {
 		return fail(err)
 	}
 
-	verdict := 0
 	if driven != 0 {
 		fmt.Printf("clienttests: the %s driver ended with %d; its log and screenshots are in the run's folder\n", client, driven)
 		verdict = 1

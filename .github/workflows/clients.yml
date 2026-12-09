@@ -47,6 +47,12 @@ jobs:
           folder: example
           image: clienttests:ci
 
+      # A run leaves its folder to the user who started it. The script fails
+      # when a client left no records, so it cannot pass because nothing ran.
+      - name: Check that the run's folder belongs to the runner's user
+        if: always()
+        run: bash .github/check-out-owner.sh example vscode codex claude-desktop claude-code
+
   # The probe measures every host row a view can measure without a person,
   # so a change to how the record reads a host is tested in every client.
   probe:
@@ -65,3 +71,7 @@ jobs:
         with:
           folder: probe
           image: clienttests:ci
+
+      - name: Check that the run's folder belongs to the runner's user
+        if: always()
+        run: bash .github/check-out-owner.sh probe vscode codex claude-desktop claude-code

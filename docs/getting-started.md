@@ -66,7 +66,7 @@ services:
 
 `expected/` is an empty folder for now. It will hold the results that you accept.
 
-Add `out/` to your `.gitignore`, because each run writes its results there.
+Add `out/` to your `.gitignore`, because each run writes its results there. On Linux, make the folder as well, with `mkdir -p tests/clients/out`, because Docker would make it as root.
 
 Check the folder before the first run. This reads the files as a run would and names each mistake, such as a misspelt field, in a second instead of minutes into a run:
 
@@ -108,8 +108,8 @@ Check that the matrix shows what you expect. For example, "View draws" should be
 When the run measured what you expect, accept it. This writes the expected files from the run:
 
 ```sh
-docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
-  "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/tests/clients:/consumer" -w /consumer \
+  --entrypoint clienttests "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
 ```
 
 Commit `tests/clients/expected/`. Run the client again, and the run now passes with `clienttests verify: 2 client surfaces as expected`.
