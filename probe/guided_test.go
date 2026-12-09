@@ -97,6 +97,12 @@ func TestTheClientCheckPage(t *testing.T) {
 			t.Errorf("the page's settings lack %s", want)
 		}
 	}
+	// The full screen step's answers, by the ids the results count.
+	for _, answer := range []string{"filled", "side_pane", "new_window", "other", "nothing"} {
+		if !strings.Contains(content.Text, `["`+answer+`", "`) {
+			t.Errorf("the page lacks the answer %s", answer)
+		}
+	}
 	if strings.Contains(content.Text, settingsMark) {
 		t.Error("the page still holds the settings mark")
 	}
@@ -208,7 +214,8 @@ func TestTheResultsAddUp(t *testing.T) {
 	}
 	noted := report("run-cccccccc", false, "filled")
 	noted["notes"] = map[string]any{"message": "It asked me first: a private remark"}
-	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), report("run-bbbbbbbb", false, "nothing"), noted} {
+	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), report("run-bbbbbbbb", false, "nothing"), noted,
+		report("run-dddddddd", false, "side_pane"), report("run-eeeeeeee", false, "new_window"), report("run-ffffffff", false, "other")} {
 		if _, err := session.CallTool(ctx, &mcp.CallToolParams{Name: checkReportTool, Arguments: map[string]any{"report": r}}); err != nil {
 			t.Fatal(err)
 		}
@@ -227,9 +234,11 @@ func TestTheResultsAddUp(t *testing.T) {
 		t.Fatalf("the results are %s", body)
 	}
 	group := results.Groups[0]
-	if group.Client != "checking-client 4.2" || group.Host != "Host 1.0.0" || group.Runs != 3 || group.Finished != 1 || group.Notes != 1 ||
-		group.Checks["tools_call"]["works"] != 3 || group.Presses["fullscreen"]["works"] != 3 ||
-		group.Answers["fullscreen"]["filled"] != 2 || group.Answers["fullscreen"]["nothing"] != 1 || group.Via["tool call"] != 3 {
+	if group.Client != "checking-client 4.2" || group.Host != "Host 1.0.0" || group.Runs != 6 || group.Finished != 1 || group.Notes != 1 ||
+		group.Checks["tools_call"]["works"] != 6 || group.Presses["fullscreen"]["works"] != 6 ||
+		group.Answers["fullscreen"]["filled"] != 2 || group.Answers["fullscreen"]["nothing"] != 1 ||
+		group.Answers["fullscreen"]["side_pane"] != 1 || group.Answers["fullscreen"]["new_window"] != 1 || group.Answers["fullscreen"]["other"] != 1 ||
+		group.Via["tool call"] != 6 {
 		t.Errorf("the group is %+v", group)
 	}
 	for _, private := range []string{"run-aaaaaaaa", "Mozilla", "user_agent", "private remark"} {

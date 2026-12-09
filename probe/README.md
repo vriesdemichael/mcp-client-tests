@@ -134,7 +134,7 @@ the person saw:
 | Step | What the person does, and is asked |
 |---|---|
 | Pictures | nothing: the check draws the same picture from four sources, as the showcase does, and shows each drawn or blocked |
-| Full screen | presses Open full screen; did the app fill the window? |
+| Full screen | presses Open full screen; did the app fill the window (`filled`), open in a side pane or tab (`side_pane`), open in a new window (`new_window`), do something else (`other`), or nothing (`nothing`)? The summary shows a side pane, a tab and a new window as partly working, because the app opened but did not fill the window |
 | Writing in the chat | presses Send a hello; was it sent, did the app ask first, was it left in the message box, or not to be seen? |
 | Telling the model something | the check tells the model a word with `ui/update-model-context`, then asks the model for it in the best way the app allows: Ask the model for me sends the question as a message (`ui/message`), where the app sends one for a view and the hello was not lost; else Copy the question puts it on the clipboard to paste; else the person types it. Did the model know the word? The way it was asked is `answers.context_via`, and the press is `presses.ask_model` or `presses.copy_question` |
 | Copy and paste | presses Copy a word and pastes it into the check, which compares it |

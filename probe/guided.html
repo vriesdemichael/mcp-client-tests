@@ -393,8 +393,8 @@ const STEPS = [
     lead: "An app can ask for the whole window, for something that needs room.",
     offered: () => host.modes.includes("fullscreen"),
     action: { label: "Open full screen", run: () => displayMode("fullscreen", "fullscreen") },
-    question: "Did the app fill the window?",
-    options: [["filled", "Yes, it filled the window", "good"], ["other", "Something else happened", "partly"], ["nothing", "Nothing happened", "bad"]],
+    question: "What happened?",
+    options: [["filled", "It filled the window", "good"], ["side_pane", "It opened in a side pane or tab", "partly"], ["new_window", "It opened in a new window", "partly"], ["other", "Something else happened", "partly"], ["nothing", "Nothing happened", "bad"]],
   },
   {
     id: "message", title: "Writing in the chat", icon: "message",
@@ -583,7 +583,7 @@ function verdict(step) {
   if (!answer) return ["Skipped", "off"];
   const option = (step.options || []).find(([id]) => id === answer);
   if (!option) return ["Skipped", "off"];
-  const words = { filled: "Works", other: "Partly", nothing: "Didn't work", sent: "Sent in the chat", in_box: "Left in your message box", not_seen: "Didn't work", knew: "Works", not_known: "Didn't work", opened: "Works", asked_first: "Works, asks you first" };
+  const words = { filled: "Works", side_pane: "Opens in a side pane or tab", new_window: "Opens in a new window", other: "Partly",nothing: "Didn't work", sent: "Sent in the chat", in_box: "Left in your message box", not_seen: "Didn't work", knew: "Works", not_known: "Didn't work", opened: "Works", asked_first: "Works, asks you first" };
   return [words[answer] || option[1], option[2]];
 }
 
