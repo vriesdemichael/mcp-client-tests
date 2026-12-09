@@ -172,7 +172,8 @@ func TestTheClientCheckDrawsNeitherWord(t *testing.T) {
 }
 
 // A report saved through the host keeps the client's name and version from
-// the connection, and each save of a run replaces the one before.
+// the connection and the User-Agent of its HTTP request, and each save of a
+// run replaces the one before.
 func TestAReportSavedByToolCall(t *testing.T) {
 	session, dir, _ := connectGuided(t)
 	ctx := context.Background()
@@ -183,7 +184,8 @@ func TestAReportSavedByToolCall(t *testing.T) {
 		}
 	}
 	got := saved(t, dir, "run-1234abcd")
-	if got.Via != "tool call" || got.Client["name"] != "checking-client" || got.Client["version"] != "4.2" || got.Report["saves"] != float64(2) {
+	if got.Via != "tool call" || got.Client["name"] != "checking-client" || got.Client["version"] != "4.2" || got.Report["saves"] != float64(2) ||
+		!strings.HasPrefix(got.ClientUserAgent, "Go-http-client/") {
 		t.Errorf("the saved report is %+v", got)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*"))
@@ -192,8 +194,8 @@ func TestAReportSavedByToolCall(t *testing.T) {
 	}
 }
 
-// A report posted straight to the server names the client by the key that
-// client_check gave the page.
+// A report posted straight to the server names the client, and the
+// User-Agent of its HTTP request, by the key that client_check gave the page.
 func TestAReportPostedStraightToTheServer(t *testing.T) {
 	session, dir, web := connectGuided(t)
 	opened, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "client_check", Arguments: map[string]any{}})
@@ -215,7 +217,7 @@ func TestAReportPostedStraightToTheServer(t *testing.T) {
 		t.Fatalf("the post answered %s, %q", response.Status, response.Header.Get("Access-Control-Allow-Origin"))
 	}
 	got := saved(t, dir, "0b5e2c1a-9d7f-4e3b-8a61-2f4c5d6e7f80")
-	if got.Via != "post" || got.Client["name"] != "checking-client" || got.Report["finished"] != true {
+	if got.Via != "post" || got.Client["name"] != "checking-client" || got.Report["finished"] != true || !strings.HasPrefix(got.ClientUserAgent, "Go-http-client/") {
 		t.Errorf("the saved report is %+v", got)
 	}
 }
@@ -254,14 +256,34 @@ func TestAReportTheServerRefuses(t *testing.T) {
 	}
 }
 
+// The page saves the check's revision and what tells one app and surface
+// from another, and nothing of the host's that says who the person is.
+func TestWhatTheClientCheckSaves(t *testing.T) {
+	for _, want := range []string{"check_revision: CHECK_REVISION", "client: surroundings()", "user_agent: navigator.userAgent", "parent_sites: around", "frame_site: site(",
+		"platform: context.platform, userAgent: context.userAgent, deviceCapabilities: context.deviceCapabilities }",
+		"It saves no conversation and nothing about your account.", "No conversation, and nothing about your account"} {
+		if !strings.Contains(guided, want) {
+			t.Errorf("guided.html lacks %s", want)
+		}
+	}
+	// The host's context is saved field by field, never whole, and without
+	// the fields about the person.
+	for _, unwanted := range []string{"host_context: context,", "context.locale", "context.timeZone", "context.toolInfo", "navigator.language", "Intl.DateTimeFormat", "screen.width", "document.referrer", ".cookie"} {
+		if strings.Contains(guided, unwanted) {
+			t.Errorf("guided.html holds %s, which would save more of the person than the page says", unwanted)
+		}
+	}
+}
+
 func TestGuidedNeedsAReportsFolder(t *testing.T) {
 	if err := run("", "", true, ""); !errors.Is(err, errNoReports) {
 		t.Errorf("-guided without -reports gave %v", err)
 	}
 }
 
-// The results add the saved reports up by client, host and month, and give
-// away no run id and no browser.
+// The results add the saved reports up by client, host and month, and for
+// each app the reports tell apart, and give away no run id, no person's own
+// browser and no note.
 func TestTheResultsAddUp(t *testing.T) {
 	session, _, web := connectGuided(t)
 	ctx := context.Background()
@@ -311,10 +333,13 @@ func TestTheResultsAddUp(t *testing.T) {
 		group.Via["tool call"] != 6 {
 		t.Errorf("the group is %+v", group)
 	}
-	for _, private := range []string{"run-aaaaaaaa", "Mozilla", "user_agent", "private remark"} {
+	for _, private := range []string{"run-aaaaaaaa", "Mozilla", "user_agent", "private remark", "a browser of one person"} {
 		if strings.Contains(string(body), private) {
 			t.Errorf("the results give away %q", private)
 		}
+	}
+	if client := results.Clients[0]; len(results.Clients) != 1 || client.Label != "Host, surface not known" || client.Runs != 6 || client.Finished != 1 {
+		t.Errorf("the clients are %+v", results.Clients)
 	}
 	page, err := http.Get(web + "/results") //nolint:noctx // a test
 	if err != nil {
@@ -322,7 +347,7 @@ func TestTheResultsAddUp(t *testing.T) {
 	}
 	html, _ := io.ReadAll(page.Body)
 	_ = page.Body.Close()
-	if !strings.Contains(string(html), "checking-client 4.2") || !strings.Contains(string(html), "filled: 2") || !strings.Contains(string(html), "1 left a note") {
+	if !strings.Contains(string(html), "<code>checking-client 4.2</code>") || !strings.Contains(string(html), `It filled the window <span class="n">2 of 6</span>`) || !strings.Contains(string(html), "1 left a note") {
 		t.Errorf("the page does not show the group: %s", html)
 	}
 }

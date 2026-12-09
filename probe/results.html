@@ -5,43 +5,120 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Client check: what people reported</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { margin: 0 auto; max-width: 52rem; padding: 1.5rem 1rem 3rem; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }
-  h2 { font-size: 1.1rem; margin: 2rem 0 0.25rem; }
-  h3 { font-size: 0.95rem; margin: 1rem 0 0.25rem; }
-  p { margin: 0 0 0.75rem; }
-  .muted { color: GrayText; }
-  .scroll { overflow-x: auto; }
+  /* The page loads nothing but itself: IBM Plex draws where it is installed,
+     and the system's font elsewhere. A status is always a mark and a word as
+     well as a colour. */
+  :root {
+    color-scheme: light dark;
+    --text: light-dark(#1f2328, #f0f6fc);
+    --muted: light-dark(#59636e, #9198a1);
+    --surface: light-dark(#ffffff, #0d1117);
+    --soft: light-dark(#f6f8fa, #151b23);
+    --border: light-dark(#d1d9e0, #3d444d);
+    --good: light-dark(#1a7f37, #3fb950);
+    --part: light-dark(#9a6700, #d29922);
+    --bad: light-dark(#d1242f, #f85149);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 68rem; padding: 1.5rem 1rem 4rem; font: 15px/1.55 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--surface); }
+  h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 0.75rem; font-weight: 600; }
+  h2 { font-size: 1.2rem; line-height: 1.3; margin: 3rem 0 0.25rem; padding-top: 1rem; border-top: 1px solid var(--border); font-weight: 600; }
+  h3 { font-size: 1rem; margin: 0 0 0.4rem; font-weight: 600; }
+  h3.apart { margin-top: 1.75rem; }
+  p { margin: 0 0 0.75rem; max-width: 46rem; }
+  a { color: inherit; text-underline-offset: 2px; }
+  code { font: 0.85em/1.4 "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+  .muted, .n { color: var(--muted); }
+  .n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .m { font-weight: 600; }
+  .good { color: var(--good); }
+  .part { color: var(--part); }
+  .bad { color: var(--bad); }
+  .unknown { color: var(--muted); }
+  .o { margin: 0 0 0.3rem; }
+  .o:last-child { margin-bottom: 0; }
+  .differs { border-left: 3px solid var(--part); padding-left: 0.5rem; }
+  .scroll { overflow-x: auto; margin: 1.25rem -1rem 0; padding: 0 1rem; }
   table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
-  th, td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); vertical-align: top; }
-  th { font-weight: 600; }
-  code { font-size: 0.85rem; }
-  .count { white-space: nowrap; }
+  th, td { text-align: left; padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+  thead th { font-weight: 600; vertical-align: bottom; }
+  thead th span { display: block; font-weight: 400; }
+  tbody th { font-weight: 600; min-width: 9rem; max-width: 14rem; }
+  td { min-width: 10rem; }
+  /* The row's name stays in view while the clients scroll sideways. */
+  tr > :first-child { position: sticky; left: 0; background: var(--surface); }
+  tr.first > * { border-top: 2px solid var(--border); }
+  .cap { margin: 1.25rem 0 0; padding: 0.75rem 0 0; border-top: 1px solid var(--border); }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.25rem 2rem; margin: 0; }
+  .pair dt { grid-row: 1; color: var(--muted); font-size: 0.85rem; }
+  .pair dd { grid-row: 2; margin: 0; }
+  .flag { margin: 0.6rem 0 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--part); background: var(--soft); max-width: none; }
+  .legend { margin-top: 0.75rem; font-size: 0.9rem; }
+  .seen { margin: 0; }
+  .seen dt { margin-top: 0.6rem; color: var(--muted); font-size: 0.85rem; }
+  .seen dd { margin: 0; }
+  @media (max-width: 640px) {
+    .pair { display: block; }
+    .pair dd { margin-bottom: 0.6rem; }
+    td { min-width: 10.5rem; }
+    tbody th { min-width: 6.5rem; max-width: 8rem; }
+  }
 </style>
 </head>
 <body>
 <h1>Client check: what people reported</h1>
-<p>Each run of the client check saves what the person saw and what the check found by itself. This page adds those runs up, by the app, the host the check met, and the month. Nobody checked these reports: they say what people reported, and the harness's own measurements are on its <a href="https://vriesdemichael.github.io/mcp-client-tests/compatibility/">compatibility pages</a>.</p>
-<p class="muted">Made {{.MadeAt.Format "2 January 2006, 15:04 MST"}}. The same as JSON: <a href="results.json">results.json</a>.</p>
-{{if not .Groups}}<p>No runs are reported yet.</p>{{end}}
-{{range .Groups}}
-<section>
-<h2>{{if .Client}}{{.Client}}{{else}}An app that did not say its name{{end}}{{if .Host}} <span class="muted">· the check met {{.Host}}</span>{{end}} <span class="muted">· {{.Month}}</span></h2>
-<p class="muted">{{.Runs}} run{{if ne .Runs 1}}s{{end}}, {{.Finished}} sent as complete, from {{.First.Format "2 Jan"}} to {{.Last.Format "2 Jan 2006"}}.{{range $via, $n := .Via}} {{$n}} by {{$via}}.{{end}}{{if .Notes}} {{.Notes}} left a note, which stays with the reports.{{end}}</p>
-{{if .Answers}}<h3>What people answered</h3>
-<div class="scroll"><table><thead><tr><th>Step</th><th>Answers</th></tr></thead><tbody>
-{{range $step, $answers := .Answers}}<tr><td><code>{{$step}}</code></td><td>{{range $answer, $n := $answers}}<span class="count">{{$answer}}: {{$n}}</span> {{end}}</td></tr>
-{{end}}</tbody></table></div>{{end}}
-{{if .Presses}}<h3>What the app answered to each press</h3>
-<div class="scroll"><table><thead><tr><th>Press</th><th>Statuses</th></tr></thead><tbody>
-{{range $id, $statuses := .Presses}}<tr><td><code>{{$id}}</code></td><td>{{range $status, $n := $statuses}}<span class="count">{{$status}}: {{$n}}</span> {{end}}</td></tr>
-{{end}}</tbody></table></div>{{end}}
-{{if .Checks}}<h3>What the check found by itself</h3>
-<div class="scroll"><table><thead><tr><th>Row</th><th>Statuses</th></tr></thead><tbody>
-{{range $id, $statuses := .Checks}}<tr><td><code>{{$id}}</code></td><td>{{range $status, $n := $statuses}}<span class="count">{{$status}}: {{$n}}</span> {{end}}</td></tr>
-{{end}}</tbody></table></div>{{end}}
+<p>The client check walks a person through what an app may do in their AI client. The person presses a button and says what they saw, and the check measures the rest by itself. This page adds the runs up for each client, and each surface of a client, that the reports tell apart.</p>
+<p>Nobody checked these reports. They say what people reported, and the harness's own measurements are on its <a href="https://vriesdemichael.github.io/mcp-client-tests/compatibility/">compatibility pages</a>.</p>
+<p class="muted">Made {{.MadeAt.Format "2 January 2006, 15:04 MST"}} by revision {{.CheckRevision}} of the check. The same as JSON: <a href="results.json">results.json</a>.</p>
+{{if not .Clients}}<p>No runs are reported yet.</p>{{else}}
+<div class="scroll">
+<table>
+<thead><tr><th scope="col">What an app can do</th>{{range .Clients}}<th scope="col"><a href="#{{.ID}}">{{.Label}}</a><span class="n">{{plural .Runs "run"}}</span></th>{{end}}</tr></thead>
+<tbody>
+{{range .Table}}<tr{{if .First}} class="first"{{end}}><th scope="row">{{.Label}}</th>{{range .Cells}}<td>
+{{template "outcomes" .Row}}
+{{if .Differing}}<div class="o differs"><a href="#{{.Client.ID}}-{{.Row.ID}}">The app's own answer differs in {{plural .Differing "run"}}</a></div>{{end}}
+</td>{{end}}</tr>
+{{end}}</tbody>
+</table>
+</div>
+<p class="muted legend">Each status is a mark and a word: <span class="m good">✓</span> works, <span class="m part">~</span> partly, <span class="m bad">✗</span> not here or fails, <span class="m unknown">?</span> untested. A count such as 2 of 3 is out of the runs that reached that step, or that measured that row. Where the app answered one thing to the check and the person saw another, the row says so.</p>
+{{end}}
+{{range $client := .Clients}}
+<section id="{{.ID}}">
+<h2>{{.Label}}</h2>
+<p>{{plural .Runs "run"}}, {{.Finished}} sent as complete, {{span .First .Last}}.{{range .Revisions}} {{if .Revision}}{{.Runs}} by revision {{.Revision}} of the check.{{else}}{{.Runs}} by an earlier check, from before a report said which revision made it.{{end}}{{end}}{{if .Notes}} {{.Notes}} left a note, which stays with the reports.{{end}}</p>
+{{range .Rows}}{{if eq .Kind "step"}}
+<div class="cap" id="{{$client.ID}}-{{.ID}}">
+<h3>{{.Label}}</h3>
+<dl class="pair">
+<dt>{{if .Asked}}What people saw{{else}}What the check found{{end}}</dt>
+<dd>{{template "outcomes" .}}</dd>
+{{if .Measured}}<dt>{{if .Asked}}What the app answered, and what the check measured{{else}}Each picture{{end}}</dt>
+<dd>{{range .Measured}}<div class="o">{{.Label}}: {{template "statuses" .}}</div>{{end}}</dd>{{end}}
+</dl>
+{{range .Differs}}<p class="flag">The app and the person disagree in {{.Runs}} of {{plural .Of "run"}}. {{.RowLabel}}: {{.RowStatus}}. The person answered: “{{.Label}}”.</p>{{end}}
+</div>
+{{end}}{{end}}
+<div class="cap">
+<h3>What the check measured by itself</h3>
+{{range .Alone}}<div class="o">{{.Label}}: {{if .Of}}{{template "statuses" .}}{{else}}<span class="m unknown">?</span> untested <span class="n">no run measured this</span>{{end}}</div>{{end}}
+</div>
+<div class="cap">
+<h3>How this client was told apart</h3>
+<p>{{if .Surface}}The surface is read as {{.Surface}} because {{.SurfaceFrom}}.{{else}}The surface is not known: {{.SurfaceFrom}}.{{end}}{{if .Version}} The version is the desktop app's own, to its second number.{{end}}</p>
+<dl class="seen">
+{{range .Seen}}<dt>{{.Label}} (<code>{{.Field}}</code>)</dt>
+<dd>{{range .Values}}<div class="o">{{if .Value}}<code>{{.Value}}</code>{{else}}<span class="muted">not given</span>{{end}} <span class="n">{{plural .Runs "run"}}</span></div>{{end}}</dd>
+{{end}}</dl>
+</div>
 </section>
 {{end}}
 </body>
 </html>
+{{define "statuses"}}{{$of := .Of}}{{range $i, $o := .Outcomes}}{{if $i}}, {{end}}<span class="m {{kind .Status}}">{{mark .Status}}</span> {{.Label}} <span class="n">{{.Runs}} of {{$of}}</span>{{end}}{{end}}
+{{define "outcomes"}}{{$of := .Of}}{{range .Outcomes}}<div class="o"><span class="m {{kind .Status}}">{{mark .Status}}</span> {{.Label}} <span class="n">{{.Runs}} of {{$of}}</span></div>{{end}}
+{{if .NoAnswer}}<div class="o"><span class="m unknown">?</span> {{if eq .Kind "step"}}No answer{{else}}Not measured{{end}} <span class="n">{{.NoAnswer}} of {{.Of}}</span></div>{{end}}
+{{if .NotOffered}}<div class="o"><span class="m bad">✗</span> not here: the app does not offer this to apps <span class="n">{{plural .NotOffered "run"}}</span></div>{{end}}
+{{if and (not .Of) (not .NotOffered) (not .Earlier)}}<div class="o"><span class="m unknown">?</span> untested <span class="n">{{if eq .Kind "step"}}no run reached this step{{else}}no run measured this{{end}}</span></div>{{end}}
+{{if .Earlier}}<div class="o muted">Not counted: {{plural .Earlier "run"}} of an earlier check, whose answer here could be wrong</div>{{end}}{{end}}

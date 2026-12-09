@@ -1,0 +1,98 @@
+{
+  "client": {
+    "name": "ExampleCo/ExampleChat",
+    "version": "1.0.0"
+  },
+  "report": {
+    "answers": {
+      "clipboard": "pasted",
+      "context": "knew",
+      "context_via": "typed",
+      "fullscreen": "other",
+      "link": "asked_first",
+      "message": "in_box"
+    },
+    "checks": {
+      "csp_image": {
+        "status": "works"
+      },
+      "csp_listed_img": {
+        "status": "works"
+      },
+      "data_image": {
+        "status": "works"
+      },
+      "model_context": {
+        "status": "works"
+      },
+      "model_only_call": {
+        "status": "works",
+        "value": "refused"
+      },
+      "resources_read": {
+        "status": "works"
+      },
+      "result": {
+        "status": "works"
+      },
+      "tool_input": {
+        "status": "works"
+      },
+      "tools_call": {
+        "status": "works"
+      }
+    },
+    "client": {
+      "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+    },
+    "finished": true,
+    "initialize": {
+      "host_capabilities": {
+        "message": {
+          "text": {}
+        },
+        "openLinks": {},
+        "serverResources": {},
+        "serverTools": {},
+        "updateModelContext": {
+          "text": {}
+        }
+      },
+      "host_context": {
+        "availableDisplayModes": [
+          "inline",
+          "fullscreen"
+        ],
+        "displayMode": "inline"
+      },
+      "host_info": {
+        "name": "Example Chat",
+        "version": "1.0.0"
+      },
+      "protocol_version": "2026-01-26"
+    },
+    "presses": {
+      "clipboard": {
+        "status": "works"
+      },
+      "fullscreen": {
+        "status": "works"
+      },
+      "link_own_scheme": {
+        "status": "works"
+      },
+      "message": {
+        "status": "works"
+      }
+    },
+    "probe": {
+      "mode": "guided",
+      "name": "mcp-client-tests client check",
+      "version": "1.0.0"
+    },
+    "reached": 7,
+    "run_id": "11111111-aaaa-4000-8000-000000000003"
+  },
+  "saved_at": "2026-11-28T18:05:00Z",
+  "via": "tool call"
+}

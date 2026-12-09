@@ -1,0 +1,114 @@
+{
+  "client": {
+    "name": "ExampleCo/ExampleChat",
+    "version": "1.0.0"
+  },
+  "client_user_agent": "ExampleChat-Connector",
+  "report": {
+    "answers": {
+      "clipboard": "pasted",
+      "context": "knew",
+      "context_via": "message",
+      "fullscreen": "side_pane",
+      "link": "asked_first",
+      "message": "in_box"
+    },
+    "checks": {
+      "csp_image": {
+        "status": "works"
+      },
+      "csp_listed_img": {
+        "status": "works"
+      },
+      "data_image": {
+        "status": "works"
+      },
+      "model_context": {
+        "status": "works"
+      },
+      "model_only_call": {
+        "status": "works",
+        "value": "refused"
+      },
+      "resources_read": {
+        "status": "works"
+      },
+      "result": {
+        "status": "works"
+      },
+      "tool_input": {
+        "status": "works"
+      },
+      "tools_call": {
+        "status": "works"
+      }
+    },
+    "client": {
+      "frame_site": "apps-sandbox.example",
+      "mobile": false,
+      "parent_sites": [
+        "apps-sandbox.example",
+        "chat.example"
+      ],
+      "platform": "Windows",
+      "touch_points": 0,
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
+    },
+    "finished": true,
+    "initialize": {
+      "host_capabilities": {
+        "message": {
+          "text": {}
+        },
+        "openLinks": {},
+        "serverResources": {},
+        "serverTools": {},
+        "updateModelContext": {
+          "text": {}
+        }
+      },
+      "host_context": {
+        "availableDisplayModes": [
+          "inline",
+          "fullscreen"
+        ],
+        "displayMode": "inline"
+      },
+      "host_info": {
+        "name": "Example Chat",
+        "version": "1.0.0"
+      },
+      "protocol_version": "2026-01-26"
+    },
+    "presses": {
+      "ask_model": {
+        "status": "works"
+      },
+      "clipboard": {
+        "status": "works"
+      },
+      "fullscreen": {
+        "status": "works"
+      },
+      "inline": {
+        "status": "works"
+      },
+      "link_own_scheme": {
+        "status": "works"
+      },
+      "message": {
+        "status": "works"
+      }
+    },
+    "probe": {
+      "check_revision": 2,
+      "mode": "guided",
+      "name": "mcp-client-tests client check",
+      "version": "1.0.0"
+    },
+    "reached": 7,
+    "run_id": "11111111-aaaa-4000-8000-000000000001"
+  },
+  "saved_at": "2026-12-08T09:12:00Z",
+  "via": "tool call"
+}
