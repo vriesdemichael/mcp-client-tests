@@ -80,6 +80,7 @@
   .note { width: 100%; min-height: 4.5em; margin-top: 4px; padding: 8px 10px; font: inherit; color: inherit; background: var(--g-surface); border: 1px solid var(--g-border); border-radius: var(--g-radius-sm); resize: vertical; }
   .hint { font-size: 12px; color: var(--g-muted); margin-top: 4px; }
   .paste { width: 100%; margin-top: 10px; padding: 8px 10px; font: inherit; color: inherit; background: var(--g-surface); border: 1px solid var(--g-border); border-radius: var(--g-radius-sm); }
+  .heard > .row, .heard > .options { margin-top: 8px; }
   .word { font-weight: 600; padding: 1px 6px; border-radius: 5px; background: var(--g-soft); }
   .ask { margin: 8px 0 0; padding: 10px 12px; border-left: 3px solid var(--g-accent); background: var(--g-soft); border-radius: 0; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 4px; }
@@ -131,6 +132,10 @@ const LINK = "https://example.com/?mcp-client-check";
 const MESSAGE = "Hello from the client check. You can ignore this message.";
 const WORDS = ["marmalade", "lighthouse", "origami", "tangerine", "harmonica", "pelican", "meadow", "lantern", "pistachio", "glacier"];
 const pick = () => WORDS[Math.floor(Math.random() * WORDS.length)];
+// Neither word is ever drawn in the view: an app may give the model the
+// view's text along with a message, and the model would then know the word
+// without having been told it. The view only compares what the person types
+// or pastes with them.
 const word = { context: pick(), clipboard: "" };
 do word.clipboard = pick(); while (word.clipboard === word.context);
 
@@ -243,7 +248,7 @@ const report = {
 
 const host = { name: "", capabilities: {}, modes: [], mode: "inline", fullscreenCopy: false };
 const pictures = {};
-const state = { at: 0, sent: null, sending: false, pasted: "", noteOpen: {} };
+const state = { at: 0, sent: null, sending: false, pasted: "", heard: "", heardWrong: null, noteOpen: {} };
 
 let resultCame;
 const resultArrives = new Promise((resolve) => { resultCame = resolve; });
@@ -406,11 +411,12 @@ const STEPS = [
   },
   {
     id: "context", title: "Telling the model something", icon: "spark",
-    lead: "An app can quietly tell the model something, without a message in the chat. The check has just told the model a word: now ask the model for it.",
+    lead: "An app can quietly tell the model something, without a message in the chat. The check has just told the model a word, and doesn't show it here. Ask the model for the word, then type what it answers.",
     offered: () => Boolean(host.capabilities.updateModelContext),
     enter: tellModel,
-    question: () => "Did it answer “" + word.context + "”?",
-    options: [["knew", "Yes, it knew the word", "good"], ["not_known", "No, it didn't know", "bad"]],
+    // No question of the step's own: heardPart takes the word the model
+    // answered, and gives one of these two answers.
+    options: [["knew", "It knew the word", "good"], ["not_known", "It didn't know the word", "bad"]],
   },
   {
     id: "clipboard", title: "Copy and paste", icon: "copy",
@@ -542,6 +548,66 @@ function askPart() {
     said ? el("div", { class: "said" }, icon("check", 18), el("span", {}, said)) :
       !action && !state.waiting ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "partly" }, "This app didn't let the check ask for you or copy the question, so type it in the chat yourself.")) : el("div", { hidden: true }),
     el("p", { class: "ask" }, (state.asked || state.waiting ? "The question: " : action ? "Or ask it yourself: " : "Ask: ") + "“" + QUESTION + "”"));
+}
+
+// spoken is what the person typed as the model's answer, as one word: in
+// lower case, without the quotes, the full stop or the emphasis a model puts
+// around it.
+function spoken(text) {
+  return text.trim().toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
+}
+
+// heardPart takes the word the model answered and compares it with the word
+// the check told the model. The check never shows that word, so the model
+// cannot have read it from the view.
+function heardPart() {
+  const knew = report.answers.context === "knew";
+  const typed = spoken(state.heard);
+  const answered = (id) => {
+    report.answers.context = id;
+    // An answer about the word, given without the check asking or copying,
+    // means the person typed the question.
+    if (!report.answers.context_via) report.answers.context_via = "typed";
+    saveSoon();
+  };
+  const compare = () => {
+    const heard = spoken(state.heard);
+    if (!heard) return;
+    if (heard === word.context) {
+      state.heardWrong = null;
+      answered("knew");
+    } else {
+      state.heardWrong = heard;
+    }
+    render();
+  };
+  const wrong = !knew && typed !== "" && state.heardWrong === typed;
+  return el("div", { class: "question heard" },
+    el("b", {}, "Type the word the model answered:"),
+    el("input", {
+      class: "paste", type: "text", value: state.heard, placeholder: "The model's word", "aria-label": "The word the model answered", "data-keep": "heard",
+      autocomplete: "off", autocapitalize: "off", spellcheck: "false",
+      oninput: (event) => {
+        state.heard = event.target.value;
+        // The right word counts as soon as it is typed or pasted; a wrong
+        // one is only said once the person asks.
+        if (spoken(state.heard) === word.context) answered("knew");
+        renderSoon();
+      },
+      onkeydown: (event) => { if (event.key === "Enter") compare(); },
+    }),
+    // The part keeps five children whatever was typed, so a redraw keeps the
+    // field where it is.
+    knew ? el("div", { class: "said" }, icon("check", 18), el("span", { class: "result", "data-kind": "good" }, "That's the word. The model knew it.")) :
+      wrong ? el("div", { class: "said" }, el("span", { class: "result", "data-kind": "partly" }, "That isn't the word the check told the model. Type only the word the model answered, and try again.")) : el("div", { hidden: true }),
+    knew ? el("div", { hidden: true }) :
+      el("div", { class: "row" }, el("button", { class: "secondary", type: "button", onclick: compare }, "Check the word")),
+    knew ? el("div", { hidden: true }) :
+      el("div", { class: "options", role: "group", "aria-label": "If the model gave no word" },
+        el("button", {
+          class: "option", type: "button", "aria-pressed": report.answers.context === "not_known" ? "true" : "false",
+          onclick: () => { answered("not_known"); render(); },
+        }, "The model didn't know, or said it has no word")));
 }
 
 async function copyWord() {
@@ -755,9 +821,8 @@ function picturesDemo() {
 }
 
 function options(step) {
-  const question = typeof step.question === "function" ? step.question() : step.question;
-  return el("div", { class: "question" }, el("b", {}, question),
-    el("div", { class: "options", role: "group", "aria-label": question }, ...step.options.map(([id, label]) =>
+  return el("div", { class: "question" }, el("b", {}, step.question),
+    el("div", { class: "options", role: "group", "aria-label": step.question }, ...step.options.map(([id, label]) =>
       el("button", { class: "option", type: "button", "data-step": step.id, "data-answer": id, "aria-pressed": report.answers[step.id] === id ? "true" : "false", onclick: answer }, label))));
 }
 
@@ -766,9 +831,6 @@ function options(step) {
 function answer(event) {
   const button = event.currentTarget;
   report.answers[button.dataset.step] = button.dataset.answer;
-  // An answer about the word, given without the check asking or copying,
-  // means the person typed the question.
-  if (button.dataset.step === "context" && !report.answers.context_via) report.answers.context_via = "typed";
   render();
   saveSoon();
 }
@@ -842,7 +904,7 @@ function stepView(step) {
     parts.push(el("div", { class: "said" }, el("span", { class: "result", "data-kind": "off" }, hostName() + " doesn't offer this to apps.")));
   } else {
     if (step.id === "pictures") parts.push(picturesDemo());
-    if (step.id === "context") parts.push(askPart());
+    if (step.id === "context") parts.push(askPart(), heardPart());
     if (step.id === "fullscreen" && host.mode === "fullscreen") {
       parts.push(el("div", { class: "row" }, el("button", { class: "primary", type: "button", onclick: async () => { await displayMode("inline", "inline"); render(); } }, "Back to the chat")));
     } else if (step.action) {
@@ -860,7 +922,7 @@ function stepView(step) {
       }, step.action.label)), waitingLine());
     }
     if (step.id === "clipboard") parts.push(clipboardPart());
-    if (step.options && (did[step.id] || !step.action)) parts.push(options(step));
+    if (step.question && (did[step.id] || !step.action)) parts.push(options(step));
   }
   parts.push(notePart(step.id, "Your note on this step"));
   const last = state.at === STEPS.length;
@@ -931,7 +993,7 @@ function fullscreenCopyView() {
 // patch makes parent's children the fresh ones, but keeps every node that
 // is drawn the same, so a button under the pointer is not swapped for a new
 // one while a picture loads or a save comes back. A button that changed is
-// replaced whole, with its new handler; the paste field is kept, so it keeps
+// replaced whole, with its new handler; a field with data-keep is kept, so it keeps
 // its focus and what was typed.
 function patch(parent, fresh) {
   const old = Array.from(parent.childNodes);
@@ -965,7 +1027,7 @@ function render() {
   else if (state.at === 0) body = welcome();
   else if (state.at > STEPS.length) body = summaryView();
   else body = stepView(STEPS[state.at - 1]);
-  // The paste field the person is typing in stays the same element, with its
+  // The field the person is typing in stays the same element, with its
   // focus and caret, even where a redraw replaced the part around it.
   const active = document.activeElement;
   const typing = active && app.contains(active) && active.hasAttribute("data-keep") ? active : null;
