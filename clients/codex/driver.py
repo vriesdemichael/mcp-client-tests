@@ -237,8 +237,8 @@ def view_texts():
 
 # Finds the button or link whose accessible name is exactly `want` among what
 # a person sees in the frame (ADR-007), scrolls it into view, and gives its
-# middle in the frame's own viewport, and whether that point hits it. The
-# name is the one aria-labelledby or aria-label gives, else the text.
+# middle and size in the frame's own viewport, and whether that point hits
+# it. The name is the one aria-labelledby or aria-label gives, else the text.
 FIND_BUTTON = """(() => {
   const want = %s;
   const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -254,7 +254,8 @@ FIND_BUTTON = """(() => {
   const r = found.getBoundingClientRect();
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
   const hit = document.elementFromPoint(x, y);
-  return { x, y, disabled: Boolean(found.disabled), hits: Boolean(hit && (hit === found || found.contains(hit))) };
+  return { x, y, width: r.width, height: r.height, disabled: Boolean(found.disabled),
+           hits: Boolean(hit && (hit === found || found.contains(hit))) };
 })()"""
 
 # Where an iframe's content starts in its own frame's viewport.
@@ -265,10 +266,62 @@ CONTENT_BOX = """function () {
 }"""
 
 
+class StillMoving(Exception):
+    """A button that did not stay in place for a press."""
+
+
+# How many readings in a row, HOLD_EVERY seconds apart, must find a button
+# at the same place before it is pressed, and how long it may take to.
+HOLD_READINGS, HOLD_EVERY, HOLD_SECONDS = 3, 0.2, 10
+
+
+def hold_still(what, read, seconds=HOLD_SECONDS, every=HOLD_EVERY, readings=HOLD_READINGS):
+    """Reads until `readings` readings in a row are the same, and returns
+    that reading. A reading of None, or one that fails, counts as a change.
+    Raises StillMoving, naming `what`, when the deadline passes first."""
+    seen = []
+
+    def settled():
+        try:
+            now = read()
+        except Exception:  # noqa: BLE001 - a page in flux
+            now = None
+        seen.append(now)
+        del seen[:-readings]
+        return now if now is not None and len(seen) == readings and all(each == now for each in seen) else None
+    try:
+        return until(what, settled, seconds, every)
+    except TimeoutError:
+        raise StillMoving(f"{what} did not stay in place for {seconds} s") from None
+
+
+def button_spot(session, parents, worlds, frame, button):
+    """Where the button is in the frame, found by its role and name, in the
+    target's own coordinates: its middle and its size. None when the frame
+    does not have it, or it cannot be pressed there."""
+    spot = session.evaluate(worlds[frame], FIND_BUTTON % json.dumps(button))
+    if not spot or spot["disabled"] or not spot["hits"]:
+        return None
+    # From the frame's viewport to the target's: add where each frame sits in
+    # its parent's, up to the target's own.
+    x, y, at = spot["x"], spot["y"], frame
+    while parents[at] is not None:
+        owner = session.call("DOM.getFrameOwner", frameId=at)["backendNodeId"]
+        iframe = session.call("DOM.resolveNode", backendNodeId=owner, executionContextId=worlds[parents[at]])["object"]["objectId"]
+        box = session.call("Runtime.callFunctionOn", objectId=iframe, functionDeclaration=CONTENT_BOX, returnByValue=True)["result"]["value"]
+        x, y, at = x + box["x"], y + box["y"], parents[at]
+    return {"x": x, "y": y, "width": spot["width"], "height": spot["height"]}
+
+
 def press_once(target, button, view_text):
     """Presses the button in one webview target if a frame showing view_text
     has it: a real click (mouse moved, pressed, released) at its middle, in
-    the target's own coordinates. Returns whether it pressed."""
+    the target's own coordinates. The app resizes a view's frame after the
+    view changes or grows, and a click sent while the frame moves lands
+    where the button no longer is. So the click waits until the button is
+    found at the same place and size several times in a row (hold_still),
+    and goes to the last place read. Returns whether it pressed; raises
+    StillMoving when the button never stayed in place."""
     session = Target(target)
     try:
         session.call("DOM.enable")
@@ -283,17 +336,10 @@ def press_once(target, button, view_text):
             text = session.evaluate(world, "document.body ? document.body.innerText : ''") or ""
             if view_text and view_text not in text:
                 continue
-            spot = session.evaluate(world, FIND_BUTTON % json.dumps(button))
-            if not spot or spot["disabled"] or not spot["hits"]:
+            if not button_spot(session, parents, worlds, frame, button):
                 continue
-            # From the frame's viewport to the target's: add where each frame
-            # sits in its parent's, up to the target's own.
-            x, y, at = spot["x"], spot["y"], frame
-            while parents[at] is not None:
-                owner = session.call("DOM.getFrameOwner", frameId=at)["backendNodeId"]
-                iframe = session.call("DOM.resolveNode", backendNodeId=owner, executionContextId=worlds[parents[at]])["object"]["objectId"]
-                box = session.call("Runtime.callFunctionOn", objectId=iframe, functionDeclaration=CONTENT_BOX, returnByValue=True)["result"]["value"]
-                x, y, at = x + box["x"], y + box["y"], parents[at]
+            spot = hold_still(f'the button "{button}"', lambda frame=frame: button_spot(session, parents, worlds, frame, button))
+            x, y = spot["x"], spot["y"]
             session.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y, button="none", buttons=0)
             session.call("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button="left", buttons=1, clickCount=1)
             session.call("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button="left", buttons=0, clickCount=1)
@@ -305,16 +351,21 @@ def press_once(target, button, view_text):
 
 def press(step, targets_before):
     """Presses a button inside a view as a person would, in a view drawn in
-    this scenario first. Fails naming the button when no view has it."""
+    this scenario first. Fails naming the button when no view has it, or
+    when it never stayed in place to be pressed."""
     button, view_text = step["button"], step.get("view_text", "")
+    moving = []
 
     def attempt():
         targets = webviews()
         fresh = [t for t in targets if t["id"] not in targets_before]
+        del moving[:]
         for target in fresh + [t for t in targets if t["id"] in targets_before]:
             try:
                 if press_once(target, button, view_text):
                     return True
+            except StillMoving as error:
+                moving.append(str(error))
             except Exception:  # noqa: BLE001 - a target that went away
                 continue
         return False
@@ -322,7 +373,10 @@ def press(step, targets_before):
     try:
         until(f"the button {button}", attempt, 30, 1)
     except TimeoutError:
-        raise RuntimeError(f'no button "{button}"' + (f' in a view showing "{view_text}"' if view_text else "")) from None
+        where = f' in a view showing "{view_text}"' if view_text else ""
+        if moving:
+            raise RuntimeError(moving[-1] + where) from None
+        raise RuntimeError(f'no button "{button}"' + where) from None
 
 
 VIEW_MARGIN = 12
