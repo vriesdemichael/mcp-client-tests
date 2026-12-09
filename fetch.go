@@ -36,7 +36,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -67,7 +66,7 @@ func runFetch(args []string) error {
 	cache := flags.String("cache", cacheDir, "the folder that keeps the clients between runs")
 	pinsPath := flags.String("pins", imagePins, "the file of KEY=value pins")
 	version := flags.String("version", "", "the version to fetch; the pins file's when empty")
-	drive := flags.Bool("drive", false, "then start the client's driver, "+harnessDir+"/<client>/entrypoint.sh")
+	thenDrive := flags.Bool("drive", false, "then start the client's driver, "+harnessDir+"/<client>/entrypoint.sh")
 	depends := flags.Bool("depends", false, "print what the pinned package needs of the system, as a Debian Depends field, and fetch nothing")
 	timeout := flags.Duration("timeout", 30*time.Minute, "how long the fetch may take")
 	_ = flags.Parse(args)
@@ -101,16 +100,18 @@ func runFetch(args []string) error {
 		return err
 	}
 	*version = fetchedVersion
-	if !*drive {
+	if !*thenDrive {
 		fmt.Println(dir)
 		return nil
 	}
-	shell, err := exec.LookPath("sh")
-	if err != nil {
-		return err
+	// The driver runs as a child, so that the folder it wrote can be given
+	// to the owner of the mounted config once it ends (owner.go).
+	driven := drive(client, dir, *version)
+	handOver(outDir, configFile)
+	if driven != 0 {
+		os.Exit(driven)
 	}
-	env := append(os.Environ(), "CLIENTTESTS_CLIENT_DIR="+dir, "CLIENTTESTS_CLIENT_VERSION="+*version)
-	return syscall.Exec(shell, []string{"sh", filepath.Join(harnessDir, client, "entrypoint.sh")}, env)
+	return nil
 }
 
 // fetchClient fetches client at version, or at the pins file's when version

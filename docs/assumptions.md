@@ -105,7 +105,10 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Base images and Ubuntu packages are not pinned by digest, and a local image tag hashes only the repository's files, so a later local build can differ. | to lift |
 | A release's image is built once, from scratch, and the released `compose.yaml` names it by its digest, so every run of one release uses the same image. A `CLIENTTESTS_IMAGE` that is set in the run's environment replaces that image. | limit |
 | A run pulls the released image from GHCR without signing in, so the package on GHCR is public. | limit |
-| A run's folder is emptied when the client's container starts, and its files are written as root. Claude Desktop's and Claude Code's drivers run as a user of their own and make the folder writable by everyone. On Linux the host's folder is owned by root, and for those two clients anyone can write to it. | to lift |
+| A run's folder is emptied when the client's container starts. The container writes it as root, and Claude Desktop's and Claude Code's drivers as a user of their own, who owns the folder for the run. When the run ends, the container gives the folder and what it holds to the user and group that own the `clienttests.json` it was given, and takes away the right of others to write there. On a Linux host that owner is the person who started the run. A container that is killed leaves the folder to the container's users. | limit |
+| A client's container sees `out/<client>/` and not `out/`. On a Linux host, Docker makes an `out/` that does not exist as root, and the harness cannot give it away. The GitHub Action and `clienttests run` make the folder first; a person who runs Compose makes it first too. | limit |
+| Docker Desktop on Windows shows a mounted folder's files as root's in the container, so the run's folder needs no new owner there. On macOS this is assumed and not tried. | unknown |
+| Whether the run's folder ends as the person's own under a Docker daemon that maps the container's users to other users of the host, such as rootless Docker or `userns-remap`, is not known. | unknown |
 | A few waits on a client's interface are fixed, before a step: Codex's start, its first-run questions and a new chat. | to lift |
 
 ## The compatibility pages

@@ -20,7 +20,7 @@ Put `out/` in `.gitignore`, and also any file that holds a secret, such as a `se
 | Container | Sees | Where |
 |---|---|---|
 | a client's container | `clienttests.json` and `expected/`, read-only | `/consumer/clienttests.json`, `/consumer/expected/` |
-| a client's container | its own run's folder, writable | `/out`, which is `out/<client>/` in the consumer folder |
+| a client's container | its own run's folder, writable, which it gives to the owner of `clienttests.json` when the run ends ([running.md](running.md#the-runs-folder)) | `/out`, which is `out/<client>/` in the consumer folder |
 | a client's container | the cache of downloaded clients | `/cache`: the project's volume `cache`, or the host folder that `CLIENTTESTS_CACHE` names |
 | the server's container | the whole consumer folder, read-only | `/consumer` |
 | the server's container | the harness's binary, from the harness's image | `/clienttests/clienttests` |

@@ -23,7 +23,8 @@
 #     -f compose.yaml -f <folder>/compose.yaml up --exit-code-from vscode vscode
 #
 # The client's exit code is the verdict. Its logs, screenshots, records.json
-# and matrix.md are in <folder>/out/<client>. The client itself is kept in the
+# and matrix.md are in <folder>/out/<client>, which the container gives to the
+# owner of clienttests.json when the run ends. The client itself is kept in the
 # project's volume between runs, or, when CLIENTTESTS_CACHE names a folder on
 # the host, in that folder, which the GitHub Action saves with actions/cache.
 # Give each project a folder of its own.

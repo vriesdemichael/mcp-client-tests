@@ -67,6 +67,7 @@ A driver that fails ends the run with `clienttests: the <client> driver ended wi
 | `<id> [<label>]: expected ..., got ...` | A check measured something else than the expected file holds. | Read the check's meaning in [records.md](records.md), then the evidence. |
 | `no expected file for <client surface>: accept a run first` | `stability -mark` found no expected file to mark. | Accept a run with `verify -accept` first ([running.md](running.md#a-value-that-varies-between-runs)). |
 | `these changed status from run to run and need a fix, not a mark: ...` | `stability -mark` found checks whose status varied, not only their value. | Fix the cause. A status that varies usually comes from a view or a server that depends on timing. |
+| `clienttests: the run's folder is not handed to the owner of clienttests.json, so its files may be root's: ...` | When the run ended, the container could not give `out/<client>/` to the user who owns `clienttests.json`. The line ends with the first file that refused. The verdict is not changed by it. | The files may need `sudo` to remove. Check the file system of the consumer folder and how the Docker daemon maps users ([running.md](running.md#the-runs-folder)). |
 
 ## Common check failures
 
