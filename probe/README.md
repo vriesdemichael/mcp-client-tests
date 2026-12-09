@@ -50,6 +50,8 @@ HTTP at `/mcp`, answers the view's fetch and picture at `/probe/ping` and
 handler. The page declares it in its `_meta.ui.csp`, under `connectDomains`
 and `resourceDomains`, and tries a fetch and a picture there. The showcase
 declares it under `resourceDomains` alone, and draws the landscape from it.
+Over HTTP the server logs every request to stderr, which `-quiet` turns off
+([The request log](#the-request-log)).
 
 ## The view
 
@@ -203,6 +205,73 @@ check.example.org {
 
 The server has no sign-in: anyone with the address can run the check, and every
 run adds a file of at most 256 KiB to the reports folder.
+
+### The request log
+
+Over HTTP the server logs every request to stderr, one JSON object a line, so
+`docker logs` shows what each client did. It logs the requests that `/mcp`
+refuses and the ones for an address it does not serve too, because those say
+what a client expected. Over stdio it logs nothing.
+
+| Flag | Default | What it does |
+|---|---|---|
+| `-quiet` | off | writes no request log, only the line that says the server started |
+| `-log-bodies` | off | also logs every JSON-RPC body in full, the requests (`request_body`) and the answers of `/mcp` (`answer_body`, its first MiB). This exposes tool arguments and results, resource contents and whatever else a client sends, so use it only on a server of your own that no one else reaches |
+
+The lines, by their `msg`:
+
+| `msg` | When | What it holds |
+|---|---|---|
+| `start` | the server starts | `addr`, the path it serves MCP at (`mcp`), `listed`, `guided`, `log_bodies`, the page's build (`page_build`), and the server's `version` and `revision`, the SDK's version (`sdk`) and Go's (`go`) where the binary knows them |
+| `request` | a request ends | everything below |
+| `stream opened` | the server starts to answer with an event stream, for `GET /mcp` and for a POST | the request's number `n`, `method`, `path`, `client`, `user_agent`, `session`, and the methods of a POST's messages (`rpc_methods`) |
+| `handled` | the server handled a message whose request had ended: a notification, or a call whose client went away | `method`, `id`, `session`, and the answer's fields below |
+| `server sent` | the server sent the client a request or a notification | `method`, `session`, `duration_ms`, and `error` when it failed |
+| any other, with `"from":"sdk"` | the SDK reports an event of its own, such as `server session connected` and `server session disconnected` | what the SDK gives, with `session` in place of the session's id |
+
+A `request` line holds:
+
+- `n`, a number that the request shares with its `stream opened` line; `method`, `path`, `proto`, `status`, `duration_ms` and `bytes`, the length of the answer;
+- `query_names`, the names of the query's parameters. A value is never logged, because it may be a session id or a credential;
+- `client`, the first address in `X-Forwarded-For`, else the connection's own; and the headers `user_agent`, `origin`, `accept`, `content_type` and `mcp_protocol_version`;
+- `session`, the first 8 characters of the SHA-256 of `Mcp-Session-Id`, which follows a client through its requests; `session_new` on the answer that gave the id; `session_unknown` when the client named a session that the server does not have;
+- `body_bytes`, and `body_error` when a POST's body is not JSON or not JSON-RPC, which says why;
+- `rpc`, the body's JSON-RPC messages. Each has its `kind` (`request`, `notification` or `response`), `method` and `id`. `initialize` has the client's `client_name` and `client_version`, the `asked_version`, the names of its `capabilities`, and its `extensions` whole, where `io.modelcontextprotocol/ui` is what turns MCP Apps on. `tools/call` has the `tool`, and `resources/read` the `uri`;
+- in each message, the server's answer: `handled`, whether the message reached a method of the server; `negotiated_version` for `initialize`; `is_error` for a tool's result; and `error_code` and `error_message` for a JSON-RPC error;
+- `answer`, `json` or `event-stream` or another content type; and for an event stream `stream`, with the number of `events` and of `comments` written, and `ended_by`: `client` when the client went away, `server` when the server finished;
+- `reason`, the text the server answered with a status of 400 or more.
+
+The check's page tells a person that it saves no conversation and nothing about
+their account, and the log keeps to that. It never holds:
+
+- `Mcp-Session-Id`, `Authorization`, `Cookie`, or any header but the ones named above;
+- a tool's arguments or its result, a resource's contents, or the text of any message;
+- the text of an error of `tools/call`, which may repeat an argument. Its code is logged;
+- a body that is not JSON-RPC. The line holds its length and why it could not be read.
+
+It does hold the address a request came from, the client's `User-Agent`, and
+what a client says of itself in `initialize`.
+
+When a client does not connect, read its lines by `client` or `session`:
+
+| What the log shows | What it means |
+|---|---|
+| no line at all | the client never reached the server: look at the address, DNS, TLS and the reverse proxy's own log |
+| `GET /sse` or `POST /messages` with 404 | the client wants the HTTP+SSE transport, which the server does not serve. Choose streamable HTTP in the client, with the address ending in `/mcp` |
+| `GET /.well-known/oauth-protected-resource` or `/.well-known/oauth-authorization-server` with 404 | the client looks for a sign-in, and the server has none. A client that stops here must be told the server needs no authentication |
+| `OPTIONS /mcp` with 405 and an `origin` | a web page calls the server from a browser and asks first whether it may. The server gives no such permission, so that page cannot connect |
+| `POST /mcp` with 400 and the reason `Accept must contain both 'application/json' and 'text/event-stream'` | the client does not take an event stream as an answer |
+| 403 and the reason `Forbidden: invalid Host header` | the request came over the machine's loopback address with another host's name, which the SDK refuses. Let the reverse proxy reach the server over a network address, as a Compose network gives |
+| 400 and the reason `Bad Request: Unsupported protocol version` | the client's `MCP-Protocol-Version` header names a version that the server does not speak |
+| `initialize` with 200, and no later line with its `session` | the client dropped the connection after the handshake. Compare `asked_version` with `negotiated_version`, and look at what it asked in `capabilities` |
+| `initialize` whose `extensions` lack `io.modelcontextprotocol/ui` | the client did not say that it shows MCP Apps views, so it opens none |
+| `initialize` and `tools/list`, and no `tools/call` | the client connected, and its model did not call a tool |
+| `session_unknown` with 404 | the client kept a session from before the server restarted. The server keeps sessions in memory. A client that does not start a new session after a 404 stays broken until it is connected again |
+| `GET /mcp` streams with `"ended_by":"client"` after the same `duration_ms` each time | the client's read timeout, or that of a proxy between. The server writes one comment when the stream opens and nothing while it has nothing to send |
+| a `stream opened` line and no `request` line with its `n` | the stream is still open: a client that listens, or a call that has no answer yet |
+| a message with `"handled":false` and a status of 400 or more | the server refused the message before any method saw it, and `reason` says why |
+| `error_code` -32602 on `tools/call` | the client called a tool that the server does not have; `tool` is the name it asked for |
+| `is_error` true | the tool ran and answered with an error, which the model is given |
 
 ### The results
 
