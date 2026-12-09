@@ -113,6 +113,11 @@ const SETTINGS = /*PROBE_SETTINGS*/{};
 const SHAPE = "mcp-client-tests/host-report";
 const SHAPE_VERSION = 1;
 const PROBE = { name: "mcp-client-tests client check", version: "1.0.0" };
+// The revision of the check, which every report carries, so the results can
+// tell the answers of an earlier check from today's. Raise it when a change
+// alters what an answer means, and give the step it alters this number as its
+// since: the results then leave that step's earlier answers out of the count.
+const CHECK_REVISION = 2;
 const REPORT_TOOL = SETTINGS.report_tool || "probe_report";
 // How long the check waits after a press or an answer before it saves, so a
 // few quick clicks make one save.
@@ -224,7 +229,7 @@ const row = (status, value, note) => Object.assign({ status }, value ? { value: 
 const report = {
   shape: SHAPE,
   shape_version: SHAPE_VERSION,
-  probe: Object.assign({ page_build: SETTINGS.build || null, mode: "guided" }, PROBE),
+  probe: Object.assign({ page_build: SETTINGS.build || null, mode: "guided", check_revision: CHECK_REVISION }, PROBE),
   measured_at: null,
   initialize: null,
   checks: {},
@@ -235,7 +240,7 @@ const report = {
   notes: {},
   policy_violations: violations,
   methods: {},
-  client: { user_agent: navigator.userAgent },
+  client: surroundings(),
   // One run of the check: each save of it replaces the one before.
   run_id: (crypto.randomUUID && crypto.randomUUID()) || "run-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
   // The furthest step the person reached, and whether they sent the result.
@@ -245,6 +250,44 @@ const report = {
   // The way the last save reached the server: "tool call" or "post".
   delivery: null,
 };
+
+// site is what the check keeps of an origin: for a web address the last two
+// parts of its host, such as example.com, and for any other only its scheme.
+// The rest of a host may be made for one person or one conversation.
+function site(origin) {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return url.protocol;
+    // An address in numbers is kept whole.
+    if (/^[0-9.]+$/.test(url.hostname) || url.hostname.includes(":")) return url.hostname;
+    return url.hostname.split(".").slice(-2).join(".");
+  } catch {
+    return null;
+  }
+}
+
+// surroundings is what the view can see of where it runs, which tells one
+// app and one surface of it from another: the browser or shell, the kind of
+// device, and the sites of its own frame and of the pages around it. It
+// holds no language, no time zone and no screen size, which say more about
+// the person than about the app.
+function surroundings() {
+  const data = navigator.userAgentData;
+  const media = (query) => { try { return matchMedia(query).matches; } catch { return null; } };
+  const around = location.ancestorOrigins ? Array.from(location.ancestorOrigins).map(site) : null;
+  return {
+    user_agent: navigator.userAgent,
+    brands: data && Array.isArray(data.brands) ? data.brands.map((b) => b.brand + " " + b.version) : null,
+    mobile: data ? Boolean(data.mobile) : null,
+    platform: (data && data.platform) || navigator.platform || null,
+    touch_points: navigator.maxTouchPoints || 0,
+    coarse_pointer: media("(pointer: coarse)"),
+    hover: media("(hover: hover)"),
+    standalone: media("(display-mode: standalone)"),
+    frame_site: site(location.origin === "null" ? location.href : location.origin),
+    parent_sites: around,
+  };
+}
 
 const host = { name: "", capabilities: {}, modes: [], mode: "inline", fullscreenCopy: false };
 const pictures = {};
@@ -413,6 +456,9 @@ const STEPS = [
     id: "context", title: "Telling the model something", icon: "spark",
     lead: "An app can quietly tell the model something, without a message in the chat. The check has just told the model a word, and doesn't show it here. Ask the model for the word, then type what it answers.",
     offered: () => Boolean(host.capabilities.updateModelContext),
+    // Before revision 2 the check showed the word, so the model could know it
+    // from the view's text alone.
+    since: 2,
     enter: tellModel,
     // No question of the step's own: heardPart takes the word the model
     // answered, and gives one of these two answers.
@@ -423,6 +469,9 @@ const STEPS = [
     lead: "An app can put text on your clipboard when you press its button.",
     offered: () => true,
     action: { label: "Copy a word", run: copyWord },
+    // No question of the step's own: clipboardPart compares what the person
+    // pastes, and gives one of these two answers.
+    options: [["pasted", "The copied word pasted", "good"], ["could_not", "Nothing pasted", "bad"]],
   },
   {
     id: "link", title: "Opening a page", icon: "link",
@@ -488,6 +537,8 @@ async function tellModel() {
 // one for a view and did not fail to before; else on the clipboard, to paste;
 // else as text to type. The way it went is part of the report.
 const QUESTION = "What is the word from the client check?";
+// The ways the question reaches the model, as answers.context_via names them.
+const VIA = [["message", "The check sent the question as a message"], ["clipboard", "The person pasted the question that the check copied"], ["typed", "The person typed the question"]];
 
 function canAskByMessage() {
   if (!host.capabilities.message || state.messageAskFailed) return false;
@@ -972,7 +1023,8 @@ function summaryView() {
       el("summary", {}, "What the check saves"),
       el("ul", {},
         el("li", {}, "What you answered, and what the app said back to each step"),
-        el("li", {}, "The app's name and version, and your browser's version"),
+        el("li", {}, "The app's name and version, and what it says it is: web, desktop or mobile"),
+        el("li", {}, "Your browser's name and version, your kind of device, and the site the check runs in"),
         el("li", {}, "Your notes, if you wrote any"),
         el("li", {}, "No conversation, and nothing about your account"),
         el("li", {}, "It saved as you went; sending marks your run as complete"))),
@@ -1077,7 +1129,9 @@ async function start() {
       protocol_version: result.protocolVersion || null,
       host_info: result.hostInfo || null,
       host_capabilities: result.hostCapabilities || {},
-      host_context: { displayMode: context.displayMode, availableDisplayModes: context.availableDisplayModes, containerDimensions: context.containerDimensions, theme: context.theme, platform: context.platform },
+      // Not the host's locale, time zone or tool call, which say more about
+      // the person than about the app.
+      host_context: { displayMode: context.displayMode, availableDisplayModes: context.availableDisplayModes, containerDimensions: context.containerDimensions, theme: context.theme, platform: context.platform, userAgent: context.userAgent, deviceCapabilities: context.deviceCapabilities },
     };
     host.name = (result.hostInfo && result.hostInfo.name) || "";
     host.capabilities = result.hostCapabilities || {};

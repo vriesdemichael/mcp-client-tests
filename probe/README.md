@@ -153,19 +153,64 @@ The check saves its report as the person goes: once its own checks are done,
 after each press and answer, and when the page is hidden. So an unfinished run
 still counts. The page tells the person so, and Send the result marks the run
 as complete. A report is the host-report shape with the person's answers
-(`answers`), the furthest step they reached, the browser's user agent, and a
-`run_id`; it holds no conversation and nothing about an account. It is saved
-in two ways, and the way that worked is part of the report (`delivery`):
+(`answers`), the furthest step they reached (`reached`), a `run_id`, the
+revision of the check that made it (`probe.check_revision`), and what the view
+saw of where it runs (`client`, [What tells a client apart](#what-tells-a-client-apart)).
+It holds no conversation and nothing about an account: of the host's context
+it keeps the display modes, the room, the theme, the platform, the host's
+identifier and the device's capabilities, and not the locale, the time zone or
+the tool call. It is saved in two ways, and the way that worked is part of the
+report (`delivery`):
 
 - as a call of `client_check_report`, which the host passes on to the server;
 - where the host does not pass that on, posted to `/probe/report` at the
   server's own address, which the page declares in its policy.
 
 The server keeps one file a run, `<run_id>.json`, in the folder `-reports`
-names, and each save of the run replaces it. The file holds the client's name
-and version from the connection beside the report. A report that comes by post
-has no connection, so `client_check` hands the page a key, which the page puts
-in its report and the server matches with the connection that opened it.
+names, and each save of the run replaces it. The file holds, beside the report,
+the client's name, title and version from the connection (`client`) and the
+`User-Agent` of the client's HTTP request (`client_user_agent`), cut to 300
+characters. A report that comes by post has no connection, so `client_check`
+hands the page a key, which the page puts in its report and the server matches
+with the connection that opened it.
+
+The check has a revision, `CHECK_REVISION` in `guided.html`, which every report
+carries. Raise it when a change alters what an answer means, and give the step
+that it alters the new number as its `since` in `STEPS`: the results then leave
+that step's answers from an earlier check out of the count. Revision 2 is the
+first, and the step that tells the model something has `since: 2`, because the
+check before it showed the word, so the model could know the word from the
+view's text alone. A report without a revision is from before that.
+
+### What tells a client apart
+
+No one field says which app a report came from. An app's web page and its
+desktop app may give the same name and version in the MCP connection and in
+`ui/initialize`, and a version such as 1.0.0 may stay the same for months. So a
+report keeps every field that helps, and the results read a client from them in
+this order:
+
+| What | Where it comes from | What it tells, and what it cannot |
+|---|---|---|
+| The app's name | `hostInfo.name` of `ui/initialize`, else the `title` or `name` of the connection's `clientInfo` | The name the app gives itself. The same on every surface of an app. |
+| The shell the view runs in | the view's own `navigator.userAgent` | A desktop app's shell names the app and its version beside the browser, such as `Code/1.106.2`, and an Electron shell names Electron too; an Android or iOS web view is a mobile app. A desktop app built on the system's web view reports as a plain browser. A browser that names itself beside Chrome, and that `engineProducts` in `check_identity.go` does not list, would be read as a desktop app. |
+| The host's platform | `hostContext.platform` of `ui/initialize`: `web`, `desktop` or `mobile` | The host's own word, where it gives one. |
+| The page around the view | `location.ancestorOrigins` in the view, kept as the last two parts of each host, or the scheme alone when it is not a web address | A web address around a view in a browser is the app's web page. Firefox does not give it. |
+| The host's identifier | `hostContext.userAgent` | Shown, not read: the specification calls it the host application's identifier and gives it no form. |
+| The MCP client's `User-Agent` | the HTTP request of the call that saved the report, or that opened the check | Shown, not read. It may be the app on the person's machine or its vendor's service, which connects for every surface alike. |
+
+The surface is `desktop app` for a shell that names its app, `mobile app` for a mobile
+web view, else what the host's platform says, else `web` or `mobile web` for a
+view in a browser whose page around it has a web address, or that runs in
+Firefox. Where none of these holds, the surface is not known, and the results
+say so. A desktop app's version is its own from the shell, to its second
+number; no other surface has a version in its name.
+
+The report also keeps `client.brands`, `client.mobile`, `client.platform`,
+`client.touch_points`, `client.coarse_pointer`, `client.hover` and
+`client.standalone`, the browser's own hints about the device, and
+`client.frame_site`, the site of the view's frame. The results show
+`frame_site` and read none of the others yet.
 
 The client check is there only when the server runs with `-guided`, so the
 harness's runs list the tools they always did:
@@ -207,14 +252,98 @@ run adds a file of at most 256 KiB to the reports folder.
 ### The results
 
 The server adds up its reports at `/results.json`, and shows the same as a page
-at `/results`. The results are grouped by the client's name and version from
-the connection, the host the check met, and the month. A web app reports one
-version for months, so the month tells its results apart. For each group, they
-count the runs, the runs sent as complete, each row's statuses and each
-question's answers. They hold no run id, no browser, and no answer of a single
-person, which stay in the reports folder. They count the runs that left a note,
-but never show a note: free text may hold what a person did not mean to
-publish, so notes stay in the reports folder too.
+at `/results`. The page opens with a comparison: a row for each step of the
+check and for each row the check measures by itself, and a column for each
+client the reports tell apart. Under it, each client has a section with, for
+each step, what people saw beside what the app answered to the press and what
+the check measured, the runs, the dates, the check's revisions, and the strings
+the client was told apart by. The page runs no script and loads nothing.
+
+A status is a mark and a word, as on the site's compatibility pages: ✓ works,
+~ partly, ✗ not here or fails, ? untested. An answer has the status the check
+rates it with, the third part of its option in `STEPS`: `good` is works,
+`partly` is partly, `bad` is fails. A step that the app does not offer to apps
+is not here. Every count is out of a number: for a step the runs that reached
+it in an app that offers it, for a measured row the runs that measured it.
+
+The results flag a step where the app's own answer and the person disagree:
+the app answered works to the press and the person's answer is rated less, or
+the app answered not here and the person saw it happen all the same. The row
+that holds the app's answer is `press.fullscreen`, `press.message`,
+`model_context`, `press.clipboard` or `press.link_own_scheme`.
+
+The words come from one place each. A step's title, its answers and their
+ratings are read from `STEPS` in `guided.html` when the server starts, and the
+ways the question reached the model from `VIA`. A measured row has the label
+that the harness's records give the same row
+([docs/agents/records.md](../docs/agents/records.md#host-rows)). A test fails
+when the page gives an answer or writes a row that has no label, and when a
+label differs from the record's.
+
+The results hold no run id, no person's whole user agent and no answer of a
+single person, which stay in the reports folder. Of the view's user agent they
+show the browser and its first number, the system's family and the shell, such
+as `Chrome 142 on Windows`. They count the runs that left a note, but never
+show a note: free text may hold what a person did not mean to publish.
+
+`/results.json` has the shape `mcp-client-tests/client-check-results`,
+`shape_version` 1:
+
+| Field | What it holds |
+|---|---|
+| `shape`, `shape_version`, `made_at` | the shape's name and version, and when the summary was made |
+| `check_revision` | the revision of the check that this server serves |
+| `steps` | the check's steps in order: `id`, `title`, `since` (the first revision whose answers count, when not every revision's do) and `answers`, each an `id`, the `label` the check shows and its `status` |
+| `rows` | the comparison's rows in order: `id`, `kind` (`step` or `measured`) and `label` |
+| `clients` | the results for each client, below |
+| `groups` | the same runs by client, host and month, in ids alone, below |
+
+A client in `clients`:
+
+| Field | What it holds |
+|---|---|
+| `id`, `label` | the client's name within these results, and its heading |
+| `name`, `surface`, `version`, `surface_from` | what the client was read as ([What tells a client apart](#what-tells-a-client-apart)), and which field the surface was read from; `surface` and `version` may be empty |
+| `runs`, `finished`, `notes` | the runs, the runs sent as complete, and the runs that left a note |
+| `first`, `last` | when the first and the last run were saved |
+| `check_revisions` | the `runs` for each `revision` of the check; revision 0 is a check from before reports carried one |
+| `seen` | the strings that tell the client apart: for each `field`, its `label` and its `values`, each a `value` and the `runs` that carried it; an empty `value` counts the runs that gave none |
+| `rows` | a row for each entry of the top-level `rows`, in the same order |
+
+A row of a client:
+
+| Field | What it holds |
+|---|---|
+| `id`, `kind`, `label` | as in the top-level `rows` |
+| `asked` | true where the outcomes are people's answers; false for a measured row, and for the pictures step, whose outcome the results make from the four pictures the check drew |
+| `of` | the number that the outcomes are out of |
+| `outcomes` | each answer or status that a run gave: `id`, `label`, `status` and `runs` |
+| `no_answer` | the runs that reached the step and gave no answer |
+| `not_offered` | the runs in which the app did not offer the step to apps |
+| `earlier_check` | the runs of a check before the step's `since`, which `of` leaves out |
+| `measured` | for a step, the rows the check measured for it, each a row of this shape |
+| `differs` | for a step, the disagreements: the `row` that holds the app's answer, its `row_label` and `row_status`, the person's `answer` and its `answer_label`, the `runs` that disagree, and `of`, the runs that hold both |
+
+A group in `groups`, which is what the results held before they had `clients`:
+`client` and `host` are the names and versions from the connection and from
+`ui/initialize`, and `month` is the month the runs were saved in, such as
+`2026-12`. `runs`, `finished`, `notes`, `first` and `last` are as for a client.
+`via` counts how the reports reached the server, `tool call` or `post`.
+`checks` and `presses` count each row's statuses, and `answers` each step's
+answers, by id.
+
+A change that adds a field keeps `shape_version`. A change after which a reader
+of version 1 would misread a field raises it.
+
+`testdata/reports/` holds seven made-up reports, which the tests count: one
+client on the web, the same from an earlier check, its desktop app, an editor
+and a phone app, with an unfinished run and several disagreements. To look at the
+page while you change it, serve a copy of them:
+
+```sh
+cp -r testdata/reports /tmp/reports
+go run . -http 127.0.0.1:8080 -listed http://127.0.0.1:8080 -guided -reports /tmp/reports
+```
 
 People's reports are not checked by anyone, so they stay apart from what the
 harness measures. To take them into this repository, fetch the results and
