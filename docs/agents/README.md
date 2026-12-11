@@ -29,7 +29,7 @@ An agent that changes the harness itself starts at [AGENTS.md](../../AGENTS.md) 
 7. Run the clients on every pull request with the GitHub Action: [github-action.md](github-action.md).
 8. When the harness has a new release, upgrade and read which checks it changes: [releases.md](releases.md#what-a-consumer-does-when-it-upgrades).
 
-How each client behaves, and what its driver can and cannot see, is in [clients.md](clients.md).
+How each client behaves, and what its driver can and cannot see, is in [clients.md](clients.md). What each vendor's terms say about a run of its client is in [terms.md](terms.md); read it before you put a client in CI.
 
 ## Rules
 
@@ -49,6 +49,7 @@ How each client behaves, and what its driver can and cannot see, is in [clients.
 | [running.md](running.md) | the commands, the run's folder and every file in it, accepting a change, and stability |
 | [records.md](records.md) | every check a record makes, how its status is decided, the expected files and the verdict |
 | [clients.md](clients.md) | each client: how it runs, its surfaces, what its driver can read, and how it differs |
+| [terms.md](terms.md) | each vendor's terms and the documentation of its account-free route: what they allow, forbid and leave open for a run |
 | [github-action.md](github-action.md) | the GitHub Action: its inputs, the client cache, the job summary and artifact, and what the runner needs |
 | [releases.md](releases.md) | what a release contains, how the pins move, how a consumer upgrades, and how a release is made |
 | [troubleshooting.md](troubleshooting.md) | the messages a failed run prints, what each means and what to do |
