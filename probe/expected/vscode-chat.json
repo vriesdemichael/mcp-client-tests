@@ -26,7 +26,7 @@
       "id": "probe.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "probe-probe (after tool_search_tool)"
+      "match": "status"
     },
     {
       "id": "probe.called",
