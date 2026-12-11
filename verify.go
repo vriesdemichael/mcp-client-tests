@@ -223,6 +223,7 @@ func runImages(args []string) error {
 func runStability(args []string) error {
 	flags := flag.NewFlagSet("stability", flag.ExitOnError)
 	mark := flags.String("mark", "", "a folder of expected files: mark each check that measured differently to be compared by status alone")
+	expectedDir := flags.String("expected", "", "a folder of expected files: leave out each check that they compare by status alone and whose status was the same in every run")
 	_ = flags.Parse(args)
 	if flags.NArg() < 2 {
 		return errors.New("usage: clienttests stability <run folder> <run folder> [more run folders]")
@@ -242,6 +243,15 @@ func runStability(args []string) error {
 		runs = append(runs, records)
 	}
 	unstable := record.Unstable(runs)
+	if *expectedDir != "" {
+		known, err := leaveOutStatusOnly(*expectedDir, unstable, surfaces, len(runs))
+		if err != nil {
+			return err
+		}
+		if known > 0 {
+			fmt.Printf("%d check(s) varied in value only, and the expected files compare them by status\n", known)
+		}
+	}
 	if len(unstable) == 0 {
 		fmt.Printf("clienttests stability: every check measured the same in all %d runs\n", len(runs))
 		return nil
@@ -265,6 +275,37 @@ func runStability(args []string) error {
 		return markStatusOnly(*mark, unstable, surfaces)
 	}
 	return fmt.Errorf("%d client surface(s) measured differently from run to run", len(unstable))
+}
+
+// leaveOutStatusOnly takes out of unstable each check that the expected files
+// compare by status alone and whose status was the same in every run: its
+// value is known to vary. It gives how many it took out.
+func leaveOutStatusOnly(dir string, unstable map[string]map[string][]string, surfaces map[string][2]string, runs int) (int, error) {
+	known := 0
+	for column, checks := range unstable {
+		surface := surfaces[column]
+		expected, ok, err := record.LoadExpected(dir, surface[0], surface[1])
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			continue
+		}
+		byStatus := map[string]bool{}
+		for _, check := range expected.Checks {
+			byStatus[check.ID] = check.Match == "status"
+		}
+		for id, values := range checks {
+			if byStatus[id] && len(values) == runs && sameStatus(values) {
+				delete(checks, id)
+				known++
+			}
+		}
+		if len(checks) == 0 {
+			delete(unstable, column)
+		}
+	}
+	return known, nil
 }
 
 // markStatusOnly has the expected files compare the unstable checks by
