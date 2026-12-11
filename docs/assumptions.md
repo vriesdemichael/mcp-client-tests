@@ -66,7 +66,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Web clients (claude.ai, ChatGPT) are out of reach. | limit |
 | Clients are their Linux amd64 builds. | limit |
 | Whether the clients run on Apple Silicon, where Docker emulates amd64. | unknown |
-| The vendors keep the pinned versions downloadable; a preview build may be withdrawn. A release checks this when it is made, because its image downloads every pinned client before the release is published. Nothing checks it again for a release that is already published. | unknown |
+| The vendors keep the pinned versions downloadable; a preview build may be withdrawn. A release checks this when it is made, because its image downloads every pinned client before the release is published. For the newest release that is checked once a day, by the run in `.github/workflows/released.yml`; nothing checks an older release again. | unknown |
 | A run checks a pinned client against the checksums pinned with that version. A version that is not the pin, as `fetch -version` fetches, is checked against the checksum its publisher gives. The drift check pins the release it tries, with the checksums its publisher gave when `pins bump` read them, so its run checks against those. | limit |
 | When a publisher's index no longer lists a `.deb`'s version, the run fetches the `.deb` from the path that Debian's pool layout gives. Whether OpenAI keeps past releases there is not known, because its index lists only the newest release. | unknown |
 | Once a cached client folder has been checked, later runs trust it and do not hash it again. | limit |
@@ -95,7 +95,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Codex starts some server processes for its own work without the MCP Apps extension. Views count as declared when any server process of the surface was told about them. | limit |
 | The vendors' terms allow automated use in a consumer's CI. | unknown |
 | A view's frame in Claude Desktop and Codex is served from the vendor's domain, so a run needs the internet. | limit |
-| Codex and Claude Desktop download parts of themselves at run time, which their pins do not fix: Codex's runtime bundle as "latest", and Claude Desktop's Claude Code engine. The run records what it got in `runtime.json`. | limit |
+| Codex and Claude Desktop download parts of themselves at run time, which their pins do not fix: Codex's runtime bundle as "latest", and Claude Desktop's Claude Code engine. The run records what it got in `runtime.json`. The daily run of the newest release (`.github/workflows/released.yml`) fails when such a part changes what the release measures. | limit |
 | Each client keeps the route the harness drives it by: the accessibility tree, a debugging port, a model of your own. The drift check, which tries each client's newest release once a week, finds out when one does not. | limit |
 | The drift check judges a client's new release by the harness's own consumer folders, `example/` and `probe/`. A change in the client that their scenarios do not reach does not stop the pin from moving, and shows only in a consumer's own run after it upgrades. | limit |
 | The drift check takes a client's newest release as its publisher names it: VS Code's newest stable release, the newest version in Anthropic's and OpenAI's apt indexes, and the `latest` tag of Claude Code on npm. | limit |

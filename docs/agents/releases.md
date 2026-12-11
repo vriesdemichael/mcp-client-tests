@@ -77,7 +77,7 @@ To try a version that is not the newest, move the copy with `go run . pins set -
 
 ## How a release is made
 
-A person makes a release in two steps: a pull request with the note, then the tag.
+A person makes a release in three steps: a pull request with the note, the tag, and a pull request that has the daily run use the new release.
 
 1. **Write the note.** Add `docs/releases/vX.Y.Z.md` to `main` by pull request. CI's step "Release notes" runs `go run . release check`, which checks the form of every note in `docs/releases/`, so a note in the wrong form fails its pull request and not the release.
 2. **Push the tag** on the commit on `main` that the release is made from, usually the merge of the note's pull request:
@@ -87,6 +87,7 @@ A person makes a release in two steps: a pull request with the note, then the ta
    git tag -a v1.2.0 -m v1.2.0 origin/main
    git push origin v1.2.0
    ```
+3. **Move the daily run to the release.** Once the release is published, write its tag in `.github/workflows/released.yml`, in `env.RELEASE` and in the action's ref, by pull request. That pull request runs the release as a consumer does ([The newest release, every day](#the-newest-release-every-day)).
 
 Pushing the tag starts the workflow `.github/workflows/release.yml`. It has three jobs, which run one after the other. A job that fails stops the jobs after it.
 
@@ -125,6 +126,19 @@ The `image` job sets these labels, so that GHCR links the package to the reposit
 ### The image on pull requests
 
 The workflow `.github/workflows/image.yml` builds the image on every pull request into `main` that changes the Dockerfile or anything it copies: `image/`, `clients/`, `record/`, `scripted/`, `tap/`, the Go files at the root, `go.mod`, `go.sum`, `.dockerignore` and the pins. It also runs when `compose.yaml` or a release file changes. It pushes nothing and has `contents: read` only. After the build, it lists the clients a release would fetch, and writes a release's `compose.yaml` with `.github/release-compose.sh`, with the build's image id in place of the registry's digest. It does not download the clients, because the release does that.
+
+## The newest release, every day
+
+Once a day the workflow `.github/workflows/released.yml` runs the newest release as a consumer runs it: the action at the release's tag, which downloads the release's `compose.yaml` and pulls its image by the digest, with `example/` as the tag holds it. It uses nothing of `main` but the workflow's own file. A release can stop working on a day when nothing in it changed, and this run finds that before a consumer does.
+
+When the run fails, its summary names the client and its artifact holds the client's folder. What failed says what to do:
+
+| What failed | What it means | What to do |
+|---|---|---|
+| The first step: `The newest release is vX.Y.Z, and this workflow runs ...` | A release was made and the workflow was not moved to it. | Write the new tag in the workflow, in both places. |
+| A client's download or checksum | The vendor withdrew the pinned version, or changed its files. | Move the pin to a version the vendor still gives ([How the pins move](#how-the-pins-move)), and make a new release. Consumers of the old release fail in the same way until they upgrade. |
+| A client's run, with differences | Something the pins do not fix changed: Codex's runtime bundle or Claude Desktop's Claude Code engine, which the run names in `runtime.json`, or a service the client reaches. | Compare `runtime.json` with an earlier day's. Fix the driver or accept the change on `main`, and make a new release. |
+| A client's run, once | A run that fails without a change ([github-action.md](github-action.md#how-often-a-run-fails-without-a-change)). | Run the workflow again from its page. Twice in a row is not chance. |
 
 ## The release note
 

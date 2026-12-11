@@ -1,0 +1,63 @@
+name: Released
+
+# The newest release, run once a day as a consumer runs it: the action at the
+# release's tag, which downloads that release's compose.yaml and pulls the
+# released image by its digest, and the example server (example/) as the tag
+# holds it. Nothing of main is used but this file.
+#
+# A release can stop working on a day when nothing in it changed: a vendor
+# may withdraw a pinned version, and Codex and Claude Desktop download parts
+# of themselves at run time. This run finds that before a consumer does.
+# docs/agents/releases.md says what to do when it fails.
+#
+# `uses:` takes no expression, so the tag is written twice below, and a test
+# (release_test.go) fails when the two differ. The first step fails when a
+# newer release exists, which says to move the tag here.
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/released.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: released-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RELEASE: v0.1.3
+
+jobs:
+  example:
+    name: The example server in every client, at the newest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check that the tag above is the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          newest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ "$newest" != "$RELEASE" ]; then
+            echo "::error::The newest release is $newest, and this workflow runs $RELEASE. Write $newest in .github/workflows/released.yml, in env.RELEASE and in the action's ref."
+            exit 1
+          fi
+
+      # The folder as the release holds it: its expected files are those of
+      # the client versions that the release pins.
+      - name: Checkout the release's tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE }}
+
+      - name: Run the clients
+        uses: vriesdemichael/mcp-client-tests@v0.1.3
+        with:
+          folder: example
