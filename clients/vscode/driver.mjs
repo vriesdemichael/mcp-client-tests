@@ -541,6 +541,38 @@ try {
     await quiet(`the warm-up in ${surface}`);
   };
 
+  // How many of the server's tools the model's newest request held, offered
+  // or named as held back: the binary reads the model's log (ADR-009).
+  const serverTools = () => Number(execFileSync(CT, ["wait", "-log", "/out/model.jsonl", "-server-tools", config.server], { encoding: "utf8" }).trim());
+  // warmConversation starts a conversation with start and warms it up, until
+  // the warm-up's request gives the model the server's tools. VS Code starts
+  // the server some time after its first conversations, and until then it
+  // gives the model none of the server's tools, so a scenario run then would
+  // measure the tool as not offered. When the warm-up's request holds none,
+  // it waits until the server has answered a tools/list, and starts another
+  // conversation, three in all. A server that has given the model no tool
+  // in the whole run, as one whose tools are all for its views, is asked
+  // this way once and not again.
+  let toolsSeen = false, toolsNever = false;
+  const warmConversation = async (surface, p, start) => {
+    for (let conversation = 1; ; conversation++) {
+      await start();
+      await warmUp(surface, p);
+      if (toolsNever) return;
+      if (serverTools() > 0) {
+        toolsSeen = true;
+        return;
+      }
+      if (conversation === 3) {
+        log(`${surface}: the model was given none of the server's tools in three conversations`);
+        toolsNever = !toolsSeen;
+        return;
+      }
+      log(`${surface}: the warm-up gave the model none of the server's tools; another conversation once the server has listed them`);
+      await waitFor(["-method", "tools/list", "-timeout", "15s"]).catch(() => {});
+    }
+  };
+
   // runSurface runs every scenario in a conversation of its own on page p,
   // each after a warm-up message, and after a warm-up conversation.
   const runSurface = async (surface, p, newConversation) => {
@@ -555,8 +587,7 @@ try {
       // after it must come later.
       let since = start;
       try {
-        await newConversation();
-        await warmUp(surface, p);
+        await warmConversation(surface, p, newConversation);
         for (const scripted of scenario.steps) {
           if (scripted.say) {
             const done = doneCount();

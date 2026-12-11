@@ -159,7 +159,12 @@ func runWait(args []string) error {
 	quiet := flags.Duration("quiet", 0, "wait instead until the tap's log has not grown for this long")
 	method := flags.String("method", "", "wait instead until the server answered a request of this method")
 	requests := flags.Int("requests", -1, "wait instead until the model's log holds this many requests, and print how many it holds; 0 prints it at once")
+	serverTools := flags.String("server-tools", "", "print instead how many tools of this server the model's newest request offered or named as held back, and return")
 	_ = flags.Parse(args)
+	if *serverTools != "" {
+		fmt.Println(serverToolsInNewestRequest(*logPath, *serverTools))
+		return nil
+	}
 	deadline := time.Now().Add(*timeout)
 	after, _ := time.Parse(time.RFC3339Nano, *since)
 	if *quiet > 0 {
@@ -232,6 +237,35 @@ func countRequests(path string) int {
 	for scanner.Scan() {
 		var r scripted.Request
 		if json.Unmarshal(scanner.Bytes(), &r) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// serverToolsInNewestRequest is how many tools of the server the model's
+// newest request offered, or named as held back behind a search: a tool
+// whose name has what a client puts before a server's tools (scripted.Bare).
+// A driver asks before a scenario, because a client that has not started the
+// server yet gives the model none of them.
+func serverToolsInNewestRequest(path, server string) int {
+	file, err := os.Open(path) //nolint:gosec // the run's own log
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = file.Close() }()
+	var newest scripted.Request
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 1<<20), 64<<20)
+	for scanner.Scan() {
+		var r scripted.Request
+		if json.Unmarshal(scanner.Bytes(), &r) == nil {
+			newest = r
+		}
+	}
+	n := 0
+	for _, name := range append(append([]string{}, newest.Tools...), newest.Deferred...) {
+		if scripted.Bare(server, name) != name {
 			n++
 		}
 	}
