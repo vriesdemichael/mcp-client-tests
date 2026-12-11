@@ -26,7 +26,7 @@
       "id": "add.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "example-add"
+      "value": "example-add (after tool_search_tool)"
     },
     {
       "id": "add.called",
@@ -50,7 +50,7 @@
       "id": "greet.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "example-greet"
+      "value": "example-greet (after tool_search_tool)"
     },
     {
       "id": "greet.called",
@@ -91,7 +91,7 @@
       "id": "greet_press.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "example-greet"
+      "value": "example-greet (after tool_search_tool)"
     },
     {
       "id": "greet_press.called",
@@ -133,7 +133,7 @@
       "id": "widget_context.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "example-greet"
+      "value": "example-greet (after tool_search_tool)"
     },
     {
       "id": "widget_context.called",
