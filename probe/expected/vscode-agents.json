@@ -26,7 +26,7 @@
       "id": "probe.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "probe-probe"
+      "value": "probe-probe (after tool_search_tool)"
     },
     {
       "id": "probe.called",
@@ -91,7 +91,8 @@
     {
       "id": "host.declares.message",
       "label": "Declares: send a message",
-      "status": "not here"
+      "status": "works",
+      "value": "{\"image\":{},\"resourceLink\":{},\"text\":{}}"
     },
     {
       "id": "host.declares.updateModelContext",
@@ -241,7 +242,7 @@
       "id": "probe_presses.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "probe-probe"
+      "value": "probe-probe (after tool_search_tool)"
     },
     {
       "id": "probe_presses.called",
@@ -310,7 +311,7 @@
       "id": "probe_showcase.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "probe-probe_showcase"
+      "value": "probe-probe_showcase (after tool_search_tool)"
     },
     {
       "id": "probe_showcase.called",
