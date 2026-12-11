@@ -849,13 +849,21 @@ func containsJSON(text string, want any) bool {
 }
 
 // modelUse is the name the model was offered the tool by, and whether it
-// called it, alternatives and Codex's code mode included.
+// called it, alternatives and Codex's code mode included. A tool that
+// VS Code offered only after the model searched for it says so.
 func modelUse(server, tool string, requests []scripted.Request) (offered string, called bool) {
+	searched := false
 	for _, r := range requests {
 		for _, name := range r.Tools {
 			if offered == "" && scripted.Matches(server, tool, name) {
 				offered = name
+				if searched {
+					offered += " (after " + scripted.SearchTool + ")"
+				}
 			}
+		}
+		if r.Call == scripted.SearchTool {
+			searched = true
 		}
 		if r.CodeMode && offered == "" {
 			offered = "exec (code mode)"
