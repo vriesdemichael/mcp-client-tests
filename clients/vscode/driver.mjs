@@ -227,13 +227,16 @@ try {
     // input keeps the message: Enter is pressed again.
     const requests = find(p, "request", message);
     const before = await requests.count();
+    const asked = modelLines();
     for (let attempt = 1; ; attempt++) {
       await p.keyboard.press("Enter");
       try {
         await until(`"${message}" in the conversation`, async () => (await requests.count()) > before, 5_000, 200);
         return;
       } catch (error) {
-        if (attempt === 3) throw error;
+        // Whether the model was asked tells a lost Enter from a message
+        // that went into a conversation the window does not show.
+        if (attempt === 3) throw new Error(`${error.message}; the model ${modelLines() > asked ? "was asked, so the message went into a conversation that the window does not show" : "was not asked"}`);
         await editor.focus();
       }
     }
@@ -601,14 +604,31 @@ try {
     }
   };
 
-  // A new conversation is ready once the last one's requests are gone: a
-  // request counted before that would hide the first one sent.
-  const emptied = (p) => until("an empty conversation", async () => (await find(p, "request").count()) === 0, 30_000, 200);
+  // startAnew starts a new conversation with press, and returns once the
+  // new one is ready for a message: the last one's list, which was showing,
+  // has left the window with every request, and the server has answered a
+  // tools/list since the press. VS Code starts the server anew for each new
+  // conversation, so that answer says the conversation exists. The window
+  // empties before that, and a message sent in between reaches the model
+  // but is not in the conversation that the window then shows. That no
+  // request shows says nothing by itself: it is as true of a window that
+  // has not changed yet when the requests are scrolled out of sight.
+  const startAnew = async (p, press) => {
+    const last = find(p, "conversation").first();
+    await last.waitFor({ timeout: 30_000 });
+    const since = new Date().toISOString();
+    await press();
+    await until("the last conversation to leave the window", async () => !(await last.isVisible()) && (await find(p, "request").count()) === 0, 30_000, 100);
+    try {
+      await waitFor(["-method", "tools/list", "-since", since, "-timeout", "60s"]);
+    } catch {
+      throw new Error("the server answered no tools/list for the new conversation");
+    }
+  };
 
   if (surfaces.includes("chat")) {
     await runSurface("chat", page, () => step(page, "start a new chat", async () => {
-      await find(page, "new-chat").first().click();
-      await emptied(page);
+      await startAnew(page, () => find(page, "new-chat").first().click());
     }));
   }
 
@@ -639,9 +659,8 @@ try {
     await runSurface("agents", agents, async () => {
       await step(agents, "start a new session", async () => {
         await agents.keyboard.press("Escape");
-        await find(agents, "new-session").first().click();
+        await startAnew(agents, () => find(agents, "new-session").first().click());
         await find(agents, "chat-input").first().waitFor({ timeout: 30_000 });
-        await emptied(agents);
       });
       await hideSidePanel();
     });
