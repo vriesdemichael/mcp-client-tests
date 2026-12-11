@@ -79,15 +79,26 @@ type HistoryFile struct {
 // LoadHistory reads every expected file under a history folder, in the
 // order of their paths. A history that does not exist holds none. A file
 // that is not where its client, version and surface put it is an error,
-// because a reader of the history finds a version by its folder.
+// because a reader of the history finds a version by its folder. A folder
+// inside a version's folder holds a surface's pictures (HistoryPictures),
+// and the JSON files in it say what each picture shows: it is not read.
 func LoadHistory(history string) ([]HistoryFile, error) {
 	var files []HistoryFile
 	err := filepath.WalkDir(history, func(path string, entry fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && path == history {
 			return fs.SkipAll
 		}
-		if err != nil || entry.IsDir() || filepath.Ext(path) != ".json" {
+		if err != nil {
 			return err
+		}
+		if entry.IsDir() {
+			if rel, relErr := filepath.Rel(history, path); relErr == nil && len(strings.Split(filepath.ToSlash(rel), "/")) > 2 {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".json" {
+			return nil
 		}
 		content, err := os.ReadFile(path) //nolint:gosec // a file of the repository
 		if err != nil {
