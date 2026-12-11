@@ -2,6 +2,8 @@
 
 These pages are for an agent that tests an MCP server's views with mcp-client-tests. Such an agent sets up the consumer folder, writes scenarios, runs clients, reads the results, and then fixes the server or accepts a change that is meant. The pages describe every file, field, check, message and command exactly, so that the agent does not have to read the harness's code.
 
+These pages describe the harness as it is on `main`. A release may lack what a page describes: read the pages at the release's tag, `https://github.com/vriesdemichael/mcp-client-tests/tree/<tag>/docs/agents`, when you run a release.
+
 An agent that changes the harness itself starts at [AGENTS.md](../../AGENTS.md) instead.
 
 ## Words these pages use

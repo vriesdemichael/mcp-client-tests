@@ -25,7 +25,7 @@
 //     reminder among the messages: the model searches for a tool the reminder
 //     names, then calls it.
 //   - Codex runs in code mode: the model calls the exec tool with JavaScript
-//     that calls tools.mcp__<server>__<tool>.
+//     that calls tools["mcp__<server>__<tool>"].
 //
 // This package imports nothing of the server under test, so it serves any MCP
 // server's tests.
@@ -140,6 +140,25 @@ func Bare(server, name string) string {
 	return name
 }
 
+// codeModeTool is the JavaScript that names a tool in code mode. The name is
+// a key in brackets and not a property after a dot, because a tool's name
+// may hold a hyphen, which JavaScript reads as a minus. For such a name the
+// code also tries the name with an underscore in place of each character
+// that an identifier cannot hold, which is how Codex names the tool.
+func codeModeTool(name string) string {
+	identifier := strings.Map(func(r rune) rune {
+		if r == '_' || r == '$' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			return r
+		}
+		return '_'
+	}, name)
+	quoted, _ := json.Marshal(name)
+	if identifier == name {
+		return fmt.Sprintf("tools[%s]", quoted)
+	}
+	return fmt.Sprintf("(tools[%s] ?? tools[%q])", quoted, identifier)
+}
+
 // Decide is the script. server is the name the client was given for the MCP
 // server under test.
 //
@@ -162,7 +181,7 @@ func Decide(server string, turn Turn) Answer {
 	}
 	wanted := alternatives(named)
 	if turn.CodeMode {
-		js := fmt.Sprintf("const r = await tools.%s(%s);\ntext(JSON.stringify(r));", qualified(server, wanted[0]), arguments)
+		js := fmt.Sprintf("const r = await %s(%s);\ntext(JSON.stringify(r));", codeModeTool(qualified(server, wanted[0])), arguments)
 		return Answer{Call: "exec", Arguments: js}
 	}
 	for _, want := range wanted {

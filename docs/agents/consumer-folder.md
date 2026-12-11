@@ -80,7 +80,18 @@ The harness's file already sets these for `server`, so do not set them again:
 Any image works when it holds the server's program and the runtime that the program needs, for that platform. Two ways are common:
 
 - A runtime image, such as `node:24-slim` or `python:3.13-slim`, with the server's source or build mounted into it.
-- An image of the server's own, built by the consumer, with `build:` in place of `image:`.
+- An image of the server's own, built by the consumer. Give `build:` and an `image:` with a name of your own. With `build:` alone, Compose keeps the harness's `image:`, finds that image pulled already, builds nothing, and runs your command in the harness's image, where the server's program is not.
+
+  ```yaml
+  services:
+    server:
+      image: notes-server:local
+      build: ./server
+  ```
+
+  Compose builds the image at the first `up` and not again. After a change to the server, run `up --build`.
+
+In `mcp.json`, give the command and the files it names by their full path in the server's image, such as `/app/node_modules/.bin/tsx` and `/app/main.ts`.
 
 The service names `vscode`, `codex`, `claude-desktop`, `claude-code` and `server`, and the volume `cache`, belong to the harness's file. Add other services under other names.
 

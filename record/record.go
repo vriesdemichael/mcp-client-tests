@@ -875,14 +875,17 @@ func modelUse(server, tool string, requests []scripted.Request) (offered string,
 	return offered, called
 }
 
-// calledInCode reports whether a code-mode script calls the tool.
+// calledInCode reports whether a code-mode script calls the tool: as a key
+// of tools in quotes, as the scripted model writes it, or as a property that
+// is called, as it wrote it before. The name alone in quotes is not a call:
+// a script may give a tool's name as an argument.
 func calledInCode(server, tool, script string) bool {
 	for _, name := range strings.Split(tool, "|") {
 		qualified := name
 		if !strings.Contains(name, "__") {
 			qualified = "mcp__" + server + "__" + name
 		}
-		if strings.Contains(script, qualified+"(") {
+		if strings.Contains(script, `tools["`+qualified+`"]`) || strings.Contains(script, qualified+"(") {
 			return true
 		}
 	}

@@ -103,7 +103,11 @@ func TestDecideFollowsEachClientsWayOfOfferingTools(t *testing.T) {
 		},
 		"code mode runs JavaScript": {
 			Turn{Said: script, CodeMode: true, Tools: []Tool{{Name: "exec"}}},
-			Answer{Call: "exec", Arguments: "const r = await tools.mcp__bb__show({\"id\":1});\ntext(JSON.stringify(r));"},
+			Answer{Call: "exec", Arguments: "const r = await tools[\"mcp__bb__show\"]({\"id\":1});\ntext(JSON.stringify(r));"},
+		},
+		"code mode calls a tool whose name holds a hyphen": {
+			Turn{Said: "SCRIPT_get-time{}", CodeMode: true, Tools: []Tool{{Name: "exec"}}},
+			Answer{Call: "exec", Arguments: "const r = await (tools[\"mcp__bb__get-time\"] ?? tools[\"mcp__bb__get_time\"])({});\ntext(JSON.stringify(r));"},
 		},
 	} {
 		if got := Decide("bb", testCase.turn); got != testCase.want {
@@ -199,7 +203,7 @@ func TestResponsesCallsExecInCodeMode(t *testing.T) {
 		},
 	}
 	streamed := post(t, model, "/v1/responses", body).Body.String()
-	if !strings.Contains(streamed, `"type":"custom_tool_call"`) || !strings.Contains(streamed, "tools.mcp__bb__diagnose({})") || !strings.Contains(streamed, "event: response.completed") {
+	if !strings.Contains(streamed, `"type":"custom_tool_call"`) || !strings.Contains(streamed, `tools[\"mcp__bb__diagnose\"]({})`) || !strings.Contains(streamed, "event: response.completed") {
 		t.Errorf("no exec call in code mode: %s", streamed)
 	}
 	body["input"] = append(body["input"].([]any), map[string]any{"type": "custom_tool_call_output", "call_id": "c", "output": "ok"})
