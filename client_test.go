@@ -117,3 +117,36 @@ func TestEmptyFolderKeepsTheFolder(t *testing.T) {
 		t.Errorf("left %v, %v", entries, err)
 	}
 }
+
+// A container that ran before is started again by `docker compose up`, with
+// the earlier run's profile and temporary files: the driver's home is new,
+// and nothing of the earlier run is beside it.
+func TestNewHomeLeavesNothingOfAnEarlierRun(t *testing.T) {
+	t.Parallel()
+	scratch := t.TempDir()
+	for range 2 {
+		home, err := newHome(scratch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if home != filepath.Join(scratch, "home") {
+			t.Errorf("the home is %s", home)
+		}
+		entries, err := os.ReadDir(scratch)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "home" {
+			t.Errorf("the scratch folder holds %v, %v", entries, err)
+		}
+		if left, err := os.ReadDir(home); err != nil || len(left) != 0 {
+			t.Errorf("the new home holds %v, %v", left, err)
+		}
+		// What a run leaves: a profile, a display's lock, a temporary folder.
+		for _, file := range []string{filepath.Join(home, ".codex", "config.toml"), filepath.Join(scratch, ".X99-lock"), filepath.Join(scratch, "vscode-abc", "data", "settings.json")} {
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("left\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

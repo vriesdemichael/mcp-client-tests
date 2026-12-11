@@ -12,8 +12,8 @@ package main
 //
 // The image's entry point is `clienttests fetch -drive`, given the client:
 // the driver, /harness/<client>/entrypoint.sh, runs with
-// CLIENTTESTS_CLIENT_DIR, the client's folder, and CLIENTTESTS_CLIENT_VERSION,
-// the version fetched.
+// CLIENTTESTS_CLIENT_DIR, the client's folder, CLIENTTESTS_CLIENT_VERSION,
+// the version fetched, and HOME, a home that is new for the run.
 
 import (
 	"archive/tar"

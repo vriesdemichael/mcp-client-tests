@@ -77,7 +77,7 @@ A client needs these pieces. Each one names where it goes.
 2. **Its publisher**, in `pins.go`: where the files of a version are, with their checksums, and what the client's package depends on.
 3. **How its files unpack**, in `unpackers` in `fetch.go`.
 4. **An entry** in `clients` in `run.go`, and **a service** in `compose.yaml`.
-5. **A driver**, in a directory under `clients/` with an `entrypoint.sh`. `clienttests client` runs the entrypoint with the unpacked client in `$CLIENTTESTS_CLIENT_DIR` and its version in `$CLIENTTESTS_CLIENT_VERSION`. The driver:
+5. **A driver**, in a directory under `clients/` with an `entrypoint.sh`. `clienttests client` runs the entrypoint with the unpacked client in `$CLIENTTESTS_CLIENT_DIR` and its version in `$CLIENTTESTS_CLIENT_VERSION`. It empties the container's `/tmp` first and gives the entrypoint a new home there, `$HOME`: the client keeps its profile and everything else it writes there, so that a container that runs again starts as a new one. The driver:
    - starts `clienttests model`, the scripted model, and points the client at it through a setting that the client's vendor documents;
    - configures the client to start `clienttests serve` as its only MCP server;
    - runs each scenario of `/opt/clienttests/clienttests.json` in a conversation of its own;
