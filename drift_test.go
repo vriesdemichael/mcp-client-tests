@@ -597,3 +597,210 @@ func TestDriftMoveMovesThePictures(t *testing.T) {
 		t.Errorf("pass.md does not say where the pictures went:\n%s", pass)
 	}
 }
+
+func TestSameNameOtherVersion(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"codex-mcp-client 0.174.0-alpha.17", "codex-mcp-client 0.176.0-alpha.10", true},
+		{"Visual Studio Code 1.149.0", "Visual Studio Code 1.150.0", true},
+		{"codex-mcp-client 0.174.0", "codex-mcp-client 0.174.0", false},
+		{"codex-mcp-client 0.174.0", "codex-app 0.176.0", false},
+		{"codex-mcp-client 0.174.0", "codex-mcp-client 0.176.0 beta", false},
+		{"codex-mcp-client 0.174.0", "codex-mcp-client next", false},
+		{"codex-mcp-client 0.174.0", "codex-mcp-client", false},
+		{"0.174.0", "0.176.0", false},
+		{"", "", false},
+	} {
+		if got := sameNameOtherVersion(c.a, c.b); got != c.want {
+			t.Errorf("sameNameOtherVersion(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// partTree is driftTree with Codex pinned as well, at 26.1201.41126, and
+// moved to 26.1204.51411 alone. At initialize Codex gives the version of its
+// MCP client, which is not the pin's.
+func partTree(t *testing.T) (root, to string) {
+	t.Helper()
+	root, _ = driftTree(t)
+	pins := readTree(t, root, "pins.env") + "CHATGPT_DESKTOP_VERSION=26.1201.41126\nCHATGPT_DESKTOP_CHECKSUMS=" + driftVSCodeOld + "\n"
+	moved := strings.NewReplacer("26.1201.41126", "26.1204.51411", driftVSCodeOld, driftVSCodeNew).Replace(pins)
+	moved = strings.Replace(moved, "VSCODE_CHECKSUMS="+driftVSCodeNew, "VSCODE_CHECKSUMS="+driftVSCodeOld, 1)
+	to = filepath.Join(root, "newest.env")
+	for path, content := range map[string]string{filepath.Join(root, "pins.env"): pins, to: moved} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root, to
+}
+
+// codexRun writes a run of Codex 26.1204.51411 in the tree's example folder,
+// which gave initialize and drew view, and ended as its container does when
+// it counted differences differences from the expected files.
+func codexRun(t *testing.T, root, initialize, view string, differences int, log string) {
+	t.Helper()
+	exit := "0"
+	if differences > 0 {
+		exit = "1"
+		log += "codex-1  | clienttests verify: " + strconv.Itoa(differences) + " difference(s) in codex (chat)\n" +
+			"codex-1  | A difference is a change of behaviour: fix it, or, when it is meant, accept the run's records.json with clienttests verify -accept and say why in the change.\n"
+	}
+	writeRun(t, filepath.Join(root, "example"), "codex", []record.Record{{Client: "codex", Version: "26.1204.51411", Surface: "chat", Checks: []record.Check{
+		{ID: "connection.initialize", Label: "Client starts the server", Status: record.Works, Value: initialize},
+		{ID: "view.draws", Label: "View draws", Status: record.Works, Value: view},
+	}}}, exit, log)
+}
+
+// partReport is the drift report of the tree, and whether Codex passed.
+func partReport(t *testing.T, root, to string) (passed bool) {
+	t.Helper()
+	if err := driftReport(&bytes.Buffer{}, filepath.Join(root, "pins.env"), to, filepath.Join(root, "report"), "", []string{filepath.Join(root, "example")}); err != nil {
+		t.Fatal(err)
+	}
+	switch {
+	case readTree(t, root, "report/passed") == "codex 26.1201.41126 26.1204.51411 drift/pins\n" && readTree(t, root, "report/differed") == "":
+		return true
+	case readTree(t, root, "report/passed") == "" && readTree(t, root, "report/differed") == "codex 26.1201.41126 26.1204.51411 drift/codex-26.1204.51411\n":
+		return false
+	}
+	t.Fatalf("passed is %q and differed is %q", readTree(t, root, "report/passed"), readTree(t, root, "report/differed"))
+	return false
+}
+
+// A release that changes nothing but the version of a part of the client,
+// which the client gives at initialize, passes, and the move writes the new
+// version of the part in the expected file.
+func TestDriftMovesAPartsVersionWithThePin(t *testing.T) {
+	t.Parallel()
+	root, to := partTree(t)
+	folder := filepath.Join(root, "example")
+	move := func() string {
+		t.Helper()
+		if err := driftMove(&bytes.Buffer{}, filepath.Join(root, "pins.env"), to, filepath.Join(root, "clients"), nil, []string{folder}); err != nil {
+			t.Fatal(err)
+		}
+		return readTree(t, root, "example/expected/codex-chat.json")
+	}
+	before := readTree(t, root, "example/expected/codex-chat.json")
+	// The client's container judged against the files as move leaves them
+	// before the run, so the part's version is the one difference it found.
+	codexRun(t, root, "codex-mcp-client 0.176.0-alpha.10", "card <b>1.149.0</b>", 1, "")
+	if !partReport(t, root, to) {
+		t.Fatalf("a release that moved its part's version alone differed:\n%s", readTree(t, root, "report/codex.md"))
+	}
+	if pass, want := readTree(t, root, "report/pass.md"), "Codex (the ChatGPT desktop app): `codex-mcp-client 0.174.0` to `codex-mcp-client 0.176.0-alpha.10`"; !strings.Contains(pass, want) {
+		t.Errorf("pass.md lacks %q:\n%s", want, pass)
+	}
+	moved := move()
+	want := strings.NewReplacer("26.1201.41126", "26.1204.51411", "codex-mcp-client 0.174.0", "codex-mcp-client 0.176.0-alpha.10").Replace(before)
+	if moved != want {
+		t.Errorf("the moved expected file is\n%s\nwant\n%s", moved, want)
+	}
+}
+
+// Before the new version has run, the move knows no new version of the part,
+// so the value stays and the run shows it.
+func TestDriftMoveKeepsAPartsVersionBeforeTheRun(t *testing.T) {
+	t.Parallel()
+	root, to := partTree(t)
+	if err := driftMove(&bytes.Buffer{}, filepath.Join(root, "pins.env"), to, filepath.Join(root, "clients"), nil, []string{filepath.Join(root, "example")}); err != nil {
+		t.Fatal(err)
+	}
+	moved := readTree(t, root, "example/expected/codex-chat.json")
+	for _, want := range []string{`"version": "26.1204.51411"`, `"value": "codex-mcp-client 0.174.0"`} {
+		if !strings.Contains(moved, want) {
+			t.Errorf("the moved expected file lacks %s:\n%s", want, moved)
+		}
+	}
+}
+
+// Only the version of the part moves with the pin. Another name, another
+// check that differs as well, and a run that failed each give a draft.
+func TestDriftReportDraftsMoreThanAPartsVersion(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		initialize, view string
+		differences      int
+		log, want        string
+		// moved is the value that the move writes in the expected file.
+		moved string
+	}{
+		"another name": {
+			initialize: "codex-app 0.176.0", view: "card <b>1.149.0</b>", differences: 1,
+			want:  "connection.initialize [Client starts the server]: expected works: codex-mcp-client 0.174.0, got works: codex-app 0.176.0",
+			moved: "codex-mcp-client 0.174.0",
+		},
+		"a name alone": {
+			initialize: "codex-mcp-client", view: "card <b>1.149.0</b>", differences: 1,
+			want:  "connection.initialize [Client starts the server]: expected works: codex-mcp-client 0.174.0, got works: codex-mcp-client",
+			moved: "codex-mcp-client 0.174.0",
+		},
+		"another check too": {
+			initialize: "codex-mcp-client 0.176.0", view: "nothing", differences: 2,
+			want:  "view.draws [View draws]: expected works: card <b>1.149.0</b>, got works: nothing",
+			moved: "codex-mcp-client 0.176.0",
+		},
+		"a driver that failed": {
+			initialize: "codex-mcp-client 0.176.0", view: "card <b>1.149.0</b>", differences: 1,
+			log:   "codex-1  | clienttests: the codex driver ended with 1; its log and screenshots are in the run's folder\n",
+			want:  "The client's run ended with 1.",
+			moved: "codex-mcp-client 0.176.0",
+		},
+		"a container that counted more": {
+			initialize: "codex-mcp-client 0.176.0", view: "card <b>1.149.0</b>", differences: 2,
+			want:  "The client's run ended with 1.",
+			moved: "codex-mcp-client 0.176.0",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root, to := partTree(t)
+			codexRun(t, root, c.initialize, c.view, c.differences, c.log)
+			if partReport(t, root, to) {
+				t.Fatal("the release passed")
+			}
+			if draft := readTree(t, root, "report/codex.md"); !strings.Contains(draft, c.want) {
+				t.Errorf("codex.md lacks %q:\n%s", c.want, draft)
+			}
+			if err := driftMove(&bytes.Buffer{}, filepath.Join(root, "pins.env"), to, filepath.Join(root, "clients"), nil, []string{filepath.Join(root, "example")}); err != nil {
+				t.Fatal(err)
+			}
+			if moved, want := readTree(t, root, "example/expected/codex-chat.json"), `"value": "`+c.moved+`"`; !strings.Contains(moved, want) {
+				t.Errorf("the moved expected file lacks %s:\n%s", want, moved)
+			}
+		})
+	}
+}
+
+// A status that differs at initialize is not a version of a part, and a
+// check compared by status keeps its value.
+func TestMovePartVersionLeavesOtherDifferences(t *testing.T) {
+	t.Parallel()
+	expected := func(match string) record.Expected {
+		return record.Expected{Client: "codex", Version: "2", Surface: "chat", Checks: []record.ExpectedCheck{
+			{ID: "connection.initialize", Status: record.Works, Value: "part 1.0", Match: match}}}
+	}
+	got := func(version string, status record.Status) record.Record {
+		return record.Record{Client: "codex", Version: version, Surface: "chat", Checks: []record.Check{
+			{ID: "connection.initialize", Status: status, Value: "part 1.1"}}}
+	}
+	for name, c := range map[string]struct {
+		expected record.Expected
+		got      record.Record
+		want     string
+	}{
+		"the part's version": {expected(""), got("2", record.Works), "part 1.1"},
+		"another status":     {expected(""), got("2", record.Fails), "part 1.0"},
+		"by status":          {expected("status"), got("2", record.Works), "part 1.0"},
+		"another version":    {expected(""), got("3", record.Works), "part 1.0"},
+	} {
+		_, _, moved := movePartVersion(&c.expected, c.got)
+		if value := c.expected.Checks[0].Value; value != c.want || moved != (c.want == "part 1.1") {
+			t.Errorf("%s: the value is %q (moved %v), want %q", name, value, moved, c.want)
+		}
+	}
+}

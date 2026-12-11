@@ -75,9 +75,9 @@ func judge(dir string, found []record.FoundRecord) ([]record.Difference, error) 
 }
 
 // judgeAdjusted is judge with each expected file changed by adjust, when
-// adjust is not nil, before the comparison. The drift check moves the
+// adjust is not nil, before it is compared with its record. The drift check moves the
 // client's version in it this way.
-func judgeAdjusted(dir string, found []record.FoundRecord, adjust func(*record.Expected)) ([]record.Difference, error) {
+func judgeAdjusted(dir string, found []record.FoundRecord, adjust func(*record.Expected, record.Record)) ([]record.Difference, error) {
 	var differences []record.Difference
 	for _, f := range found {
 		expected, ok, err := record.LoadExpected(dir, f.Record.Client, f.Record.Surface)
@@ -85,7 +85,7 @@ func judgeAdjusted(dir string, found []record.FoundRecord, adjust func(*record.E
 			return nil, err
 		}
 		if ok && adjust != nil {
-			adjust(&expected)
+			adjust(&expected, f.Record)
 		}
 		if !ok {
 			differences = append(differences, record.Difference{Client: f.Record.Client, Surface: f.Record.Surface,

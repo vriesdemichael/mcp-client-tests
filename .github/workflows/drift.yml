@@ -2,7 +2,8 @@ name: Drift
 
 # The drift check (ADR-008): each client's newest release, tried with the
 # harness's own consumer folders before its pin moves. A client that measures
-# what its expected files hold, apart from its version, has its pin moved in
+# what its expected files hold, apart from its version and the version of a
+# part that it gives at initialize, has its pin moved in
 # the pull request on drift/pins. A client that differs gets a draft pull
 # request of its own, which says what differed. The logic is in drift.go and
 # pins.go; this file runs it. docs/agents/releases.md says how the pins move.
