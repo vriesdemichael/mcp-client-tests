@@ -129,6 +129,7 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | Whether the run's folder ends as the person's own under a Docker daemon that maps the container's users to other users of the host, such as rootless Docker or `userns-remap`, is not known. | unknown |
 | Codex's driver takes Codex to have started when its window shows one of the first-run questions that the layout file names, or the composer. It waits for the next of them after each answer. A release that asks something the layout file does not name stops the run with layout drift. | limit |
 | Codex's driver takes a new chat to be there when the last chat's conversation has left the window and a composer shows. Codex starts a chat's thread, and the server for it, only with the chat's first message, so the driver has nothing more to wait on before it types. | limit |
+| Codex starts a server of its own, `codex_app`, with each chat's thread. When that server becomes ready after the turn started, Codex names more tools to the model in an item after the tool's result. The scripted model takes a request that ends so as one that ends with the result. This is read from the model's log of one run on CI, which keeps the names of a request's tools and not the request, and it was not brought about again. | unknown |
 
 ## The compatibility pages
 

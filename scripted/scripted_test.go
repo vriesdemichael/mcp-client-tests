@@ -206,6 +206,14 @@ func TestResponsesCallsExecInCodeMode(t *testing.T) {
 	if answered := post(t, model, "/v1/responses", body).Body.String(); !strings.Contains(answered, `"text":"Done."`) {
 		t.Errorf("an output was not answered with Done: %s", answered)
 	}
+	// Codex names the tools of a server of its own that became ready during
+	// the turn after the output: the request still ends with the output.
+	body["input"] = append(body["input"].([]any), map[string]any{"type": "additional_tools", "role": "developer", "tools": []any{
+		map[string]any{"type": "namespace", "name": "functions", "tools": []any{map[string]any{"name": "exec"}}},
+	}})
+	if answered := post(t, model, "/v1/responses", body).Body.String(); !strings.Contains(answered, `"text":"Done."`) {
+		t.Errorf("an output with additional tools after it was not answered with Done: %s", answered)
+	}
 	// A side request, such as a title, that offers no exec calls nothing.
 	title := map[string]any{"input": []any{map[string]any{"type": "message", "role": "user", "content": "SCRIPT diagnose {}"}}}
 	if answered := post(t, model, "/v1/responses", title).Body.String(); strings.Contains(answered, "tool_call") {
