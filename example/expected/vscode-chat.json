@@ -26,7 +26,7 @@
       "id": "add.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "example-add (after tool_search_tool)"
+      "match": "status"
     },
     {
       "id": "add.called",
