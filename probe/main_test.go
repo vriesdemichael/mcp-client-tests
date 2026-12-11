@@ -361,3 +361,21 @@ func asJSON(t *testing.T, v any) string {
 	}
 	return string(encoded)
 }
+
+// The first line the probe writes names its version, so that a log read
+// later says which release wrote it; a build from source says it has none.
+func TestStartLineNamesTheVersion(t *testing.T) {
+	was := version
+	t.Cleanup(func() { version = was })
+	version = ""
+	if got, want := startLine(""), "probe-server built from source, without a version: stdio"; got != want {
+		t.Errorf("from source over stdio: %q, want %q", got, want)
+	}
+	version = "v1.2.0"
+	if got, want := startLine(""), "probe-server v1.2.0: stdio"; got != want {
+		t.Errorf("over stdio: %q, want %q", got, want)
+	}
+	if got, want := startLine(":8080"), "probe-server v1.2.0: streamable HTTP on :8080/mcp"; got != want {
+		t.Errorf("over HTTP: %q, want %q", got, want)
+	}
+}

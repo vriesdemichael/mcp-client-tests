@@ -802,10 +802,17 @@ func (l *requestLog) started(addr, listed string, guided bool) {
 		return
 	}
 	attrs := []slog.Attr{slog.String("addr", addr), slog.String("mcp", "/mcp"), slog.String("page_build", build())}
-	if info, ok := debug.ReadBuildInfo(); ok {
-		if version := info.Main.Version; version != "" && version != "(devel)" {
-			attrs = append(attrs, slog.String("version", version))
-		}
+	// The release the image was published as, or the module's version when
+	// the probe was installed as a module; a build from source has neither.
+	released := version
+	info, ok := debug.ReadBuildInfo()
+	if released == "" && ok && info.Main.Version != "(devel)" {
+		released = info.Main.Version
+	}
+	if released != "" {
+		attrs = append(attrs, slog.String("version", released))
+	}
+	if ok {
 		for _, setting := range info.Settings {
 			if setting.Key == "vcs.revision" {
 				attrs = append(attrs, slog.String("revision", setting.Value))

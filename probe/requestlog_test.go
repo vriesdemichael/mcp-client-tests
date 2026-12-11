@@ -442,10 +442,11 @@ func TestTheLogSaysWhatTheServerSent(t *testing.T) {
 	})
 }
 
-// TestStdioLogsNothing runs the server over stdio as the harness does, with
-// the flags of a server that logs all it can, and reads what it writes:
-// answers on stdout and nothing on stderr.
-func TestStdioLogsNothing(t *testing.T) {
+// TestStdioLogsNoRequest runs the server over stdio as the harness does,
+// with the flags of a server that logs all it can, and reads what it writes:
+// answers on stdout, and on stderr the line that says it started and no
+// request.
+func TestStdioLogsNoRequest(t *testing.T) {
 	if requestLogFor("", false, true, io.Discard) != nil {
 		t.Error("stdio has a request log")
 	}
@@ -512,7 +513,7 @@ func TestStdioLogsNothing(t *testing.T) {
 		t.Errorf("stdout holds more than the answers: %q", rest)
 	}
 	_ = stderr.Close()
-	if written, err := os.ReadFile(stderrPath); err != nil || len(written) != 0 {
+	if written, err := os.ReadFile(stderrPath); err != nil || string(written) != startLine("")+"\n" {
 		t.Errorf("stderr holds %q, %v", written, err)
 	}
 }

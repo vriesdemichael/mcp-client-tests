@@ -256,7 +256,21 @@ run adds a file of at most 256 KiB to the reports folder.
 Over HTTP the server logs every request to stderr, one JSON object a line, so
 `docker logs` shows what each client did. It logs the requests that `/mcp`
 refuses and the ones for an address it does not serve too, because those say
-what a client expected. Over stdio it logs nothing.
+what a client expected. Over stdio it logs no request.
+
+The first line on stderr, over stdio and over HTTP, says which release the
+server is and what it serves. An image of a release names the release, and a
+build from the source says that it has no version:
+
+```text
+probe-server v1.2.0: streamable HTTP on :8080/mcp
+probe-server v1.2.0: stdio
+probe-server built from source, without a version: stdio
+```
+
+A log read later then says which release wrote it, and whether an update
+took. To build an image of your own with a version, give it as
+`--build-arg VERSION=...`.
 
 | Flag | Default | What it does |
 |---|---|---|
@@ -267,7 +281,7 @@ The lines, by their `msg`:
 
 | `msg` | When | What it holds |
 |---|---|---|
-| `start` | the server starts | `addr`, the path it serves MCP at (`mcp`), `listed`, `guided`, `log_bodies`, the page's build (`page_build`), and the server's `version` and `revision`, the SDK's version (`sdk`) and Go's (`go`) where the binary knows them |
+| `start` | the server starts | `addr`, the path it serves MCP at (`mcp`), `listed`, `guided`, `log_bodies`, the page's build (`page_build`), the server's `version` (the release its image was published as, or its module's version) and `revision`, the SDK's version (`sdk`) and Go's (`go`) where the binary knows them |
 | `request` | a request ends | everything below |
 | `stream opened` | the server starts to answer with an event stream, for `GET /mcp` and for a POST | the request's number `n`, `method`, `path`, `client`, `user_agent`, `session`, and the methods of a POST's messages (`rpc_methods`) |
 | `handled` | the server handled a message whose request had ended: a notification, or a call whose client went away | `method`, `id`, `session`, and the answer's fields below |
