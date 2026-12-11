@@ -215,30 +215,40 @@ try {
   // Agents Window, the full-width sessions window that is taking its place.
   const surfaces = (process.env.VSCODE_SURFACES || "chat,agents").split(",").map((s) => s.trim()).filter(Boolean);
 
-  const send = (p, message) => step(p, "send a message", async () => {
-    await p.keyboard.press("Escape");
+  // send sends message in the conversation that the window shows, and
+  // returns how many times it sent it. A message is sent when the
+  // conversation shows it as a request. An Enter that lands while the window
+  // lays itself out is lost, and the input keeps the message: Enter is
+  // pressed again. A new conversation's first message can also reach the
+  // model and not be in the conversation that the window then shows; with
+  // again, such a message is sent once more, into the conversation shown.
+  const send = (p, message, again = false) => step(p, "send a message", async () => {
     const editor = find(p, "chat-input").first();
-    await editor.focus();
-    await p.keyboard.press("Control+A");
-    await p.keyboard.press("Delete");
-    await p.keyboard.insertText(message);
-    // A message is sent when the conversation shows it as a request. An
-    // Enter that lands while the window lays itself out is lost, and the
-    // input keeps the message: Enter is pressed again.
     const requests = find(p, "request", message);
-    const before = await requests.count();
-    const asked = modelLines();
-    for (let attempt = 1; ; attempt++) {
-      await p.keyboard.press("Enter");
-      try {
-        await until(`"${message}" in the conversation`, async () => (await requests.count()) > before, 5_000, 200);
-        return;
-      } catch (error) {
-        // Whether the model was asked tells a lost Enter from a message
-        // that went into a conversation the window does not show.
-        if (attempt === 3) throw new Error(`${error.message}; the model ${modelLines() > asked ? "was asked, so the message went into a conversation that the window does not show" : "was not asked"}`);
-        await editor.focus();
+    for (let sent = 1; ; sent++) {
+      await p.keyboard.press("Escape");
+      await editor.focus();
+      await p.keyboard.press("Control+A");
+      await p.keyboard.press("Delete");
+      await p.keyboard.insertText(message);
+      const before = await requests.count();
+      const asked = modelLines();
+      let elsewhere = false;
+      for (let attempt = 1; !elsewhere; attempt++) {
+        await p.keyboard.press("Enter");
+        try {
+          await until(`"${message}" in the conversation`, async () => (await requests.count()) > before, 5_000, 200);
+          return sent;
+        } catch (error) {
+          // Whether the model was asked tells a lost Enter from a message
+          // that went into a conversation the window does not show.
+          elsewhere = modelLines() > asked;
+          if (elsewhere && again && sent === 1) break;
+          if (elsewhere || attempt === 3) throw new Error(`${error.message}; the model ${elsewhere ? "was asked, so the message went into a conversation that the window does not show" : "was not asked"}`);
+          await editor.focus();
+        }
       }
+      log(`"${message}" reached the model and is not in the conversation shown: sending it again`);
     }
   });
   // VS Code's agent host asks before every call of the model's, a read too.
@@ -526,8 +536,8 @@ try {
 
   const warmUp = async (surface, p) => {
     const before = modelLines();
-    await send(p, "Hello");
-    await until(`the warm-up answer in ${surface}`, () => modelLines() > before, 60_000);
+    const sent = await send(p, "Hello", true);
+    await until(`the warm-up answer in ${surface}`, () => modelLines() >= before + sent, 60_000);
     await quiet(`the warm-up in ${surface}`);
   };
 
@@ -605,25 +615,15 @@ try {
   };
 
   // startAnew starts a new conversation with press, and returns once the
-  // new one is ready for a message: the last one's list, which was showing,
-  // has left the window with every request, and the server has answered a
-  // tools/list since the press. VS Code starts the server anew for each new
-  // conversation, so that answer says the conversation exists. The window
-  // empties before that, and a message sent in between reaches the model
-  // but is not in the conversation that the window then shows. That no
-  // request shows says nothing by itself: it is as true of a window that
-  // has not changed yet when the requests are scrolled out of sight.
+  // last one has left the window: its list, which was showing, is gone, and
+  // with it every request. That no request shows says nothing by itself: it
+  // is as true of a window that has not changed yet when the requests are
+  // scrolled out of sight.
   const startAnew = async (p, press) => {
     const last = find(p, "conversation").first();
     await last.waitFor({ timeout: 30_000 });
-    const since = new Date().toISOString();
     await press();
     await until("the last conversation to leave the window", async () => !(await last.isVisible()) && (await find(p, "request").count()) === 0, 30_000, 100);
-    try {
-      await waitFor(["-method", "tools/list", "-since", since, "-timeout", "60s"]);
-    } catch {
-      throw new Error("the server answered no tools/list for the new conversation");
-    }
   };
 
   if (surfaces.includes("chat")) {
