@@ -133,12 +133,6 @@ def evidence(page, prefix, label):
     return os.path.basename(stem)
 
 
-def keep(page, label):
-    """Keeps the window as it is now, in a calibrate run."""
-    if CALIBRATE:
-        evidence(page, "/out/calibrate/", label)
-
-
 def step(page, name, act):
     try:
         result = act()
@@ -167,6 +161,31 @@ def until(what, check, seconds=90, every=0.5):
             pass
         time.sleep(every)
     raise TimeoutError(f"timed out waiting for {what}")
+
+
+def first_run_shows(page, questions, seconds):
+    """Waits until the app's window shows one of the first-run questions, or
+    the composer, which shows once nothing is left to ask. Returns
+    ("question", its place in questions) or ("composer", None). A question
+    shows when it is in sight and takes an answer: a button that waits for
+    an answer above it does not show yet. The questions are read in their
+    order, and a reading counts once the next one agrees, so a screen that
+    is drawn between two looks is not read as half of itself."""
+    last = [None]
+
+    def shown():
+        now = None
+        for place, question in enumerate(questions):
+            target = by_role(page, question).first
+            if target.is_visible() and target.is_enabled():
+                now = ("question", place)
+                break
+        if now is None and find(page, "composer").first.is_visible():
+            now = ("composer", None)
+        agrees, last[0] = now is not None and now == last[0], now
+        return now if agrees else None
+
+    return until("a first-run question or the composer", shown, seconds, 0.2)
 
 
 def webviews():
@@ -728,7 +747,6 @@ default_tools_approval_mode = "approve"
     # wait for the window among the targets first.
     until("the app's window", lambda: any(t["type"] == "page" and t["url"].startswith("app://")
                                           for t in json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))), 180)
-    time.sleep(5)
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
@@ -747,15 +765,23 @@ default_tools_approval_mode = "approve"
             page = app_page()
             if CALIBRATE:
                 os.makedirs("/out/calibrate", exist_ok=True)
-            # A fresh profile asks a few things first: answer and skip.
-            for choice in LAYOUT["onboarding"]:
+            # A fresh profile asks a few things first: answer and skip. The
+            # app has started when its window shows the first question, or
+            # the composer when it asks nothing. Each answer brings the next
+            # question, and the last one the composer, so the driver waits
+            # for whichever shows and never for a fixed time (ADR-006).
+            asked = LAYOUT["onboarding"]
+            at = 0
+            while at < len(asked):
+                shown = step(page, "the first-run questions or the composer show",
+                             lambda at=at: first_run_shows(page, asked[at:], 180 if at == 0 else 60))
+                if shown is None or shown[0] == "composer":
+                    break
+                for skipped in asked[at:at + shown[1]]:
+                    log("onboarding:", skipped["name"], "not shown")
+                at += shown[1]
+                choice = asked[at]
                 target = by_role(page, choice).first
-                try:
-                    target.wait_for(state="visible", timeout=20000)
-                except Exception:  # noqa: BLE001 - a question this release does not ask
-                    log("onboarding:", choice["name"], "not shown")
-                    continue
-                keep(page, f"onboarding {choice['name']}")
 
                 def answer(target=target, choice=choice):
                     if choice["role"] == "radio":
@@ -765,8 +791,14 @@ default_tools_approval_mode = "approve"
                         target.check(force=True, timeout=10000)
                     else:
                         target.click(timeout=10000)
+                        # The app took the answer when the button left, or
+                        # no longer takes a press.
+                        until(f"the question {choice['name']} to leave",
+                              lambda: not (target.is_visible() and target.is_enabled()), 60, 0.1)
                 step(page, f"answer the first-run question {choice['name']}", answer)
-                page.wait_for_timeout(1500)
+                at += 1
+            for skipped in asked[at:]:
+                log("onboarding:", skipped["name"], "not shown")
             composer = find(page, "composer").first
             step(page, "the composer shows", lambda: until("the composer", composer.is_visible, 60))
             # A prompt sent before the MCP server is ready fails with "is not a
@@ -788,7 +820,14 @@ default_tools_approval_mode = "approve"
                     if not first:
                         def new_chat():
                             find(page, "new-chat").first.click()
-                            page.wait_for_timeout(3000)
+                            # The new chat is there when the app has taken
+                            # the last chat's conversation away and shows a
+                            # composer. The app starts the chat's thread, and
+                            # the server for it, only with the first message,
+                            # so nothing else happens to wait on.
+                            until("the last chat's conversation to leave and a composer to show",
+                                  lambda: not find(page, "conversation").first.is_visible()
+                                  and find(page, "composer").filter(visible=True).count() > 0, 60, 0.1)
                         step(page, "start a new chat", new_chat)
                     first = False
                     for scripted in scenario["steps"]:
