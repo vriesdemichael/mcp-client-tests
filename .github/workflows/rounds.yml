@@ -73,7 +73,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The build takes about two minutes. One that hangs on a download is
+      # stopped, and its round then counts as one that left no verdict.
       - name: Build the harness image from this source
+        timeout-minutes: 15
         run: docker build -f image/Dockerfile -t clienttests:ci .
 
       # A round that fails is a result, which the summary counts: the job
