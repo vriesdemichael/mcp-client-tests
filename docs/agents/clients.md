@@ -2,7 +2,7 @@
 
 This page is about the drivers: how the harness runs each client. What each client lets a view do is on [View compatibility](../compatibility/README.md).
 
-Each client runs in the harness's image, on Linux, in a mode that needs no account. A driver starts the client, points it at the scripted model, gives it the relay as its only MCP server, and runs each scenario in a new conversation. The driver decides nothing. It writes its account of what ran when, and the harness makes the records from the logs ([records.md](records.md)).
+Each client runs in the harness's image, on Linux, in a mode that needs no account. A driver starts the client, points it at the scripted model, gives it the relay as its only MCP server, and runs each scenario in a new conversation. The client starts without a profile in every run: the harness gives the driver a new home, `$HOME`, in a `/tmp` that it empties when the run starts, and the driver keeps everything that the client writes there ([running.md](running.md#run-one-client)). The driver decides nothing. It writes its account of what ran when, and the harness makes the records from the logs ([records.md](records.md)).
 
 | Client | Client surfaces | How it reaches the scripted model | How the driver uses it | Reads the views' text |
 |---|---|---|---|---|

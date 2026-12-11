@@ -25,7 +25,9 @@ CT = "/usr/local/bin/clienttests"
 CONFIG = json.load(open("/opt/clienttests/clienttests.json"))
 SERVER = CONFIG["server"]
 PORT = 9222
-HOME = "/tmp/home"
+# The home that clienttests made new for this run: the app keeps its profile
+# there, and a profile of an earlier run opens that run's last chat again.
+HOME = os.environ["HOME"]
 # The app, where clienttests fetch unpacked its .deb, and the version fetched.
 APP_ROOT = os.environ["CLIENTTESTS_CLIENT_DIR"]
 CHATGPT = os.path.join(APP_ROOT, "usr/bin/chatgpt")
