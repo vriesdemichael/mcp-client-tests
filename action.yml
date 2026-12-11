@@ -21,6 +21,12 @@ inputs:
       input replaces that image only when it is given. At any other ref the
       run uses the compose.yaml of the action's checkout, and this input is
       required.
+  artifact:
+    description: >-
+      The name of the artifact that the run uploads. Give one when a job runs
+      the action more than once, or in a matrix, because GitHub refuses a
+      second artifact of the same name in a workflow run. When empty, the
+      name is clienttests-<job>-<clients>.
 
 outputs:
   failed:
@@ -37,6 +43,7 @@ runs:
         INPUT_FOLDER: ${{ inputs.folder }}
         INPUT_CLIENTS: ${{ inputs.clients }}
         INPUT_IMAGE: ${{ inputs.image }}
+        INPUT_ARTIFACT: ${{ inputs.artifact }}
         ACTION_REF: ${{ github.action_ref }}
         ACTION_REPOSITORY: ${{ github.action_repository }}
         CACHE_ROOT: ${{ runner.temp }}/clienttests-cache
@@ -108,7 +115,7 @@ runs:
           echo "clients=$clients"
           echo "cache-key=$key"
           echo "versions=$(echo $versions)"
-          echo "artifact=clienttests-${GITHUB_JOB}-$(echo "$clients" | tr ' ' '-')"
+          echo "artifact=${INPUT_ARTIFACT:-clienttests-${GITHUB_JOB}-$(echo "$clients" | tr ' ' '-')}"
         } >> "$GITHUB_OUTPUT"
         echo "compose file $compose; image $image; clients $clients; cache key $key"
 

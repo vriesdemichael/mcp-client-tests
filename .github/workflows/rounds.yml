@@ -1,0 +1,139 @@
+name: Rounds
+
+# The nightly rounds: the example server (example/) and the probe (probe/)
+# run in every client several times from main, each round judged against the
+# expected files as a pull request's run is. A round that fails without a
+# change to the source failed for a reason of the harness's or a client's
+# own, and the night's summary gives that rate for each client. `clienttests
+# stability` then compares the rounds, and names a check that did not measure
+# the same in all of them.
+#
+# Nothing is tried again here: a retry would hide the rate.
+#
+# On a pull request that changes this file or the summary's script, it runs
+# two rounds, so that a change to it is tested.
+on:
+  schedule:
+    - cron: "37 1 * * *"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: How many rounds of each folder, 2 to 10.
+        default: "5"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/rounds.yml
+      - .github/rounds-summary.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rounds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CLIENTS: vscode codex claude-desktop claude-code
+
+jobs:
+  plan:
+    name: How many rounds
+    runs-on: ubuntu-latest
+    outputs:
+      rounds: ${{ steps.rounds.outputs.rounds }}
+    steps:
+      - name: List the rounds
+        id: rounds
+        env:
+          ASKED: ${{ inputs.rounds }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          count=${ASKED:-5}
+          if [ "$EVENT" = pull_request ]; then count=2; fi
+          if ! [[ "$count" =~ ^([2-9]|10)$ ]]; then
+            echo "::error::rounds is $count; give a number from 2 to 10."
+            exit 1
+          fi
+          echo "rounds=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
+
+  round:
+    name: ${{ matrix.folder }}, round ${{ matrix.round }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [example, probe]
+        round: ${{ fromJSON(needs.plan.outputs.rounds) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the harness image from this source
+        run: docker build -f image/Dockerfile -t clienttests:ci .
+
+      # A round that fails is a result, which the summary counts: the job
+      # goes on, and passes.
+      - name: Run the clients
+        id: clients
+        continue-on-error: true
+        uses: ./
+        with:
+          folder: ${{ matrix.folder }}
+          clients: ${{ env.CLIENTS }}
+          image: clienttests:ci
+          artifact: clienttests-${{ matrix.folder }}-round-${{ matrix.round }}
+
+      # What the summary reads: each client's exit code and log, and its
+      # records. The folder of a client that failed is in the action's own
+      # artifact, named above.
+      - name: Upload the round's verdicts and records
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: round-${{ matrix.folder }}-${{ matrix.round }}
+          path: |
+            ${{ matrix.folder }}/out/logs
+            ${{ matrix.folder }}/out/*/records.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  summary:
+    name: The night's rounds
+    needs: round
+    if: always() && needs.round.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Download the rounds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: round-*
+          path: rounds
+
+      # Fails when a round failed or a check varied, so that a night with a
+      # failure shows as one. On a pull request a round that failed is no
+      # fault of the change, so only a summary that could not be written
+      # fails there.
+      - name: Count the rounds and compare them
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=0
+          bash .github/rounds-summary.sh rounds "example probe" "$CLIENTS" >> "$GITHUB_STEP_SUMMARY" || code=$?
+          if [ "$code" = 1 ] && [ "$EVENT" = pull_request ]; then
+            echo "A round failed or a check varied; the summary says which. On a pull request that does not fail the job."
+            exit 0
+          fi
+          exit "$code"

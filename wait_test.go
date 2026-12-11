@@ -244,3 +244,32 @@ func TestCountDoneCountsTurnsTheModelEnded(t *testing.T) {
 		t.Errorf("counted %d ended turns, want 2", n)
 	}
 }
+
+// The nightly rounds compare their runs with the expected files at hand: a
+// value that those already compare by status is known to vary, and a status
+// that varied is not.
+func TestStabilityLeavesOutWhatIsComparedByStatus(t *testing.T) {
+	t.Parallel()
+	column := "vscode (chat)"
+	unstable := map[string]map[string][]string{column: {
+		"add.offered":  {"works: example-add", "works: example-add (after tool_search_tool)"},
+		"add.called":   {"fails", "works: 1 call(s)"},
+		"greet.called": {"works: 1 call(s)", "works: 2 call(s)"},
+	}}
+	surfaces := map[string][2]string{column: {"vscode", "chat"}}
+	known, err := leaveOutStatusOnly(filepath.Join("example", "expected"), unstable, surfaces, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if known != 1 {
+		t.Errorf("left out %d checks, want 1", known)
+	}
+	if _, ok := unstable[column]["add.offered"]; ok {
+		t.Error("add.offered is compared by status and its status was the same, yet it is still named")
+	}
+	for _, id := range []string{"add.called", "greet.called"} {
+		if _, ok := unstable[column][id]; !ok {
+			t.Errorf("%s is no longer named: its status varied, or the expected file compares its value", id)
+		}
+	}
+}

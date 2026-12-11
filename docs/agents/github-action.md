@@ -33,6 +33,7 @@ The action reads it from `github.action_ref`.
 | `folder` | yes | | The consumer folder, relative to the workspace. It holds `clienttests.json`, `mcp.json`, `compose.yaml`, `expected/` and, optionally, `clienttests.env` ([consumer-folder.md](consumer-folder.md)). |
 | `clients` | no | `vscode codex claude-desktop claude-code` | The clients to run, separated by spaces or commas. Each name is a service in the harness's `compose.yaml`. Any other name fails the job before anything runs. |
 | `image` | at any ref but a release tag | the image the release's `compose.yaml` names | The harness image. See [Which Compose file and which image](#which-compose-file-and-which-image). |
+| `artifact` | no | `clienttests-<job id>-<clients joined by ->` | The name of the artifact that the run uploads. Give one when a job runs the action more than once, or in a matrix: GitHub refuses a second artifact of the same name in a workflow run, and every leg of a matrix has the same job id. |
 
 ## Outputs
 
@@ -165,7 +166,8 @@ The summary has four parts:
 ## The artifact
 
 After every run, passed or failed, the action uploads one artifact named
-`clienttests-<job id>-<clients joined by ->`. It holds:
+`clienttests-<job id>-<clients joined by ->`, or as the `artifact` input
+names it. It holds:
 
 - `report.html`, the report of every client that recorded anything: each
   client surface's verdict and differences, and each scenario's image of
@@ -284,3 +286,15 @@ the example server and once for the probe, each in a job of its own:
   pull request, because that workflow uses the action from the checkout.
   The release tag's path, which downloads the release's `compose.yaml`,
   runs only once a release exists.
+
+## How often a run fails without a change
+
+Each night the harness's workflow `.github/workflows/rounds.yml` runs the
+example server and the probe in every client five times from main, and tries
+nothing again. A round that fails there failed without a change to the
+source, for a reason of the harness's or a client's own. The summary of the
+workflow's newest run, on the repository's
+[Actions page](https://github.com/vriesdemichael/mcp-client-tests/actions/workflows/rounds.yml),
+gives for each client the rounds that ran and passed, why each failed round
+failed, and what `clienttests stability` says of the rounds together. Read it
+before you decide that a red run of yours is the harness's doing.
