@@ -24,7 +24,9 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /clienttests .
 # pull them in. A stage of its own, so a change to the harness that leaves
 # them as they were reuses the layer that installs them.
 FROM ubuntu:24.04 AS depends
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+# apt.sh tries an apt-get step again when a mirror is out of step.
+COPY image/apt.sh /usr/local/bin/apt.sh
+RUN sh /usr/local/bin/apt.sh install -y --no-install-recommends ca-certificates
 COPY --from=harness /clienttests /usr/local/bin/clienttests
 COPY .github/tool-versions.env /harness/tool-versions.env
 # Each read on its own: a command's failure inside printf's arguments would
@@ -49,18 +51,17 @@ ENV DEBIAN_FRONTEND=noninteractive
 # fonts Playwright's image carries, for what DejaVu lacks. And git, which the
 # ChatGPT package recommends and VS Code looks for: without it, VS Code's
 # Agents Window opens a Files panel beside the chat, and a view has less room.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+COPY image/apt.sh /usr/local/bin/apt.sh
+RUN sh /usr/local/bin/apt.sh install -y --no-install-recommends \
       ca-certificates xvfb xauth xdotool imagemagick dbus dbus-x11 gnome-keyring procps openbox at-spi2-core git \
       python3 python3-pip python3-gi gir1.2-atspi-2.0 fonts-dejavu-core \
       fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation fonts-noto-color-emoji fonts-tlwg-loma-otf \
-      fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable \
- && rm -rf /var/lib/apt/lists/*
+      fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-scalable
 # The libraries the clients load. The clients themselves are unpacked into
 # /cache when a run starts.
 COPY --from=depends /depends /harness/depends
 RUN echo "the clients depend on: $(cat /harness/depends)" \
- && apt-get update && apt-get satisfy -y --no-install-recommends "$(cat /harness/depends)" \
- && rm -rf /var/lib/apt/lists/*
+ && sh /usr/local/bin/apt.sh satisfy -y --no-install-recommends "$(cat /harness/depends)"
 RUN pip3 install --break-system-packages --no-cache-dir playwright==1.55.0 websocket-client==1.9.2
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /harness/node_modules /harness/node_modules
