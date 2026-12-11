@@ -26,7 +26,7 @@ The repository's own `compose.yaml` has `${CLIENTTESTS_IMAGE:?name the harness i
 
 ## How the pins move
 
-A client's pin moves to its vendor's newest release only after that release has run the harness's own consumer folders and measured what their expected files hold, apart from the client's version. This is the drift check of ADR-008. The workflow `.github/workflows/drift.yml` runs it every Monday at 05:17 UTC, and when a person starts it from the repository's Actions tab (`workflow_dispatch`).
+A client's pin moves to its vendor's newest release only after that release has run the harness's own consumer folders and measured what their expected files hold, apart from the client's version. This is the drift check of ADR-008. The workflow `.github/workflows/drift.yml` runs it on the first day of each month at 05:17 UTC, and when a person starts it from the repository's Actions tab (`workflow_dispatch`).
 
 The workflow has three jobs:
 
@@ -52,6 +52,8 @@ The version in an expected file is a fact about the client, not about the server
 - **For each client that differed**: a draft pull request of its own, from the branch `drift/<client>-<version>`, with that client's move. Its text says what differed in each folder: the differences, the lines of the log that say why the run failed, the names of the `drift-*` files of a layout drift, and the new version's matrix. The artifact `drift-out-<folder>` of the run holds the files themselves. The workflow makes this branch once for each version and never writes to it again, because a person fixes the difference there. The fix is a layout file repaired from a calibrate run ([clients.md](clients.md#layout-files)), a change that is meant and accepted with `verify -accept` and its reason, or a fix to the harness.
 
 A client that differs gets a draft pull request rather than an issue, because the fix has to land together with the pin move, the moved versions and the renamed layout file, and the branch already holds them.
+
+A client may have had several releases since the check last ran, and a draft then does not say which of them changed what differs. Try the releases in between, each with `pins set` as [The drift check on your machine](#the-drift-check-on-your-machine) describes, to find the first that differs. The newest release that is run as a consumer runs it every day ([The newest release, every day](#the-newest-release-every-day)) finds a published release that stops working in between.
 
 The workflow pushes the branches and opens the pull requests with the token of a GitHub App, the drift App, because GitHub starts no workflow for a push or a pull request made with the workflow's own token, `GITHUB_TOKEN`. With the App's token, CI runs on the drift pull requests like on any other. The App needs Contents and Pull requests, read and write, on this repository. Its client ID is the repository variable `DRIFT_APP_CLIENT_ID`, and its private key the secret `DRIFT_APP_PRIVATE_KEY`.
 

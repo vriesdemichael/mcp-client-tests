@@ -50,7 +50,7 @@ CI runs these on every pull request and on main (`.github/workflows/ci.yml`), an
 
 Each night the rounds (`.github/workflows/rounds.yml`) run the example server and the probe in every client five times from main, with nothing tried again. The summary of a night's run gives, for each client, the rounds that passed and why the others failed, and names each check that `clienttests stability` found to vary. A round that failed did so without a change to the source: fix its cause, or open an issue for it.
 
-Once a week the drift check (`.github/workflows/drift.yml`) tries each client's newest release in the example server. It opens a pull request that moves the pins of the clients that passed, and a draft pull request for each client that differed. [docs/agents/releases.md](docs/agents/releases.md#how-the-pins-move) says how it judges, and what to do with its pull requests.
+Once a month the drift check (`.github/workflows/drift.yml`) tries each client's newest release in the example server. It opens a pull request that moves the pins of the clients that passed, and a draft pull request for each client that differed. [docs/agents/releases.md](docs/agents/releases.md#how-the-pins-move) says how it judges, and what to do with its pull requests.
 
 To build the docs site as CI does, and look at it at http://localhost:4173/mcp-client-tests/:
 
@@ -127,7 +127,7 @@ A client needs these pieces. Each one names where it goes.
 | `.github/workflows/released.yml` | the newest release run once a day as a consumer runs it: the action at the release's tag, with `example/` as the tag holds it |
 | `.github/workflows/image.yml` | the image built without pushing it, on pull requests that change what it is built from |
 | `.github/workflows/rounds.yml`, `.github/rounds-summary.sh` | the nightly rounds: both folders run in every client several times from main, and the summary that counts the rounds that passed and compares them with `stability` |
-| `.github/workflows/drift.yml` | the drift check, once a week: each client's newest release run in the example server, and the pull requests that move the pins |
+| `.github/workflows/drift.yml` | the drift check, once a month: each client's newest release run in the example server, and the pull requests that move the pins |
 | `.github/release-compose.sh` | writes a release's `compose.yaml` and checks it with Docker Compose |
 | `.github/check-out-owner.sh` | checks, in the harness's own run on a Linux runner, that each run's folder is the runner's user's and that no one else may write to it |
 | `docs/releases/` | the hand-written release notes, one `vX.Y.Z.md` for each release |
