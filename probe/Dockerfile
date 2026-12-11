@@ -10,7 +10,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go *.html ./
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /probe-server .
+# The release the image is published as, which the probe names in the first
+# line it writes. A build without it says that it has no version.
+ARG VERSION=
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-X main.version=$VERSION" -o /probe-server .
 
 FROM gcr.io/distroless/static-debian12
 COPY --from=build /probe-server /usr/local/bin/probe-server

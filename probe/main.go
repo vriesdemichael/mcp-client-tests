@@ -180,6 +180,24 @@ type ReachedOutput struct {
 	Reached bool `json:"reached"`
 }
 
+// version is the release the probe's image was published as, such as
+// v1.2.0. The image's build sets it (Dockerfile); a build from the source
+// leaves it empty.
+var version string
+
+// startLine is the first line the probe writes to stderr: its version, and
+// what it serves. A log read later then says which release wrote it.
+func startLine(addr string) string {
+	named := version
+	if named == "" {
+		named = "built from source, without a version"
+	}
+	if addr == "" {
+		return fmt.Sprintf("probe-server %s: stdio", named)
+	}
+	return fmt.Sprintf("probe-server %s: streamable HTTP on %s/mcp", named, addr)
+}
+
 func main() {
 	addr := flag.String("http", "", "serve streamable HTTP on this address, such as :8080, instead of stdio")
 	listed := flag.String("listed", "", "the origin at which the client reaches this server's HTTP handler, such as http://127.0.0.1:18090; the page declares it in its policy and fetches from it")
@@ -200,7 +218,7 @@ func run(addr, listed string, guided bool, reports string) error {
 
 // serve runs the server: over stdio, or over HTTP at addr, where requests
 // is the log of what every client did, or nil for none. Over stdio it logs
-// nothing, whatever requests is.
+// no request, whatever requests is.
 func serve(addr, listed string, guided bool, reports string, requests *requestLog) error {
 	if listed != "" {
 		parsed, err := url.Parse(listed)
@@ -219,10 +237,10 @@ func serve(addr, listed string, guided bool, reports string, requests *requestLo
 			return err
 		}
 	}
+	fmt.Fprintln(os.Stderr, startLine(addr))
 	if addr == "" {
 		return newServerWith(listed, checks).Run(context.Background(), &mcp.StdioTransport{})
 	}
-	fmt.Fprintf(os.Stderr, "probe-server: streamable HTTP on %s/mcp\n", addr)
 	requests.started(addr, listed, guided)
 	server := &http.Server{Addr: addr, Handler: httpHandlerLogged(listed, checks, requests), ReadHeaderTimeout: 10 * time.Second}
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
