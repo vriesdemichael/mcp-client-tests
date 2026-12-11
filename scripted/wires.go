@@ -210,6 +210,12 @@ func (m *Model) responses(w http.ResponseWriter, r *http.Request) {
 			turn.CodeMode = true
 		}
 	}
+	// Codex tells the model of tools that became ready during a turn in an
+	// additional_tools item after the tool's result: the request still ends
+	// with the result.
+	for len(items) > 0 && str(items[len(items)-1], "type") == "additional_tools" {
+		items = items[:len(items)-1]
+	}
 	if len(items) > 0 {
 		last := items[len(items)-1]
 		if strings.HasSuffix(str(last, "type"), "_call_output") {
