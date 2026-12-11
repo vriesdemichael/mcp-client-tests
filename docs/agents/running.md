@@ -110,7 +110,7 @@ When the container cannot give a file away, the run prints `clienttests: the run
 | `records.json` | every client | the records of the run, one for each client surface ([records.md](records.md#recordsjson)) |
 | `matrix.md` | every client | the records as tables, one column for each client surface |
 | `driver.json` | every client | the driver's account: the client, its version and mode, and each scenario with its client surface, start, end and status (`answered`, `timeout`, `skipped` or `failed`), with a note |
-| `model.jsonl` | every client | the scripted model's log: one line for each request, with the tools offered, what was said, the call made and the result given back |
+| `model.jsonl` | every client | the scripted model's log: one line for each request, with the tools offered, the tools that VS Code named as held back (`deferred`), what was said, the call made and the result given back |
 | `model.err` | every client | the scripted model's own errors |
 | `tap.jsonl` | every client | every message between the client and the server, in both directions, one line each, with the time, the direction and the server process |
 | `<scenario>-<surface>.png` | VS Code, Codex, Claude Desktop | a screenshot of the client's whole window at the end of the scenario, one image pixel to a CSS pixel |

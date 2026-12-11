@@ -17,7 +17,12 @@ func (m *Model) chat(w http.ResponseWriter, r *http.Request) {
 	var userTexts []string
 	for _, message := range messages {
 		if str(message, "role") == "user" {
-			userTexts = append(userTexts, text(message["content"]))
+			said := text(message["content"])
+			userTexts = append(userTexts, said)
+			// The newest reminder says what is deferred now.
+			if names := DeferredTools(said); names != nil {
+				turn.Deferred = names
+			}
 		}
 		if str(message, "role") == "assistant" {
 			for _, call := range list(message["tool_calls"]) {
@@ -27,9 +32,15 @@ func (m *Model) chat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	record := Request{Wire: "openai-chat", Path: r.URL.Path, UserAgent: r.UserAgent()}
-	if len(messages) > 0 {
-		last := messages[len(messages)-1]
+	record := Request{Wire: "openai-chat", Path: r.URL.Path, UserAgent: r.UserAgent(), Deferred: turn.Deferred}
+	// VS Code may end the messages with context of its own, such as its
+	// reminder of deferred tools: what the turn ends with is before it.
+	ending := messages
+	for len(ending) > 0 && str(ending[len(ending)-1], "role") == "user" && ContextOnly(text(ending[len(ending)-1]["content"])) {
+		ending = ending[:len(ending)-1]
+	}
+	if len(ending) > 0 {
+		last := ending[len(ending)-1]
 		switch str(last, "role") {
 		case "user":
 			turn.Said = text(last["content"])

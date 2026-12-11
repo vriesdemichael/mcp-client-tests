@@ -25,8 +25,11 @@ type Request struct {
 	UserAgent string    `json:"user_agent,omitempty"`
 	Stream    bool      `json:"stream"`
 	Tools     []string  `json:"tools"`
-	CodeMode  bool      `json:"code_mode,omitempty"`
-	Said      string    `json:"said,omitempty"`
+	// Deferred are the tools the client said it holds back behind its search
+	// tool, by the names it offers them under once loaded.
+	Deferred []string `json:"deferred,omitempty"`
+	CodeMode bool     `json:"code_mode,omitempty"`
+	Said     string   `json:"said,omitempty"`
 	// Result is the tool result this request carried back to the model, as
 	// the client put it: text, or the JSON of content blocks.
 	Result string `json:"result,omitempty"`

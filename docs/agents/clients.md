@@ -15,7 +15,7 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 
 ## VS Code
 
-- **How tools reach the model.** VS Code offers a server's tools as `<server>-<tool>`. For a server with many tools, it groups them behind `activate_*` tools. The scripted model then opens the group first, and calls the tool after.
+- **How tools reach the model.** VS Code offers a server's tools as `<server>-<tool>`. It may hold them back behind its `tool_search_tool`, and then it names them in a reminder among the messages, as tools whose definitions are not loaded. The scripted model searches for the tool by its name first, as the reminder tells a model to, and calls the tool once VS Code offers it. The check "Model is offered the tool" then has the value `<server>-<tool> (after tool_search_tool)`. For a server with many tools, VS Code may group them behind `activate_*` tools instead. The scripted model then opens the group first, and calls the tool after.
 - **Approvals.** VS Code asks before each tool call, and the driver approves each one.
 - **Views draw only when the page was read in time.** VS Code draws a view only if it read the view's page while it listed the conversation's tools. So the driver sends an unscripted message first in each conversation, before the scenario's first script.
 - **The Agents Window.** It opens a side panel on its own at times, which changes the room a view gets. The driver closes the panel before it measures.

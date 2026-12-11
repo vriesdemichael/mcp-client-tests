@@ -877,3 +877,33 @@ func TestServerDiscoverIsNotTheVersionTheClientSpeaks(t *testing.T) {
 		t.Errorf("a client that only asked server/discover: %+v", checks)
 	}
 }
+
+func TestModelUseSaysHowTheToolWasOffered(t *testing.T) {
+	t.Parallel()
+	for name, testCase := range map[string]struct {
+		requests []scripted.Request
+		offered  string
+		called   bool
+	}{
+		"by name": {
+			[]scripted.Request{{Said: "SCRIPT_show{}", Tools: []string{"bb-show"}, Call: "bb-show"}}, "bb-show", true,
+		},
+		// VS Code holds the tool back until the model searches for it.
+		"after a search": {
+			[]scripted.Request{
+				{Said: "SCRIPT_show{}", Tools: []string{"view", scripted.SearchTool}, Call: scripted.SearchTool},
+				{Result: "Loaded 1 matching tool(s)", Tools: []string{"view", scripted.SearchTool, "bb-show"}, Call: "bb-show"},
+			}, "bb-show (after tool_search_tool)", true,
+		},
+		"never, where the search tool is offered and the tool is not": {
+			[]scripted.Request{{Said: "SCRIPT_show{}", Tools: []string{"view", scripted.SearchTool}, Text: scripted.NotOffered + "show."}}, "", false,
+		},
+		"through code": {
+			[]scripted.Request{{Said: "SCRIPT_show{}", Tools: []string{"exec"}, CodeMode: true, Call: "exec", Arguments: "await tools.mcp__bb__show({});"}}, "exec (code mode)", true,
+		},
+	} {
+		if offered, called := modelUse("bb", "show", testCase.requests); offered != testCase.offered || called != testCase.called {
+			t.Errorf("%s: modelUse = %q, %v; want %q, %v", name, offered, called, testCase.offered, testCase.called)
+		}
+	}
+}
