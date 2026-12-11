@@ -102,6 +102,14 @@ func TestLoadHistory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(history, "README.md"), []byte("# The history\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A picture's account, in the folder of a surface's pictures.
+	pictures := HistoryPictures(history, "vscode", "1.148.0", "chat")
+	if err := os.MkdirAll(pictures, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pictures, "fullscreen.json"), []byte(`{"step":3,"button":"Full screen"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	files, err = LoadHistory(history)
 	if err != nil {
 		t.Fatal(err)
