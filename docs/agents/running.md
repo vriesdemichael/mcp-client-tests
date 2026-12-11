@@ -25,7 +25,7 @@ docker compose --project-directory tests/clients -p clienttests-vscode \
 
 - `CLIENTTESTS_IMAGE` names the harness's image for a checkout's `compose.yaml`. Leave it unset with a release's `compose.yaml`, because a set variable replaces the image that the release names.
 - `--project-directory` is the consumer folder.
-- `-p` names the project. Give each client a project of its own, such as `clienttests-<client>`. The client cache is a volume of the project, so the client is downloaded once for each project name. To keep the clients in a folder on the host instead, set `CLIENTTESTS_CACHE` to that folder, one folder for each project; the GitHub Action does this to save the clients between jobs.
+- `-p` names the project. Give each client a project of its own, such as `<your server>-<client>`. A name that another consumer folder on the same machine also uses shares that folder's containers and cache. The client cache is a volume of the project, so the client is downloaded once for each project name. To keep the clients in a folder on the host instead, set `CLIENTTESTS_CACHE` to that folder, one folder for each project; the GitHub Action does this to save the clients between jobs.
 - The two `-f` files are the harness's file first and the consumer's file second.
 - `up ... vscode` starts the client's service and, through its dependencies, the server and any backend.
 - `--exit-code-from vscode` makes the command's exit code the client's verdict: 0 when every client surface measured what is expected, and not 0 otherwise.

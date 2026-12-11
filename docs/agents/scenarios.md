@@ -90,7 +90,7 @@ The scripted model calls the tool with the arguments. The step ends when the mod
 
 | Field | Required | What it is |
 |---|---|---|
-| `tool` | yes | The server's tool name, without the client's prefix, such as `show`. Alternatives are written `a\|b`: the model calls the first that the client offers ([The script syntax](#the-script-syntax)). |
+| `tool` | yes | The server's tool name, without the client's prefix, such as `show`. A name may hold a hyphen, such as `get-time`. Alternatives are written `a\|b`: the model calls the first that the client offers ([The script syntax](#the-script-syntax)). |
 | `arguments` | no | The tool's arguments, as a JSON object. Leave it out for a tool without arguments. |
 
 A `call` step is a `say` step written for you: the harness turns it into the script `SCRIPT_show{"kind":"note","id":17}`, and the driver types that. Use `say` when an argument is a variable that must reach the tool as a number ([Variables](#variables)).

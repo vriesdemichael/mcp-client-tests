@@ -122,3 +122,24 @@ func TestErrorTextIsTheFirstLine(t *testing.T) {
 		t.Errorf("errorText = %q", got)
 	}
 }
+
+// The scripted model names a tool in code mode as a key in quotes, so that
+// a name with a hyphen is one name; records of earlier runs name it as a
+// property that is called.
+func TestCalledInCodeReadsBothForms(t *testing.T) {
+	t.Parallel()
+	for script, want := range map[string]bool{
+		`const r = await tools["mcp__notes__show"]({});`:                                        true,
+		`const r = await (tools["mcp__notes__get-time"] ?? tools["mcp__notes__get_time"])({});`: false,
+		`const r = await tools.mcp__notes__show({});`:                                           true,
+		`const r = await tools["mcp__ccd__read"]({"tool_name":"mcp__notes__show"});`:            false,
+		`const r = await tools["mcp__notes__list"]({});`:                                        false,
+	} {
+		if got := calledInCode("notes", "show", script); got != want {
+			t.Errorf("calledInCode(show, %s) = %v, want %v", script, got, want)
+		}
+	}
+	if !calledInCode("notes", "get-time", `const r = await (tools["mcp__notes__get-time"] ?? tools["mcp__notes__get_time"])({});`) {
+		t.Error("a tool with a hyphen in its name is not seen as called")
+	}
+}
