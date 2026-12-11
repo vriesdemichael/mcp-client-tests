@@ -81,6 +81,7 @@ export default defineConfig({
           { text: "The GitHub Action", link: "/agents/github-action" },
           { text: "Records and checks", link: "/agents/records" },
           { text: "The clients", link: "/agents/clients" },
+          { text: "The vendors' terms", link: "/agents/terms" },
           { text: "Troubleshooting", link: "/agents/troubleshooting" },
           { text: "Releases", link: "/agents/releases" },
         ],
