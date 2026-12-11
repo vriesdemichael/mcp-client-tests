@@ -21,6 +21,9 @@
 //     tool first, then calls it.
 //   - VS Code groups a large server's tools behind activate_* tools: the model
 //     opens the group that lists the tool, then calls it.
+//   - VS Code may defer tools behind tool_search_tool, and name them in a
+//     reminder among the messages: the model searches for a tool the reminder
+//     names, then calls it.
 //   - Codex runs in code mode: the model calls the exec tool with JavaScript
 //     that calls tools.mcp__<server>__<tool>.
 //
@@ -32,6 +35,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -48,6 +52,10 @@ const NotOffered = "no tool offered is "
 func EndsTurn(text string) bool {
 	return text == Done || strings.HasPrefix(text, NotOffered)
 }
+
+// SearchTool is the tool that VS Code offers its model to load a deferred
+// tool's definition with.
+const SearchTool = "tool_search_tool"
 
 // Untitled is the answer to a request that carries no script, such as a title.
 const Untitled = "A scripted conversation"
@@ -72,6 +80,9 @@ type Turn struct {
 	Script string
 	// Tools are the tools offered.
 	Tools []Tool
+	// Deferred are the tools that the client says it holds back until the
+	// model searches for them, by the names it will offer them under.
+	Deferred []string
 	// CodeMode is true when the client offers its tools through an exec tool
 	// that runs JavaScript, as Codex does.
 	CodeMode bool
@@ -137,7 +148,7 @@ func Bare(server, name string) string {
 // mcp__ccd_session__ in the Code tab and mcp__cowork__ in Chat): the first
 // one offered is called.
 func Decide(server string, turn Turn) Answer {
-	resuming := turn.AfterResult && (turn.LastCall == "ToolSearch" || strings.HasPrefix(turn.LastCall, "activate_"))
+	resuming := turn.AfterResult && (turn.LastCall == "ToolSearch" || turn.LastCall == SearchTool || strings.HasPrefix(turn.LastCall, "activate_"))
 	if turn.AfterResult && !resuming {
 		return Answer{Text: Done}
 	}
@@ -172,6 +183,13 @@ func Decide(server string, turn Turn) Answer {
 				return Answer{Call: tool.Name, Arguments: query}
 			}
 		}
+		// A deferred tool is searched for by its exact name, and only when
+		// the client named it: a search for a tool the client does not have
+		// would load others in its place.
+		if name := deferred(server, wanted, turn); name != "" {
+			query, _ := json.Marshal(map[string]any{"query": name})
+			return Answer{Call: SearchTool, Arguments: string(query)}
+		}
 	}
 	for _, want := range wanted {
 		for _, tool := range turn.Tools {
@@ -184,6 +202,66 @@ func Decide(server string, turn Turn) Answer {
 	// unloads a view that scrolls out of its chat view. The tools offered are
 	// in the model's log.
 	return Answer{Text: NotOffered + named + "."}
+}
+
+// deferred is the name of the first wanted tool that the client holds back
+// behind its search tool, empty when it offers no search tool or named none
+// of them.
+func deferred(server string, wanted []string, turn Turn) string {
+	if !slices.ContainsFunc(turn.Tools, func(tool Tool) bool { return tool.Name == SearchTool }) {
+		return ""
+	}
+	for _, want := range wanted {
+		for _, name := range turn.Deferred {
+			if Bare(server, name) == want {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+var (
+	deferredReminder = regexp.MustCompile(`(?s)<system_reminder>(.*?)</system_reminder>`)
+	deferredPrefix   = regexp.MustCompile(`^tool_name_prefix: "(.*)"$`)
+	deferredID       = regexp.MustCompile(`^- "(.*)"$`)
+)
+
+// DeferredTools reads the tools that VS Code says it defers from a message:
+// a <system_reminder> block about deferred tools, which lists each MCP
+// server's tools as tool_ids under the server's tool_name_prefix, and the
+// rest as other_tool_ids. The names are as the client offers them once loaded.
+func DeferredTools(text string) []string {
+	var names []string
+	for _, block := range deferredReminder.FindAllStringSubmatch(text, -1) {
+		if !strings.Contains(block[1], "deferred tools") {
+			continue
+		}
+		prefix, listing := "", false
+		for _, line := range strings.Split(block[1], "\n") {
+			line = strings.TrimSpace(line)
+			switch {
+			case deferredPrefix.MatchString(line):
+				prefix, listing = deferredPrefix.FindStringSubmatch(line)[1], false
+			case line == "tool_ids:":
+				listing = true
+			case line == "other_tool_ids:":
+				prefix, listing = "", true
+			case listing && deferredID.MatchString(line):
+				names = append(names, prefix+deferredID.FindStringSubmatch(line)[1])
+			case line != "":
+				listing = false
+			}
+		}
+	}
+	return names
+}
+
+// ContextOnly reports whether a message holds only context that a client
+// wrote, in tagged blocks, and none of the person's words: VS Code sends its
+// reminder of deferred tools as a message of the person's, after their own.
+func ContextOnly(text string) bool {
+	return strings.TrimSpace(text) != "" && withoutContext(text) == ""
 }
 
 // alternatives splits a script's tool into the names it may go by.

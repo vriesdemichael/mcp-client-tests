@@ -34,7 +34,14 @@ function activate(context) {
           messages: messages.map((m) => {
             const result = m.content.find((p) => p instanceof vscode.LanguageModelToolResultPart);
             if (result) return { role: "tool", tool_call_id: result.callId, content: asText(m) };
-            return { role: m.role === vscode.LanguageModelChatMessageRole.User ? "user" : "assistant", content: asText(m) };
+            const message = { role: m.role === vscode.LanguageModelChatMessageRole.User ? "user" : "assistant", content: asText(m) };
+            // The calls the model made, so that it knows which call a result
+            // answers: after a search for a deferred tool, it goes on to the tool.
+            const calls = m.content.filter((p) => p instanceof vscode.LanguageModelToolCallPart);
+            if (calls.length) {
+              message.tool_calls = calls.map((c) => ({ id: c.callId, type: "function", function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } }));
+            }
+            return message;
           }),
           tools: (options.tools || []).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema || {} } })),
         };
