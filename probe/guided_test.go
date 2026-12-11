@@ -97,13 +97,83 @@ func TestTheClientCheckPage(t *testing.T) {
 			t.Errorf("the page's settings lack %s", want)
 		}
 	}
+	// The full screen step's answers, by the ids the results count.
+	for _, answer := range []string{"filled", "side_pane", "new_window", "other", "nothing"} {
+		if !strings.Contains(content.Text, `["`+answer+`", "`) {
+			t.Errorf("the page lacks the answer %s", answer)
+		}
+	}
+	// The answers about the word told to the model, which the page gives
+	// itself once it has compared what the person typed.
+	for _, answer := range []string{`answered("knew")`, `answered("not_known")`, `["knew", "`, `["not_known", "`, `report.answers.context_via = "typed"`} {
+		if !strings.Contains(content.Text, answer) {
+			t.Errorf("the page lacks %s", answer)
+		}
+	}
 	if strings.Contains(content.Text, settingsMark) {
 		t.Error("the page still holds the settings mark")
 	}
 }
 
+// A client may give the model a view's text along with a message, so the
+// page never draws the word it told the model, nor the word it copied: it
+// sends the one in ui/update-model-context, writes the other to the
+// clipboard, and otherwise only compares them with what the person typed.
+func TestTheClientCheckDrawsNeitherWord(t *testing.T) {
+	uses := map[string][]string{
+		"word.context":   {`tried("ui/update-model-context", {`, `=== word.context`},
+		"word.clipboard": {`navigator.clipboard.writeText(word.clipboard)`, `=== word.clipboard`, `do word.clipboard = pick();`},
+	}
+	found := map[string]map[string]bool{}
+	for number, line := range strings.Split(guided, "\n") {
+		code := strings.TrimSpace(line)
+		if strings.HasPrefix(code, "//") {
+			continue
+		}
+		for name, allowed := range uses {
+			if !strings.Contains(code, name) {
+				continue
+			}
+			use := ""
+			for _, a := range allowed {
+				if strings.Contains(code, a) {
+					use = a
+					break
+				}
+			}
+			if use == "" || strings.Contains(code, "el(") {
+				t.Errorf("guided.html line %d uses %s for more than sending and comparing it, so the word may reach the view's text: %s", number+1, name, code)
+				continue
+			}
+			if found[name] == nil {
+				found[name] = map[string]bool{}
+			}
+			found[name][use] = true
+		}
+		// The words under another name would get past the lines above.
+		rest := strings.ReplaceAll(code, "=== word.", "")
+		for _, alias := range []string{"= word;", "= word.", "(word)", "(word,", ", word)", "...word", "{ word }", "word[", "WORDS["} {
+			if strings.Contains(rest, alias) && !strings.Contains(code, "const pick = () => WORDS[") {
+				t.Errorf("guided.html line %d gives a word another name (%s): %s", number+1, alias, code)
+			}
+		}
+	}
+	// A check that finds no use at all would pass without having looked.
+	for name, allowed := range uses {
+		for _, a := range allowed {
+			if !found[name][a] {
+				t.Errorf("guided.html no longer uses %s as %s: update this test to how the page uses the word now", name, a)
+			}
+		}
+	}
+	if strings.Contains(guided, "Did it answer") {
+		t.Error("guided.html still asks whether the model answered a word that it shows")
+	}
+}
+
 // A report saved through the host keeps the client's name and version from
-// the connection, and each save of a run replaces the one before.
+// the connection and the User-Agent of its HTTP request, and each save of a
+// run replaces the one before.
 func TestAReportSavedByToolCall(t *testing.T) {
 	session, dir, _ := connectGuided(t)
 	ctx := context.Background()
@@ -114,7 +184,8 @@ func TestAReportSavedByToolCall(t *testing.T) {
 		}
 	}
 	got := saved(t, dir, "run-1234abcd")
-	if got.Via != "tool call" || got.Client["name"] != "checking-client" || got.Client["version"] != "4.2" || got.Report["saves"] != float64(2) {
+	if got.Via != "tool call" || got.Client["name"] != "checking-client" || got.Client["version"] != "4.2" || got.Report["saves"] != float64(2) ||
+		!strings.HasPrefix(got.ClientUserAgent, "Go-http-client/") {
 		t.Errorf("the saved report is %+v", got)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*"))
@@ -123,8 +194,8 @@ func TestAReportSavedByToolCall(t *testing.T) {
 	}
 }
 
-// A report posted straight to the server names the client by the key that
-// client_check gave the page.
+// A report posted straight to the server names the client, and the
+// User-Agent of its HTTP request, by the key that client_check gave the page.
 func TestAReportPostedStraightToTheServer(t *testing.T) {
 	session, dir, web := connectGuided(t)
 	opened, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "client_check", Arguments: map[string]any{}})
@@ -146,7 +217,7 @@ func TestAReportPostedStraightToTheServer(t *testing.T) {
 		t.Fatalf("the post answered %s, %q", response.Status, response.Header.Get("Access-Control-Allow-Origin"))
 	}
 	got := saved(t, dir, "0b5e2c1a-9d7f-4e3b-8a61-2f4c5d6e7f80")
-	if got.Via != "post" || got.Client["name"] != "checking-client" || got.Report["finished"] != true {
+	if got.Via != "post" || got.Client["name"] != "checking-client" || got.Report["finished"] != true || !strings.HasPrefix(got.ClientUserAgent, "Go-http-client/") {
 		t.Errorf("the saved report is %+v", got)
 	}
 }
@@ -185,14 +256,34 @@ func TestAReportTheServerRefuses(t *testing.T) {
 	}
 }
 
+// The page saves the check's revision and what tells one app and surface
+// from another, and nothing of the host's that says who the person is.
+func TestWhatTheClientCheckSaves(t *testing.T) {
+	for _, want := range []string{"check_revision: CHECK_REVISION", "client: surroundings()", "user_agent: navigator.userAgent", "parent_sites: around", "frame_site: site(",
+		"platform: context.platform, userAgent: context.userAgent, deviceCapabilities: context.deviceCapabilities }",
+		"It saves no conversation and nothing about your account.", "No conversation, and nothing about your account"} {
+		if !strings.Contains(guided, want) {
+			t.Errorf("guided.html lacks %s", want)
+		}
+	}
+	// The host's context is saved field by field, never whole, and without
+	// the fields about the person.
+	for _, unwanted := range []string{"host_context: context,", "context.locale", "context.timeZone", "context.toolInfo", "navigator.language", "Intl.DateTimeFormat", "screen.width", "document.referrer", ".cookie"} {
+		if strings.Contains(guided, unwanted) {
+			t.Errorf("guided.html holds %s, which would save more of the person than the page says", unwanted)
+		}
+	}
+}
+
 func TestGuidedNeedsAReportsFolder(t *testing.T) {
 	if err := run("", "", true, ""); !errors.Is(err, errNoReports) {
 		t.Errorf("-guided without -reports gave %v", err)
 	}
 }
 
-// The results add the saved reports up by client, host and month, and give
-// away no run id and no browser.
+// The results add the saved reports up by client, host and month, and for
+// each app the reports tell apart, and give away no run id, no person's own
+// browser and no note.
 func TestTheResultsAddUp(t *testing.T) {
 	session, _, web := connectGuided(t)
 	ctx := context.Background()
@@ -208,7 +299,13 @@ func TestTheResultsAddUp(t *testing.T) {
 	}
 	noted := report("run-cccccccc", false, "filled")
 	noted["notes"] = map[string]any{"message": "It asked me first: a private remark"}
-	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), report("run-bbbbbbbb", false, "nothing"), noted} {
+	// What the step about the word told to the model saves: the answer the
+	// page gave after comparing, and the way the question was asked.
+	noted["answers"] = map[string]any{"fullscreen": "filled", "context": "knew", "context_via": "typed"}
+	unknown := report("run-bbbbbbbb", false, "nothing")
+	unknown["answers"] = map[string]any{"fullscreen": "nothing", "context": "not_known", "context_via": "message"}
+	for _, r := range []map[string]any{report("run-aaaaaaaa", true, "filled"), unknown, noted,
+		report("run-dddddddd", false, "side_pane"), report("run-eeeeeeee", false, "new_window"), report("run-ffffffff", false, "other")} {
 		if _, err := session.CallTool(ctx, &mcp.CallToolParams{Name: checkReportTool, Arguments: map[string]any{"report": r}}); err != nil {
 			t.Fatal(err)
 		}
@@ -227,15 +324,22 @@ func TestTheResultsAddUp(t *testing.T) {
 		t.Fatalf("the results are %s", body)
 	}
 	group := results.Groups[0]
-	if group.Client != "checking-client 4.2" || group.Host != "Host 1.0.0" || group.Runs != 3 || group.Finished != 1 || group.Notes != 1 ||
-		group.Checks["tools_call"]["works"] != 3 || group.Presses["fullscreen"]["works"] != 3 ||
-		group.Answers["fullscreen"]["filled"] != 2 || group.Answers["fullscreen"]["nothing"] != 1 || group.Via["tool call"] != 3 {
+	if group.Client != "checking-client 4.2" || group.Host != "Host 1.0.0" || group.Runs != 6 || group.Finished != 1 || group.Notes != 1 ||
+		group.Checks["tools_call"]["works"] != 6 || group.Presses["fullscreen"]["works"] != 6 ||
+		group.Answers["fullscreen"]["filled"] != 2 || group.Answers["fullscreen"]["nothing"] != 1 ||
+		group.Answers["fullscreen"]["side_pane"] != 1 || group.Answers["fullscreen"]["new_window"] != 1 || group.Answers["fullscreen"]["other"] != 1 ||
+		group.Answers["context"]["knew"] != 1 || group.Answers["context"]["not_known"] != 1 ||
+		group.Answers["context_via"]["typed"] != 1 || group.Answers["context_via"]["message"] != 1 ||
+		group.Via["tool call"] != 6 {
 		t.Errorf("the group is %+v", group)
 	}
-	for _, private := range []string{"run-aaaaaaaa", "Mozilla", "user_agent", "private remark"} {
+	for _, private := range []string{"run-aaaaaaaa", "Mozilla", "user_agent", "private remark", "a browser of one person"} {
 		if strings.Contains(string(body), private) {
 			t.Errorf("the results give away %q", private)
 		}
+	}
+	if client := results.Clients[0]; len(results.Clients) != 1 || client.Label != "Host, surface not known" || client.Runs != 6 || client.Finished != 1 {
+		t.Errorf("the clients are %+v", results.Clients)
 	}
 	page, err := http.Get(web + "/results") //nolint:noctx // a test
 	if err != nil {
@@ -243,7 +347,7 @@ func TestTheResultsAddUp(t *testing.T) {
 	}
 	html, _ := io.ReadAll(page.Body)
 	_ = page.Body.Close()
-	if !strings.Contains(string(html), "checking-client 4.2") || !strings.Contains(string(html), "filled: 2") || !strings.Contains(string(html), "1 left a note") {
+	if !strings.Contains(string(html), "<code>checking-client 4.2</code>") || !strings.Contains(string(html), `It filled the window <span class="n">2 of 6</span>`) || !strings.Contains(string(html), "1 left a note") {
 		t.Errorf("the page does not show the group: %s", html)
 	}
 }

@@ -38,6 +38,8 @@ const (
 	mostReportBytes = 256 << 10
 	// keysKept is how many check keys the server remembers, the newest.
 	keysKept = 10000
+	// mostUserAgent is how much of a User-Agent header the server keeps.
+	mostUserAgent = 300
 )
 
 // guided is the client check's page.
@@ -84,6 +86,7 @@ type checkStore struct {
 
 type keyed struct {
 	client map[string]any
+	agent  string
 	at     time.Time
 }
 
@@ -95,7 +98,12 @@ type SavedReport struct {
 	// Client is the client's name and version from the connection, as
 	// initialize or a request's _meta gave it; empty when neither did.
 	Client map[string]any `json:"client,omitempty"`
-	Report map[string]any `json:"report"`
+	// ClientUserAgent is the User-Agent of the MCP client's HTTP request: of
+	// the call that saved the report, or, for a report that came by post, of
+	// the call that opened the check. Empty over stdio, and where the client
+	// sent none.
+	ClientUserAgent string         `json:"client_user_agent,omitempty"`
+	Report          map[string]any `json:"report"`
 }
 
 func newCheckStore(dir string) (*checkStore, error) {
@@ -106,7 +114,7 @@ func newCheckStore(dir string) (*checkStore, error) {
 }
 
 // newKey is a key for one opening of the check, remembered with the client.
-func (s *checkStore) newKey(client map[string]any) string {
+func (s *checkStore) newKey(client map[string]any, agent string) string {
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)
 	key := hex.EncodeToString(b)
@@ -121,29 +129,29 @@ func (s *checkStore) newKey(client map[string]any) string {
 		}
 		delete(s.keys, oldest)
 	}
-	s.keys[key] = keyed{client: client, at: time.Now()}
+	s.keys[key] = keyed{client: client, agent: agent, at: time.Now()}
 	return key
 }
 
-func (s *checkStore) clientOf(key string) map[string]any {
+func (s *checkStore) clientOf(key string) (map[string]any, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.keys[key].client
+	return s.keys[key].client, s.keys[key].agent
 }
 
 // save writes a run's report, replacing its earlier one. The file is
 // written beside its place and moved there, so a reader never sees half.
-func (s *checkStore) save(report map[string]any, via string, client map[string]any) error {
+func (s *checkStore) save(report map[string]any, via string, client map[string]any, agent string) error {
 	id, _ := report["run_id"].(string)
 	if !runID.MatchString(id) {
 		return fmt.Errorf("the report's run_id %q is not a run of the check", id)
 	}
 	if client == nil {
 		if key, ok := report["key"].(string); ok {
-			client = s.clientOf(key)
+			client, agent = s.clientOf(key)
 		}
 	}
-	data, err := json.MarshalIndent(SavedReport{SavedAt: time.Now().UTC(), Via: via, Client: client, Report: report}, "", "  ")
+	data, err := json.MarshalIndent(SavedReport{SavedAt: time.Now().UTC(), Via: via, Client: client, ClientUserAgent: agent, Report: report}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -177,7 +185,7 @@ func (s *checkStore) handleReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the report is not JSON", http.StatusBadRequest)
 		return
 	}
-	if err := s.save(report, "post", nil); err != nil {
+	if err := s.save(report, "post", nil, ""); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -189,7 +197,11 @@ func (s *checkStore) handleReport(w http.ResponseWriter, r *http.Request) {
 func clientInfo(req *mcp.CallToolRequest) map[string]any {
 	if req.Session != nil {
 		if params := req.Session.InitializeParams(); params != nil && params.ClientInfo != nil {
-			return map[string]any{"name": params.ClientInfo.Name, "version": params.ClientInfo.Version}
+			info := map[string]any{"name": params.ClientInfo.Name, "version": params.ClientInfo.Version}
+			if params.ClientInfo.Title != "" {
+				info["title"] = params.ClientInfo.Title
+			}
+			return info
 		}
 	}
 	if req.Params != nil {
@@ -198,6 +210,20 @@ func clientInfo(req *mcp.CallToolRequest) map[string]any {
 		}
 	}
 	return nil
+}
+
+// userAgent is the User-Agent of the HTTP request a call came on: the MCP
+// client's own, which may be the app on the person's machine or its vendor's
+// service. Empty over stdio. It is cut to a length no client's needs.
+func userAgent(req *mcp.CallToolRequest) string {
+	if req.Extra == nil {
+		return ""
+	}
+	agent := req.Extra.Header.Get("User-Agent")
+	if len(agent) > mostUserAgent {
+		agent = agent[:mostUserAgent]
+	}
+	return agent
 }
 
 // guidedMeta is the check's _meta.ui: the clipboard, which a step writes,
@@ -232,7 +258,7 @@ func addGuided(server *mcp.Server, listed string, store *checkStore) {
 		Description: "Open the client check, a short guided tour of what this app lets MCP Apps views do. Call it when the person asks to check their app, or to run the client check.",
 		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": guidedURI}},
 	}, func(_ context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, CheckOutput, error) {
-		out := CheckOutput{Key: store.newKey(clientInfo(req))}
+		out := CheckOutput{Key: store.newKey(clientInfo(req), userAgent(req))}
 		return text("The client check is open. If nothing shows, this app does not show MCP Apps views."), out, nil
 	})
 
@@ -241,7 +267,7 @@ func addGuided(server *mcp.Server, listed string, store *checkStore) {
 		Description: "Save the client check's report. The check's page calls it; the model need not.",
 		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": guidedURI, "visibility": []string{"app"}}},
 	}, func(_ context.Context, req *mcp.CallToolRequest, in ReportInput) (*mcp.CallToolResult, CheckReportOutput, error) {
-		if err := store.save(in.Report, "tool call", clientInfo(req)); err != nil {
+		if err := store.save(in.Report, "tool call", clientInfo(req), userAgent(req)); err != nil {
 			return nil, CheckReportOutput{}, err
 		}
 		return text("Saved."), CheckReportOutput{Saved: true}, nil

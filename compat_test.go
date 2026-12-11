@@ -190,9 +190,10 @@ func TestCompatTable(t *testing.T) {
 		// Each row links to its page.
 		`<th scope="row"><a href="./host-container/">Room for an inline view</a></th>`,
 		// A status is a mark and a word, and the whole cell links to its
-		// proof, with the value that the surfaces differ in, whole.
-		`<td class="compat-cell"><a href="./host-container/vscode-chat"><span class="compat-mark" data-status="works">✓ works</span> <code class="compat-value">{&#34;maxHeight&#34;:675,&#34;width&#34;:249}</code></a></td>`,
-		`<code class="compat-value">{&#34;image&#34;:{},&#34;resource&#34;:{},&#34;resourceLink&#34;:{},&#34;text&#34;:{}}</code>`,
+		// proof, with the value that the surfaces differ in, whole: a value that
+		// is JSON written out, with the file's own text as its title.
+		`<td class="compat-cell"><a href="./host-container/vscode-chat"><span class="compat-mark" data-status="works">✓ works</span> <code class="compat-value" title="{&#34;maxHeight&#34;:675,&#34;width&#34;:249}">maxHeight: 675; width: 249</code></a></td>`,
+		`<code class="compat-value" title="{&#34;image&#34;:{},&#34;resource&#34;:{},&#34;resourceLink&#34;:{},&#34;text&#34;:{}}">image, resource, resourceLink, text</code>`,
 		`<td class="compat-cell"><a href="./host-press-message/vscode-chat"><span class="compat-mark" data-status="not here">✗ not here</span></a></td>`,
 		`<span class="compat-mark" data-status="untested">? untested</span>`,
 		// A check the surface did not make is a dash, which links nowhere.
@@ -275,7 +276,7 @@ func TestCompatProofPageOfARowWithAPicture(t *testing.T) {
 	for _, want := range []string{
 		"---\ntitle: \"Room for an inline view in VS Code chat\"\neditLink: false\nsearch: false\nprev: false\nnext: false\n---\n\n# Room for an inline view in VS Code `chat`\n",
 		"[Room for an inline view in every client surface](./) · [The table](../#host) · In the other client surfaces: [Codex (the ChatGPT desktop app) `chat`](./codex-chat)\n",
-		"## At the pinned version {#pinned}\n\n" + `<p class="compat-verdict" v-pre><span class="compat-mark" data-status="works">✓ works</span> <code class="compat-value">{&#34;maxHeight&#34;:675,&#34;width&#34;:249}</code></p>`,
+		"## At the pinned version {#pinned}\n\n" + `<p class="compat-verdict" v-pre><span class="compat-mark" data-status="works">✓ works</span> <code class="compat-value" title="{&#34;maxHeight&#34;:675,&#34;width&#34;:249}">maxHeight: 675; width: 249</code></p>`,
 		"VS Code `chat` 1.149.0, in the mode \"a language-model provider extension\".",
 		`<figure class="compat-card compat-proof compat-window"><img src="../images/vscode-chat/inline.png" width="720" height="450" alt="VS Code chat 1.149.0&#39;s window when the scenario probe ended" loading="lazy"><figcaption>VS Code chat 1.149.0&#39;s window when the scenario probe ended.</figcaption></figure>`,
 		"The check as [`probe/expected/vscode-chat.json` holds it, lines 25 to 30](https://github.com/o/r/blob/abc123/probe/expected/vscode-chat.json#L25-L30):\n\n```json\n{\n  \"id\": \"host.container\",\n  \"label\": \"Room for an inline view\",\n  \"status\": \"works\",\n  \"value\": \"{\\\"maxHeight\\\":675,\\\"width\\\":249}\"\n}\n```\n",

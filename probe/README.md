@@ -50,6 +50,8 @@ HTTP at `/mcp`, answers the view's fetch and picture at `/probe/ping` and
 handler. The page declares it in its `_meta.ui.csp`, under `connectDomains`
 and `resourceDomains`, and tries a fetch and a picture there. The showcase
 declares it under `resourceDomains` alone, and draws the landscape from it.
+Over HTTP the server logs every request to stderr, which `-quiet` turns off
+([The request log](#the-request-log)).
 
 ## The view
 
@@ -134,9 +136,9 @@ the person saw:
 | Step | What the person does, and is asked |
 |---|---|
 | Pictures | nothing: the check draws the same picture from four sources, as the showcase does, and shows each drawn or blocked |
-| Full screen | presses Open full screen; did the app fill the window? |
+| Full screen | presses Open full screen; did the app fill the window (`filled`), open in a side pane or tab (`side_pane`), open in a new window (`new_window`), do something else (`other`), or nothing (`nothing`)? The summary shows a side pane, a tab and a new window as partly working, because the app opened but did not fill the window |
 | Writing in the chat | presses Send a hello; was it sent, did the app ask first, was it left in the message box, or not to be seen? |
-| Telling the model something | the check tells the model a word with `ui/update-model-context`, then asks the model for it in the best way the app allows: Ask the model for me sends the question as a message (`ui/message`), where the app sends one for a view and the hello was not lost; else Copy the question puts it on the clipboard to paste; else the person types it. Did the model know the word? The way it was asked is `answers.context_via`, and the press is `presses.ask_model` or `presses.copy_question` |
+| Telling the model something | the check tells the model a word with `ui/update-model-context`, then asks the model for it in the best way the app allows: Ask the model for me sends the question as a message (`ui/message`), where the app sends one for a view and the hello was not lost; else Copy the question puts it on the clipboard to paste; else the person types it. The person then types the word the model answered into the check, which compares it with the word it told the model: a match is the answer `knew`, and a button says the model did not know or had no word (`not_known`). The check never shows the word, because an app may give the model the view's text along with a message, and the model would then know the word without `ui/update-model-context`. The way it was asked is `answers.context_via`, and the press is `presses.ask_model` or `presses.copy_question` |
 | Copy and paste | presses Copy a word and pastes it into the check, which compares it |
 | Opening a page | presses Open example.com; did a page open, was the person asked first, or did nothing happen? |
 
@@ -153,19 +155,64 @@ The check saves its report as the person goes: once its own checks are done,
 after each press and answer, and when the page is hidden. So an unfinished run
 still counts. The page tells the person so, and Send the result marks the run
 as complete. A report is the host-report shape with the person's answers
-(`answers`), the furthest step they reached, the browser's user agent, and a
-`run_id`; it holds no conversation and nothing about an account. It is saved
-in two ways, and the way that worked is part of the report (`delivery`):
+(`answers`), the furthest step they reached (`reached`), a `run_id`, the
+revision of the check that made it (`probe.check_revision`), and what the view
+saw of where it runs (`client`, [What tells a client apart](#what-tells-a-client-apart)).
+It holds no conversation and nothing about an account: of the host's context
+it keeps the display modes, the room, the theme, the platform, the host's
+identifier and the device's capabilities, and not the locale, the time zone or
+the tool call. It is saved in two ways, and the way that worked is part of the
+report (`delivery`):
 
 - as a call of `client_check_report`, which the host passes on to the server;
 - where the host does not pass that on, posted to `/probe/report` at the
   server's own address, which the page declares in its policy.
 
 The server keeps one file a run, `<run_id>.json`, in the folder `-reports`
-names, and each save of the run replaces it. The file holds the client's name
-and version from the connection beside the report. A report that comes by post
-has no connection, so `client_check` hands the page a key, which the page puts
-in its report and the server matches with the connection that opened it.
+names, and each save of the run replaces it. The file holds, beside the report,
+the client's name, title and version from the connection (`client`) and the
+`User-Agent` of the client's HTTP request (`client_user_agent`), cut to 300
+characters. A report that comes by post has no connection, so `client_check`
+hands the page a key, which the page puts in its report and the server matches
+with the connection that opened it.
+
+The check has a revision, `CHECK_REVISION` in `guided.html`, which every report
+carries. Raise it when a change alters what an answer means, and give the step
+that it alters the new number as its `since` in `STEPS`: the results then leave
+that step's answers from an earlier check out of the count. Revision 2 is the
+first, and the step that tells the model something has `since: 2`, because the
+check before it showed the word, so the model could know the word from the
+view's text alone. A report without a revision is from before that.
+
+### What tells a client apart
+
+No one field says which app a report came from. An app's web page and its
+desktop app may give the same name and version in the MCP connection and in
+`ui/initialize`, and a version such as 1.0.0 may stay the same for months. So a
+report keeps every field that helps, and the results read a client from them in
+this order:
+
+| What | Where it comes from | What it tells, and what it cannot |
+|---|---|---|
+| The app's name | `hostInfo.name` of `ui/initialize`, else the `title` or `name` of the connection's `clientInfo` | The name the app gives itself. The same on every surface of an app. |
+| The shell the view runs in | the view's own `navigator.userAgent` | A desktop app's shell names the app and its version beside the browser, such as `Code/1.106.2`, and an Electron shell names Electron too; an Android or iOS web view is a mobile app. A desktop app built on the system's web view reports as a plain browser. A browser that names itself beside Chrome, and that `engineProducts` in `check_identity.go` does not list, would be read as a desktop app. |
+| The host's platform | `hostContext.platform` of `ui/initialize`: `web`, `desktop` or `mobile` | The host's own word, where it gives one. |
+| The page around the view | `location.ancestorOrigins` in the view, kept as the last two parts of each host, or the scheme alone when it is not a web address | A web address around a view in a browser is the app's web page. Firefox does not give it. |
+| The host's identifier | `hostContext.userAgent` | Shown, not read: the specification calls it the host application's identifier and gives it no form. |
+| The MCP client's `User-Agent` | the HTTP request of the call that saved the report, or that opened the check | Shown, not read. It may be the app on the person's machine or its vendor's service, which connects for every surface alike. |
+
+The surface is `desktop app` for a shell that names its app, `mobile app` for a mobile
+web view, else what the host's platform says, else `web` or `mobile web` for a
+view in a browser whose page around it has a web address, or that runs in
+Firefox. Where none of these holds, the surface is not known, and the results
+say so. A desktop app's version is its own from the shell, to its second
+number; no other surface has a version in its name.
+
+The report also keeps `client.brands`, `client.mobile`, `client.platform`,
+`client.touch_points`, `client.coarse_pointer`, `client.hover` and
+`client.standalone`, the browser's own hints about the device, and
+`client.frame_site`, the site of the view's frame. The results show
+`frame_site` and read none of the others yet.
 
 The client check is there only when the server runs with `-guided`, so the
 harness's runs list the tools they always did:
@@ -204,17 +251,168 @@ check.example.org {
 The server has no sign-in: anyone with the address can run the check, and every
 run adds a file of at most 256 KiB to the reports folder.
 
+### The request log
+
+Over HTTP the server logs every request to stderr, one JSON object a line, so
+`docker logs` shows what each client did. It logs the requests that `/mcp`
+refuses and the ones for an address it does not serve too, because those say
+what a client expected. Over stdio it logs nothing.
+
+| Flag | Default | What it does |
+|---|---|---|
+| `-quiet` | off | writes no request log, only the line that says the server started |
+| `-log-bodies` | off | also logs every JSON-RPC body in full, the requests (`request_body`) and the answers of `/mcp` (`answer_body`, its first MiB). This exposes tool arguments and results, resource contents and whatever else a client sends, so use it only on a server of your own that no one else reaches |
+
+The lines, by their `msg`:
+
+| `msg` | When | What it holds |
+|---|---|---|
+| `start` | the server starts | `addr`, the path it serves MCP at (`mcp`), `listed`, `guided`, `log_bodies`, the page's build (`page_build`), and the server's `version` and `revision`, the SDK's version (`sdk`) and Go's (`go`) where the binary knows them |
+| `request` | a request ends | everything below |
+| `stream opened` | the server starts to answer with an event stream, for `GET /mcp` and for a POST | the request's number `n`, `method`, `path`, `client`, `user_agent`, `session`, and the methods of a POST's messages (`rpc_methods`) |
+| `handled` | the server handled a message whose request had ended: a notification, or a call whose client went away | `method`, `id`, `session`, and the answer's fields below |
+| `server sent` | the server sent the client a request or a notification | `method`, `session`, `duration_ms`, and `error` when it failed |
+| any other, with `"from":"sdk"` | the SDK reports an event of its own, such as `server session connected` and `server session disconnected` | what the SDK gives, with `session` in place of the session's id |
+
+A `request` line holds:
+
+- `n`, a number that the request shares with its `stream opened` line; `method`, `path`, `proto`, `status`, `duration_ms` and `bytes`, the length of the answer;
+- `query_names`, the names of the query's parameters. A value is never logged, because it may be a session id or a credential;
+- `client`, the first address in `X-Forwarded-For`, else the connection's own; and the headers `user_agent`, `origin`, `accept`, `content_type` and `mcp_protocol_version`;
+- `session`, the first 8 characters of the SHA-256 of `Mcp-Session-Id`, which follows a client through its requests; `session_new` on the answer that gave the id; `session_unknown` when the client named a session that the server does not have;
+- `body_bytes`, and `body_error` when a POST's body is not JSON or not JSON-RPC, which says why;
+- `rpc`, the body's JSON-RPC messages. Each has its `kind` (`request`, `notification` or `response`), `method` and `id`. `initialize` has the client's `client_name` and `client_version`, the `asked_version`, the names of its `capabilities`, and its `extensions` whole, where `io.modelcontextprotocol/ui` is what turns MCP Apps on. `tools/call` has the `tool`, and `resources/read` the `uri`;
+- in each message, the server's answer: `handled`, whether the message reached a method of the server; `negotiated_version` for `initialize`; `is_error` for a tool's result; and `error_code` and `error_message` for a JSON-RPC error;
+- `answer`, `json` or `event-stream` or another content type; and for an event stream `stream`, with the number of `events` and of `comments` written, and `ended_by`: `client` when the client went away, `server` when the server finished;
+- `reason`, the text the server answered with a status of 400 or more.
+
+The check's page tells a person that it saves no conversation and nothing about
+their account, and the log keeps to that. It never holds:
+
+- `Mcp-Session-Id`, `Authorization`, `Cookie`, or any header but the ones named above;
+- a tool's arguments or its result, a resource's contents, or the text of any message;
+- the text of an error of `tools/call`, which may repeat an argument. Its code is logged;
+- a body that is not JSON-RPC. The line holds its length and why it could not be read.
+
+It does hold the address a request came from, the client's `User-Agent`, and
+what a client says of itself in `initialize`.
+
+When a client does not connect, read its lines by `client` or `session`:
+
+| What the log shows | What it means |
+|---|---|
+| no line at all | the client never reached the server: look at the address, DNS, TLS and the reverse proxy's own log |
+| `GET /sse` or `POST /messages` with 404 | the client wants the HTTP+SSE transport, which the server does not serve. Choose streamable HTTP in the client, with the address ending in `/mcp` |
+| `GET /.well-known/oauth-protected-resource` or `/.well-known/oauth-authorization-server` with 404 | the client looks for a sign-in, and the server has none. A client that stops here must be told the server needs no authentication |
+| `OPTIONS /mcp` with 405 and an `origin` | a web page calls the server from a browser and asks first whether it may. The server gives no such permission, so that page cannot connect |
+| `POST /mcp` with 400 and the reason `Accept must contain both 'application/json' and 'text/event-stream'` | the client does not take an event stream as an answer |
+| 403 and the reason `Forbidden: invalid Host header` | the request came over the machine's loopback address with another host's name, which the SDK refuses. Let the reverse proxy reach the server over a network address, as a Compose network gives |
+| 400 and the reason `Bad Request: Unsupported protocol version` | the client's `MCP-Protocol-Version` header names a version that the server does not speak |
+| `initialize` with 200, and no later line with its `session` | the client dropped the connection after the handshake. Compare `asked_version` with `negotiated_version`, and look at what it asked in `capabilities` |
+| `initialize` whose `extensions` lack `io.modelcontextprotocol/ui` | the client did not say that it shows MCP Apps views, so it opens none |
+| `initialize` and `tools/list`, and no `tools/call` | the client connected, and its model did not call a tool |
+| `session_unknown` with 404 | the client kept a session from before the server restarted. The server keeps sessions in memory. A client that does not start a new session after a 404 stays broken until it is connected again |
+| `GET /mcp` streams with `"ended_by":"client"` after the same `duration_ms` each time | the client's read timeout, or that of a proxy between. The server writes one comment when the stream opens and nothing while it has nothing to send |
+| a `stream opened` line and no `request` line with its `n` | the stream is still open: a client that listens, or a call that has no answer yet |
+| a message with `"handled":false` and a status of 400 or more | the server refused the message before any method saw it, and `reason` says why |
+| `error_code` -32602 on `tools/call` | the client called a tool that the server does not have; `tool` is the name it asked for |
+| `is_error` true | the tool ran and answered with an error, which the model is given |
+
 ### The results
 
 The server adds up its reports at `/results.json`, and shows the same as a page
-at `/results`. The results are grouped by the client's name and version from
-the connection, the host the check met, and the month. A web app reports one
-version for months, so the month tells its results apart. For each group, they
-count the runs, the runs sent as complete, each row's statuses and each
-question's answers. They hold no run id, no browser, and no answer of a single
-person, which stay in the reports folder. They count the runs that left a note,
-but never show a note: free text may hold what a person did not mean to
-publish, so notes stay in the reports folder too.
+at `/results`. The page opens with a comparison: a row for each step of the
+check and for each row the check measures by itself, and a column for each
+client the reports tell apart. Under it, each client has a section with, for
+each step, what people saw beside what the app answered to the press and what
+the check measured, the runs, the dates, the check's revisions, and the strings
+the client was told apart by. The page runs no script and loads nothing.
+
+A status is a mark and a word, as on the site's compatibility pages: ✓ works,
+~ partly, ✗ not here or fails, ? untested. An answer has the status the check
+rates it with, the third part of its option in `STEPS`: `good` is works,
+`partly` is partly, `bad` is fails. A step that the app does not offer to apps
+is not here. Every count is out of a number: for a step the runs that reached
+it in an app that offers it, for a measured row the runs that measured it.
+
+The results flag a step where the app's own answer and the person disagree:
+the app answered works to the press and the person's answer is rated less, or
+the app answered not here and the person saw it happen all the same. The row
+that holds the app's answer is `press.fullscreen`, `press.message`,
+`model_context`, `press.clipboard` or `press.link_own_scheme`.
+
+The words come from one place each. A step's title, its answers and their
+ratings are read from `STEPS` in `guided.html` when the server starts, and the
+ways the question reached the model from `VIA`. A measured row has the label
+that the harness's records give the same row
+([docs/agents/records.md](../docs/agents/records.md#host-rows)). A test fails
+when the page gives an answer or writes a row that has no label, and when a
+label differs from the record's.
+
+The results hold no run id, no person's whole user agent and no answer of a
+single person, which stay in the reports folder. Of the view's user agent they
+show the browser and its first number, the system's family and the shell, such
+as `Chrome 142 on Windows`. They count the runs that left a note, but never
+show a note: free text may hold what a person did not mean to publish.
+
+`/results.json` has the shape `mcp-client-tests/client-check-results`,
+`shape_version` 1:
+
+| Field | What it holds |
+|---|---|
+| `shape`, `shape_version`, `made_at` | the shape's name and version, and when the summary was made |
+| `check_revision` | the revision of the check that this server serves |
+| `steps` | the check's steps in order: `id`, `title`, `since` (the first revision whose answers count, when not every revision's do) and `answers`, each an `id`, the `label` the check shows and its `status` |
+| `rows` | the comparison's rows in order: `id`, `kind` (`step` or `measured`) and `label` |
+| `clients` | the results for each client, below |
+| `groups` | the same runs by client, host and month, in ids alone, below |
+
+A client in `clients`:
+
+| Field | What it holds |
+|---|---|
+| `id`, `label` | the client's name within these results, and its heading |
+| `name`, `surface`, `version`, `surface_from` | what the client was read as ([What tells a client apart](#what-tells-a-client-apart)), and which field the surface was read from; `surface` and `version` may be empty |
+| `runs`, `finished`, `notes` | the runs, the runs sent as complete, and the runs that left a note |
+| `first`, `last` | when the first and the last run were saved |
+| `check_revisions` | the `runs` for each `revision` of the check; revision 0 is a check from before reports carried one |
+| `seen` | the strings that tell the client apart: for each `field`, its `label` and its `values`, each a `value` and the `runs` that carried it; an empty `value` counts the runs that gave none |
+| `rows` | a row for each entry of the top-level `rows`, in the same order |
+
+A row of a client:
+
+| Field | What it holds |
+|---|---|
+| `id`, `kind`, `label` | as in the top-level `rows` |
+| `asked` | true where the outcomes are people's answers; false for a measured row, and for the pictures step, whose outcome the results make from the four pictures the check drew |
+| `of` | the number that the outcomes are out of |
+| `outcomes` | each answer or status that a run gave: `id`, `label`, `status` and `runs` |
+| `no_answer` | the runs that reached the step and gave no answer |
+| `not_offered` | the runs in which the app did not offer the step to apps |
+| `earlier_check` | the runs of a check before the step's `since`, which `of` leaves out |
+| `measured` | for a step, the rows the check measured for it, each a row of this shape |
+| `differs` | for a step, the disagreements: the `row` that holds the app's answer, its `row_label` and `row_status`, the person's `answer` and its `answer_label`, the `runs` that disagree, and `of`, the runs that hold both |
+
+A group in `groups`, which is what the results held before they had `clients`:
+`client` and `host` are the names and versions from the connection and from
+`ui/initialize`, and `month` is the month the runs were saved in, such as
+`2026-12`. `runs`, `finished`, `notes`, `first` and `last` are as for a client.
+`via` counts how the reports reached the server, `tool call` or `post`.
+`checks` and `presses` count each row's statuses, and `answers` each step's
+answers, by id.
+
+A change that adds a field keeps `shape_version`. A change after which a reader
+of version 1 would misread a field raises it.
+
+`testdata/reports/` holds seven made-up reports, which the tests count: one
+client on the web, the same from an earlier check, its desktop app, an editor
+and a phone app, with an unfinished run and several disagreements. To look at the
+page while you change it, serve a copy of them:
+
+```sh
+cp -r testdata/reports /tmp/reports
+go run . -http 127.0.0.1:8080 -listed http://127.0.0.1:8080 -guided -reports /tmp/reports
+```
 
 People's reports are not checked by anyone, so they stay apart from what the
 harness measures. To take them into this repository, fetch the results and

@@ -1,0 +1,99 @@
+{
+  "client": {
+    "name": "Example Editor",
+    "version": "1.106.2"
+  },
+  "client_user_agent": "node",
+  "report": {
+    "answers": {
+      "clipboard": "could_not",
+      "context": "knew",
+      "context_via": "typed",
+      "link": "opened",
+      "message": "sent"
+    },
+    "checks": {
+      "csp_image": {
+        "status": "works"
+      },
+      "csp_listed_img": {
+        "status": "not here"
+      },
+      "data_image": {
+        "status": "works"
+      },
+      "model_context": {
+        "status": "works"
+      },
+      "model_only_call": {
+        "status": "fails",
+        "value": "passed on"
+      },
+      "resources_read": {
+        "status": "works"
+      },
+      "result": {
+        "status": "works"
+      },
+      "tool_input": {
+        "status": "works"
+      },
+      "tools_call": {
+        "status": "works"
+      }
+    },
+    "client": {
+      "frame_site": "editor-webview:",
+      "mobile": false,
+      "parent_sites": [
+        "editor-webview:",
+        "editor-file:"
+      ],
+      "platform": "Linux",
+      "touch_points": 0,
+      "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ExampleEditor/1.106.2 Chrome/138.0.7204.251 Electron/37.7.0 Safari/537.36"
+    },
+    "finished": true,
+    "initialize": {
+      "host_capabilities": {
+        "message": {},
+        "openLinks": {},
+        "serverTools": {},
+        "updateModelContext": {}
+      },
+      "host_context": {
+        "availableDisplayModes": [
+          "inline"
+        ],
+        "displayMode": "inline"
+      },
+      "host_info": {
+        "name": "Example Editor",
+        "version": "1.106.2"
+      },
+      "protocol_version": "2026-01-26"
+    },
+    "presses": {
+      "clipboard": {
+        "note": "NotAllowedError",
+        "status": "not here"
+      },
+      "link_own_scheme": {
+        "status": "works"
+      },
+      "message": {
+        "status": "works"
+      }
+    },
+    "probe": {
+      "check_revision": 2,
+      "mode": "guided",
+      "name": "mcp-client-tests client check",
+      "version": "1.0.0"
+    },
+    "reached": 7,
+    "run_id": "33333333-cccc-4000-8000-000000000001"
+  },
+  "saved_at": "2026-12-07T11:11:00Z",
+  "via": "post"
+}

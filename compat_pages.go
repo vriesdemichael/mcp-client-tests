@@ -33,15 +33,24 @@ func external(url, class, text string) string {
 
 // verdict is a check's status as a mark and a word, in the colour of its
 // status, and its value when show is set and it has one. A value is never
-// cut: two values can differ in their last characters alone.
-func verdict(check record.ExpectedCheck, show bool) string {
+// cut: two values can differ in their last characters alone. When plain is
+// set, a value that is JSON is written out (plainValue), and the value as
+// the file holds it is the title of what is shown.
+func verdict(check record.ExpectedCheck, show, plain bool) string {
 	mark, known := compatMarks[check.Status]
 	if !known {
 		mark = "?"
 	}
 	text := `<span class="compat-mark" data-status="` + html.EscapeString(string(check.Status)) + `">` + html.EscapeString(mark+" "+string(check.Status)) + `</span>`
 	if show && check.Match != "status" && check.Value != "" {
-		text += ` <code class="compat-value">` + html.EscapeString(check.Value) + `</code>`
+		shown, title := check.Value, ""
+		if plain {
+			shown = plainValue(check.Value)
+		}
+		if shown != check.Value {
+			title = ` title="` + html.EscapeString(check.Value) + `"`
+		}
+		text += ` <code class="compat-value"` + title + `>` + html.EscapeString(shown) + `</code>`
 	}
 	return text
 }
@@ -49,12 +58,12 @@ func verdict(check record.ExpectedCheck, show bool) string {
 // cell is a table cell of a row in one expected file: its verdict, the
 // whole cell a link to its proof at href. A check the file does not hold is
 // a dash, and links nowhere.
-func cell(v compatVersion, row compatRow, show bool, href string) string {
+func cell(v compatVersion, row compatRow, show, plain bool, href string) string {
 	check, ok := v.checks[row.ID]
 	if !ok {
 		return `<td><span class="compat-none" title="no such check">–</span></td>`
 	}
-	return `<td class="compat-cell"><a href="` + html.EscapeString(href) + `">` + verdict(check, show) + `</a></td>`
+	return `<td class="compat-cell"><a href="` + html.EscapeString(href) + `">` + verdict(check, show, plain) + `</a></td>`
 }
 
 // differs reports whether the client surfaces that have a value in a row
@@ -89,7 +98,8 @@ func (s compatSite) table() string {
 	b.WriteString("Each status is a mark and a word, as the probe's view shows it: ✓ works, ~ partly, ✗ not here, ✗ fails or ? untested ([Statuses](../agents/records#statuses)). ")
 	b.WriteString("Each cell with a status links to its proof: the check as the expected file holds it and, for a row that the probe's card shows, the card as the client drew it. ")
 	b.WriteString("A dash (–) is a check that the client surface did not make. ")
-	b.WriteString("A row shows its values where the client surfaces that have one differ in it. Each row's page shows every value, and the row at the earlier versions.\n")
+	b.WriteString("A row shows its values where the client surfaces that have one differ in it. Each row's page shows every value, and the row at the earlier versions. ")
+	b.WriteString("A value that the expected file holds as JSON is written out as its names and items: `{\"image\":{},\"text\":{}}` reads `image, text`, and an object with nothing in it reads `" + plainEmptyObject + "`. The proof shows the check as the file holds it.\n")
 	for _, group := range s.groups {
 		fmt.Fprintf(&b, "\n## %s {#%s}\n\n", group.Title, group.ID)
 		b.WriteString(`<table class="compat-table" v-pre>` + "\n<thead><tr><th scope=\"col\">Row</th>")
@@ -101,10 +111,10 @@ func (s compatSite) table() string {
 			if row.Group != group {
 				continue
 			}
-			show := s.differs(row)
+			show, plain := s.differs(row), s.plainly(row)
 			b.WriteString(`<tr><th scope="row"><a href="./` + row.Slug + `/">` + html.EscapeString(row.Label) + `</a></th>`)
 			for _, column := range s.columns {
-				b.WriteString(cell(column, row, show, "./"+row.Slug+"/"+column.key()))
+				b.WriteString(cell(column, row, show, plain, "./"+row.Slug+"/"+column.key()))
 			}
 			b.WriteString("</tr>\n")
 		}
@@ -130,12 +140,13 @@ func (s compatSite) versionsTable(row compatRow, versions []compatVersion, ancho
 	var b strings.Builder
 	b.WriteString(`<table class="compat-versions" v-pre>` + "\n")
 	b.WriteString(`<thead><tr><th scope="col">Client surface</th><th scope="col">Status and value</th></tr></thead>` + "\n<tbody>\n")
+	plain := s.plainly(row)
 	for _, v := range versions {
 		href := "./" + v.key()
 		if anchor {
 			href += "#" + versionAnchor(v.Version)
 		}
-		b.WriteString(`<tr><th scope="row">` + s.column(v) + `</th>` + cell(v, row, true, href) + "</tr>\n")
+		b.WriteString(`<tr><th scope="row">` + s.column(v) + `</th>` + cell(v, row, true, plain, href) + "</tr>\n")
 	}
 	b.WriteString("</tbody>\n</table>\n")
 	return b.String()
@@ -221,7 +232,7 @@ func (s compatSite) proof(row compatRow, v compatVersion, level, anchor string) 
 		fmt.Fprintf(&b, "%s %s holds no such check ([its expected file](%s)).\n", surfaceName(v), markdownText(v.Version), s.fileURL(v.Path))
 		return b.String()
 	}
-	b.WriteString(`<p class="compat-verdict" v-pre>` + verdict(check, true) + "</p>\n\n")
+	b.WriteString(`<p class="compat-verdict" v-pre>` + verdict(check, true, s.plainly(row)) + "</p>\n\n")
 	fmt.Fprintf(&b, "%s %s, in the mode \"%s\".\n\n", surfaceName(v), markdownText(v.Version), markdownText(v.Mode))
 	place, onCard := s.places[row.ID]
 	card, hasCard := v.pictures[record.KeptCard]
