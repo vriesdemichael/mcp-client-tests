@@ -17,6 +17,11 @@ package main
 // a check's value names it, as the client's name and version at initialize
 // do. A version is the client's own fact, so moving it is accepting the
 // difference that the pin move makes, with the move as the reason (ADR-005).
+// The version at initialize may be that of a part of the client, which is not
+// the pin's version, as Codex's MCP client's is. Such a version moves with
+// the pin too: once the new version has run in FOLDER/out/<client>, move
+// writes the version that the run gave in place of the old one, when the
+// name beside it is the same (movePartVersion).
 // A FOLDER that keeps a history (FOLDER/history, record.HistoryFolder) gets
 // each expected file that moves, as it was, in the history of the old
 // version first. A FOLDER that keeps pictures (FOLDER/images) gets the
@@ -28,7 +33,8 @@ package main
 //
 // report judges each client that T moves, in every FOLDER/out that a run of
 // the moved clients left, against FOLDER/expected with the version moved as
-// move would move it. It writes O/passed and O/differed, a line
+// move would move it, the version of a part at initialize too. It writes
+// O/passed and O/differed, a line
 // "client old new branch" each, and the text of the pull requests:
 // O/pass.title and O/pass.md for the clients that passed in every folder, and
 // O/<client>.title and O/<client>.md for each client that differed.
@@ -242,12 +248,12 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 		return nil, err
 	}
 	keep, history := record.KeepsHistory(expectedDir), record.HistoryFolder(expectedDir)
-	var runs []record.FoundRecord
+	runs, err := movedRuns(folder, move)
+	if err != nil {
+		return nil, err
+	}
 	var config record.Config
 	if record.KeepsImages(expectedDir) {
-		if runs, err = movedRuns(folder, move); err != nil {
-			return nil, err
-		}
 		if config, err = folderConfig(expectedDir); err != nil {
 			return nil, err
 		}
@@ -265,21 +271,22 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 		if expected.Client != move.Pin.Client {
 			continue
 		}
+		// The new version's run of this surface, where it has run.
+		var run *record.FoundRecord
 		if expected.Version != move.Old {
 			fmt.Fprintf(os.Stderr, "%s expects %s %s, not the pin %s, so its version stays and the run will show it\n", file, expected.Client, expected.Version, move.Old)
 		} else {
+			for i := range runs {
+				if runs[i].Record.Client == expected.Client && runs[i].Record.Surface == expected.Surface && runs[i].Record.Version == move.New {
+					run = &runs[i]
+				}
+			}
 			if keep {
 				// The old version's results, as they were reviewed.
 				changes = append(changes, fileChange{Path: record.HistoryPath(history, expected.Client, expected.Version, expected.Surface), Content: content})
 			}
 			if record.KeepsImages(expectedDir) {
-				// The pictures of the new version's run, where it has run.
-				var run *record.FoundRecord
-				for i := range runs {
-					if runs[i].Record.Client == expected.Client && runs[i].Record.Surface == expected.Surface && runs[i].Record.Version == move.New {
-						run = &runs[i]
-					}
-				}
+				// The pictures of the new version's run.
 				moved, err := movedPictures(expectedDir, expected.Client, expected.Surface, expected.Version, keep, run, config)
 				if err != nil {
 					return nil, err
@@ -288,6 +295,9 @@ func movedExpected(folder string, move pinMove) ([]fileChange, error) {
 			}
 		}
 		moveExpectedVersion(&expected, move.Old, move.New)
+		if run != nil {
+			movePartVersion(&expected, run.Record)
+		}
 		encoded, err := json.MarshalIndent(expected, "", "  ")
 		if err != nil {
 			return nil, err
@@ -352,6 +362,52 @@ func replaceVersion(value, old, new string) string {
 	return out.String()
 }
 
+// initializeCheck is the check whose value is the name and the version that
+// the client gives at initialize, with a space between them (record/record.go).
+const initializeCheck = "connection.initialize"
+
+// movePartVersion writes, in an expected file whose version is the run's, the
+// version that the run gave at initialize in place of the expected one, and
+// says what it replaced with what. It does so only when the two values give
+// the same name and each ends in a version, and the check's status is the
+// same: the client then names the version of a part of it, which moves with
+// the pin as the pin's own version does. Another name, another status, or a
+// check that is compared by status stays as it is, for the run to be judged
+// by.
+func movePartVersion(expected *record.Expected, got record.Record) (old, new string, moved bool) {
+	if expected.Client != got.Client || expected.Surface != got.Surface || expected.Version != got.Version {
+		return "", "", false
+	}
+	at := slices.IndexFunc(expected.Checks, func(c record.ExpectedCheck) bool { return c.ID == initializeCheck })
+	gave := slices.IndexFunc(got.Checks, func(c record.Check) bool { return c.ID == initializeCheck })
+	if at < 0 || gave < 0 {
+		return "", "", false
+	}
+	want, have := &expected.Checks[at], got.Checks[gave]
+	if want.Match == "status" || want.Status != have.Status || !sameNameOtherVersion(want.Value, have.Value) {
+		return "", "", false
+	}
+	old, want.Value = want.Value, have.Value
+	return old, have.Value, true
+}
+
+// sameNameOtherVersion says whether a and b are each a name and a version,
+// with the same name and another version: "codex-mcp-client 0.174.0" and
+// "codex-mcp-client 0.176.0-alpha.10". A version is the value's last word,
+// and starts with a digit.
+func sameNameOtherVersion(a, b string) bool {
+	split := func(value string) (name, version string, ok bool) {
+		i := strings.LastIndex(value, " ")
+		if i <= 0 || i+1 >= len(value) || !isDigit(value[i+1]) {
+			return "", "", false
+		}
+		return value[:i], value[i+1:], true
+	}
+	nameA, versionA, okA := split(a)
+	nameB, versionB, okB := split(b)
+	return okA && okB && nameA == nameB && versionA != versionB
+}
+
 // A folderRun is what a run of one moved client left in a consumer folder.
 type folderRun struct {
 	Folder string
@@ -368,10 +424,18 @@ type folderRun struct {
 	// something in the client.
 	Drift  []string
 	Matrix string
+	// Parts are the versions of a part of the client that moved with the
+	// pin, each as "old -> new", once.
+	Parts []string
+	// PartsVerdict says that the client's exit code of 1 is its verdict on
+	// the versions in Parts and on nothing else. The client's container
+	// judged the run against the expected files as they were before the run
+	// gave those versions, so they are all it found to differ.
+	PartsVerdict bool
 }
 
 func (r folderRun) passed() bool {
-	return r.Records > 0 && len(r.Differences) == 0 && (r.Exit == "" || r.Exit == "0")
+	return r.Records > 0 && len(r.Differences) == 0 && (r.Exit == "" || r.Exit == "0" || r.PartsVerdict)
 }
 
 // A driftVerdict is one moved client's runs, in every folder.
@@ -390,7 +454,8 @@ func (v driftVerdict) passed() bool {
 }
 
 // judgeDrift reads what a run of a moved client left in folder/out and judges
-// it against folder/expected, with the version moved.
+// it against folder/expected, with the version moved, and the version of a
+// part that the run gave at initialize (movePartVersion).
 func judgeDrift(folder string, move pinMove) (folderRun, error) {
 	run := folderRun{Folder: folder}
 	client := move.Pin.Client
@@ -404,7 +469,22 @@ func judgeDrift(folder string, move pinMove) (folderRun, error) {
 	}
 	run.Records = len(found)
 	expectedDir := filepath.Join(folder, "expected")
-	differences, err := judgeAdjusted(expectedDir, found, func(e *record.Expected) { moveExpectedVersion(e, move.Old, move.New) })
+	// What the client's container found to differ and the report does not:
+	// one difference for each surface whose part's version moved.
+	var parts []record.Difference
+	differences, err := judgeAdjusted(expectedDir, found, func(e *record.Expected, got record.Record) {
+		pinned := e.Version == move.Old
+		moveExpectedVersion(e, move.Old, move.New)
+		if !pinned {
+			return
+		}
+		if old, new, moved := movePartVersion(e, got); moved {
+			parts = append(parts, record.Difference{Client: got.Client, Surface: got.Surface})
+			if part := old + " -> " + new; !slices.Contains(run.Parts, part) {
+				run.Parts = append(run.Parts, part)
+			}
+		}
+	})
 	if err != nil {
 		return run, err
 	}
@@ -424,6 +504,13 @@ func judgeDrift(folder string, move pinMove) (folderRun, error) {
 	}
 	if log, err := os.ReadFile(filepath.Join(logs, client+".log")); err == nil { //nolint:gosec // the action's own file
 		run.Lines = whyLines(log)
+		// The container ends with 1 for a difference, and for a driver or a
+		// run that failed, which the log's lines tell apart. Its verdict is
+		// on the parts' versions alone when it counted as many differences
+		// as there are parts that moved, in their surfaces, and the log
+		// gives no other reason.
+		run.PartsVerdict = run.Exit == "1" && len(parts) > 0 && len(run.Differences) == 0 && len(run.Lines) == 0 &&
+			hasLine(log, record.Summary(parts, len(found)))
 	}
 	if run.Drift, err = filepath.Glob(filepath.Join(out, "drift-*")); err != nil {
 		return run, err
@@ -457,6 +544,18 @@ func whyLines(log []byte) []string {
 		}
 	}
 	return lines
+}
+
+// hasLine says whether a client's Compose log holds line as a whole line.
+func hasLine(log []byte, line string) bool {
+	scanner := bufio.NewScanner(bytes.NewReader(log))
+	scanner.Buffer(make([]byte, 64<<10), 4<<20)
+	for scanner.Scan() {
+		if strings.TrimSpace(composePrefix.ReplaceAllString(scanner.Text(), "")) == line {
+			return true
+		}
+	}
+	return false
 }
 
 // driftReport judges every client that toPath moves and writes the verdict
@@ -548,7 +647,7 @@ const checksNote = "The workflow opened this pull request with its own token, an
 
 func passBody(passed, differed []driftVerdict, folders []string, runURL string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "The drift check tried each client's newest release in place of its pin, with the harness's own consumer folders (%s). These clients measured what their expected files hold, apart from the client's version:\n\n", codeList(folders))
+	fmt.Fprintf(&b, "The drift check tried each client's newest release in place of its pin, with the harness's own consumer folders (%s). These clients measured what their expected files hold, apart from the client's version and the version of a part that the client gives at `initialize`:\n\n", codeList(folders))
 	b.WriteString("| Client | Pin | Release tried |\n|---|---|---|\n")
 	for _, v := range passed {
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", v.Move.Pin.Name, v.Move.Old, v.Move.New)
@@ -561,6 +660,9 @@ func passBody(passed, differed []driftVerdict, folders []string, runURL string) 
 		fmt.Fprintf(&b, " In %s it writes each moved client surface's pictures from the drift run, and keeps the old ones in the history.", codeList(images))
 	}
 	b.WriteString("\n\n")
+	if parts := partsOf(passed); len(parts) > 0 {
+		fmt.Fprintf(&b, "At `initialize` a client may give the version of a part of it, which is not the pin's version. That version moves with the pin when the name beside it stays the same, so this pull request writes what the run gave: %s.\n\n", strings.Join(parts, "; "))
+	}
 	if runURL != "" {
 		fmt.Fprintf(&b, "The run: %s\n\n", runURL)
 	}
@@ -574,6 +676,23 @@ func passBody(passed, differed []driftVerdict, folders []string, runURL string) 
 	b.WriteString("A release that carries this change says in its note's `## Checks` section that these client versions changed, because a consumer accepts its expected files again for them (ADR-008).\n\n")
 	b.WriteString(checksNote + " The drift run above ran these clients with these files. To run the checks as well, close the pull request and reopen it.\n")
 	return b.String()
+}
+
+// partsOf are the versions of a part that moved with the pins of verdicts,
+// each once, as "Client: `old` to `new`".
+func partsOf(verdicts []driftVerdict) []string {
+	var parts []string
+	for _, v := range verdicts {
+		for _, run := range v.Runs {
+			for _, part := range run.Parts {
+				old, new, _ := strings.Cut(part, " -> ")
+				if text := fmt.Sprintf("%s: `%s` to `%s`", v.Move.Pin.Name, old, new); !slices.Contains(parts, text) {
+					parts = append(parts, text)
+				}
+			}
+		}
+	}
+	return parts
 }
 
 // The most of a matrix and of a list of differences a pull request's text
