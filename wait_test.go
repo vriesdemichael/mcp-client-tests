@@ -164,6 +164,40 @@ func TestWaitForAViewCallFailsWhenItNeverSettles(t *testing.T) {
 	}
 }
 
+// A driver asks the binary whether the model's newest request held any of
+// the server's tools, offered or named as held back, before a scenario.
+func TestServerToolsInTheNewestRequest(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "model.jsonl")
+	lines := []string{
+		`{"tools":["bash","notes-show"]}`,
+		`{"tools":["bash","tool_search_tool"]}`,
+	}
+	write := func() {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	if n := serverToolsInNewestRequest(path, "notes"); n != 0 {
+		t.Errorf("the newest request holds no tool of the server, counted %d", n)
+	}
+	lines = append(lines, `{"tools":["bash","tool_search_tool"],"deferred":["notes-show","notes-list","problems"]}`)
+	write()
+	if n := serverToolsInNewestRequest(path, "notes"); n != 2 {
+		t.Errorf("two tools of the server are held back, counted %d", n)
+	}
+	lines = append(lines, `{"tools":["mcp__notes__show","Bash"]}`)
+	write()
+	if n := serverToolsInNewestRequest(path, "notes"); n != 1 {
+		t.Errorf("one tool of the server is offered, counted %d", n)
+	}
+	if n := serverToolsInNewestRequest(filepath.Join(t.TempDir(), "none.jsonl"), "notes"); n != 0 {
+		t.Errorf("a log that does not exist holds no request, counted %d", n)
+	}
+}
+
 // A driver asks the binary how many requests the model has had, and waits
 // for one more, rather than reading the model's log itself (ADR-009).
 func TestWaitForRequestsToTheModel(t *testing.T) {
