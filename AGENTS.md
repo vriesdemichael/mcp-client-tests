@@ -124,6 +124,7 @@ A client needs these pieces. Each one names where it goes.
 | `docs/assumptions.md` | every assumption, with its status |
 | `release.go` | the release commands: checking the notes, writing a release's text and its Compose file with the image's digest |
 | `.github/workflows/release.yml` | the release, made when a version tag `vX.Y.Z` on main is pushed: the image on GHCR and the GitHub release |
+| `.github/workflows/released.yml` | the newest release run once a day as a consumer runs it: the action at the release's tag, with `example/` as the tag holds it |
 | `.github/workflows/image.yml` | the image built without pushing it, on pull requests that change what it is built from |
 | `.github/workflows/rounds.yml`, `.github/rounds-summary.sh` | the nightly rounds: both folders run in every client several times from main, and the summary that counts the rounds that passed and compares them with `stability` |
 | `.github/workflows/drift.yml` | the drift check, once a week: each client's newest release run in the example server, and the pull requests that move the pins |

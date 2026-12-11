@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -188,5 +189,27 @@ func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The daily run of the newest release names its tag twice, because `uses:`
+// takes no expression: the tag it checks out and the action's ref must be
+// the same release.
+func TestTheDailyRunNamesOneRelease(t *testing.T) {
+	t.Parallel()
+	source, err := os.ReadFile(filepath.Join(".github", "workflows", "released.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkedOut := regexp.MustCompile(`(?m)^  RELEASE: (\S+)$`).FindSubmatch(source)
+	action := regexp.MustCompile(`(?m)^\s+uses: vriesdemichael/mcp-client-tests@(\S+)$`).FindSubmatch(source)
+	if checkedOut == nil || action == nil {
+		t.Fatal("released.yml names no env.RELEASE or no ref of the action")
+	}
+	if string(checkedOut[1]) != string(action[1]) {
+		t.Errorf("released.yml checks out %s and runs the action at %s; both must name the newest release", checkedOut[1], action[1])
+	}
+	if !regexp.MustCompile(`^v\d+\.\d+\.\d+$`).Match(action[1]) {
+		t.Errorf("the action's ref is %s, which is not a release tag", action[1])
 	}
 }
