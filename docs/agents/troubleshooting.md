@@ -14,6 +14,7 @@ These lines start with `client:` and stop the run before the client starts.
 | `scenario <name> holds ${NAME}, which no -var fills` | A variable is used and `CLIENTTESTS_VAR_NAME` is not set. | Set it in `clienttests.env` ([consumer-folder.md](consumer-folder.md#clienttestsenv)), or add a `needs` that skips the scenario when its data is missing. |
 | `-var NAME: a value may not hold quotes, backslashes or control characters` | A variable's value would break the JSON it lands in. | Use a value without those characters, such as an id. |
 | `CLIENTTESTS_RELAY names no relay: ...` | The client's container was started without the harness's `compose.yaml`. | Run with both Compose files, the harness's first ([running.md](running.md#run-one-client)). |
+| `what an earlier run left in /tmp cannot be removed, so start a new container, with docker compose up --force-recreate: ...` | The container ran before, and a file of that run in its `/tmp` could not be removed. The line ends with the file and the reason. A client that starts with the earlier run's profile does not measure what a first run does, so the run stops. | Add `--force-recreate` to the `up` command, or run `down` first ([running.md](running.md#run-one-client)). |
 
 ## Fetching the client
 

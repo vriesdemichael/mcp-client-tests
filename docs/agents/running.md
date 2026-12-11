@@ -41,6 +41,8 @@ docker compose --project-directory tests/clients -p clienttests-vscode \
 
 `down` keeps the cache volume. `down -v` removes it, and the next run downloads the client again.
 
+To run the client again, give the same `up` command again, with or without a `down` in between. Without one, Compose starts the container that exists, which still holds the files of the earlier run. The client's container therefore empties its `/tmp` when a run starts, where the client keeps its profile and its temporary files, and gives the client a new home there. So the client starts every run as it does the first time, and a second run measures what the first did.
+
 ## Run several clients
 
 Run each client in its own project. Projects share nothing, so they can run at the same time:

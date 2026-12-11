@@ -34,6 +34,11 @@ const (
 	// varPrefix starts a variable that fills ${NAME} in the scenarios, as
 	// -var NAME=value does for run.
 	varPrefix = "CLIENTTESTS_VAR_"
+	// scratchDir is where a client and its driver keep what they write
+	// besides the run's folder: the client's profile, its temporary files
+	// and the display's lock. It is the container's own, and a run starts
+	// with it empty.
+	scratchDir = "/tmp"
 )
 
 func runClientService(args []string) (verdict int) {
@@ -202,10 +207,17 @@ func varsOf(environ []string) map[string]string {
 }
 
 // drive runs the client's driver from the harness and returns its exit code,
-// passing on the signal that stops the project.
+// passing on the signal that stops the project. The driver starts in a home
+// that is new, $HOME: a container that ran before, which `docker compose up`
+// starts again, gives the client nothing of the earlier run.
 func drive(client, dir, version string) int {
+	home, err := newHome(scratchDir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "client:", err)
+		return 1
+	}
 	driver := exec.Command("sh", filepath.Join(harnessDir, client, "entrypoint.sh"))
-	driver.Env = append(os.Environ(), "CLIENTTESTS_CLIENT_DIR="+dir, "CLIENTTESTS_CLIENT_VERSION="+version)
+	driver.Env = append(os.Environ(), "HOME="+home, "CLIENTTESTS_CLIENT_DIR="+dir, "CLIENTTESTS_CLIENT_VERSION="+version)
 	driver.Stdout, driver.Stderr = os.Stdout, os.Stderr
 	if err := driver.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, "client:", err)
@@ -227,6 +239,19 @@ func drive(client, dir, version string) int {
 		return 1
 	}
 	return 0
+}
+
+// newHome empties scratch, where an earlier run in this container left its
+// client's profile, its temporary files and its display's lock, and makes
+// the home in it that the driver and the client start with. A client that
+// finds a profile is not the client a person installs: Codex opens the last
+// conversation again, with its view.
+func newHome(scratch string) (string, error) {
+	if err := emptyFolder(scratch); err != nil {
+		return "", fmt.Errorf("what an earlier run left in %s cannot be removed, so start a new container, with docker compose up --force-recreate: %w", scratch, err)
+	}
+	home := filepath.Join(scratch, "home")
+	return home, os.Mkdir(home, 0o755)
 }
 
 // emptyFolder removes what dir holds, and not dir, which is a mount.

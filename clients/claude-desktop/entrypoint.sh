@@ -3,7 +3,8 @@
 # root-owned folder, naming the gateway and the server under test. Then, as
 # tester: the scripted model, a display, a keyring, the app and the driver.
 # The app is in $CLIENTTESTS_CLIENT_DIR, where clienttests fetch unpacked its
-# .deb; su keeps the environment.
+# .deb; su keeps the environment but HOME, which is given again: the home that
+# clienttests made new for this run.
 set -e
 install -d -o root -g root -m 755 /etc/claude-desktop
 node -e '
@@ -26,8 +27,8 @@ console.log(JSON.stringify({
     toolPolicy: Object.fromEntries(tools.map((t) => [t, "allow"])) }],
 }, null, 2));' > /etc/claude-desktop/managed-settings.json
 chmod 644 /etc/claude-desktop/managed-settings.json
-# The run's folder is tester's for the run, so that the driver can write
-# there and no one else. clienttests gives it to the consumer's user when the
-# run ends.
-chown tester /out
-exec su tester -s /bin/sh -c "sh /harness/claude-desktop/driver.sh"
+# The home and the run's folder are tester's for the run, so that the driver
+# can write there and no one else. clienttests gives the run's folder to the
+# consumer's user when the run ends.
+chown tester "$HOME" /out
+exec su tester -s /bin/sh -c "HOME=$HOME exec sh /harness/claude-desktop/driver.sh"
