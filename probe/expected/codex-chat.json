@@ -1,6 +1,6 @@
 {
   "client": "codex",
-  "version": "26.1201.41126",
+  "version": "26.1204.51411",
   "surface": "chat",
   "mode": "custom Responses provider, signed out, scripted model",
   "checks": [
@@ -8,7 +8,7 @@
       "id": "connection.initialize",
       "label": "Client starts the server",
       "status": "works",
-      "value": "codex-mcp-client 0.174.0-alpha.17"
+      "value": "codex-mcp-client 0.176.0-alpha.10"
     },
     {
       "id": "connection.protocol",
@@ -68,7 +68,7 @@
       "id": "host.info",
       "label": "Host, as the view meets it",
       "status": "works",
-      "value": "chatgpt 26.1201.41126"
+      "value": "chatgpt 26.1204.51411"
     },
     {
       "id": "host.declares.serverTools",
