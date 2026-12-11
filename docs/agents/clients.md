@@ -11,7 +11,7 @@ Each client runs in the harness's image, on Linux, in a mode that needs no accou
 | Claude Desktop | `chat` (Chat), `code` (the Code tab) | its gateway mode for third-party providers, set in `/etc/claude-desktop/managed-settings.json` | its accessibility tree (AT-SPI), because the app refuses a debugging port | yes, through the accessibility tree |
 | Claude Code's CLI | `cli` | `ANTHROPIC_BASE_URL` and a placeholder key | `claude -p`, then `claude -p --resume` for each later message | no, because a terminal draws no views |
 
-The versions that a run uses are pinned in the harness's `.github/tool-versions.env`. Each record names its client's version, and so does each expected file. Once a week the harness's drift check tries each client's newest release, and a pin moves by pull request only when that release measured what the harness's own expected files hold ([releases.md](releases.md#how-the-pins-move)).
+The versions that a run uses are pinned in the harness's `.github/tool-versions.env`. Each record names its client's version, and so does each expected file. Once a month the harness's drift check tries each client's newest release, and a pin moves by pull request only when that release measured what the harness's own expected files hold ([releases.md](releases.md#how-the-pins-move)).
 
 ## VS Code
 

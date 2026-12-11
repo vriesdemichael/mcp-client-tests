@@ -11,7 +11,8 @@ name: Drift
 # opens no pull request: the job summary shows what it would have opened.
 on:
   schedule:
-    - cron: "17 5 * * 1"
+    # The first day of each month.
+    - cron: "17 5 1 * *"
   workflow_dispatch:
   pull_request:
     branches:
