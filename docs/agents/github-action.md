@@ -88,7 +88,10 @@ The action reads it from `github.action_ref`.
    client's verdict from its exit file, makes the matrix with
    `clienttests matrix`, and makes `<folder>/out/report.html` with
    `clienttests report` ([running.md](running.md#the-report)), both in the
-   image. It sets the `failed` output.
+   image and as the runner's user. Each client's container has given its
+   run's folder to that user ([running.md](running.md#the-runs-folder)), so
+   a later step of the job can read, change and remove everything under
+   `<folder>/out` without `sudo`. It sets the `failed` output.
 6. **Pack the clients for the cache** and **save the clients to the cache**
    (`actions/cache/save`), when the restore found no entry for the key and
    every client was fetched.

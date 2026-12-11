@@ -55,6 +55,7 @@ A driver that fails ends the run with `clienttests: the <client> driver ended wi
 | `the server's traffic did not pause` | After the scenario, the server's traffic did not stop. | A view or the client keeps calling the server, so look at the scenario's lines in `tap.jsonl` to see which calls repeat. |
 | `no answer to <message>` (Claude Desktop, and Claude Code with `in <n> s` after it), or `timed out waiting for the answer to <message>` (VS Code and Codex) | The model never ended its turn: it never answered the tool's result. | Look at `model.jsonl` to see whether the client asked the model at all, and at `tap.jsonl` to see whether the tool call reached the server and was answered. A server that answers with an error has still answered. A tool that never answers holds the conversation. Check too that the message starts with a script ([scenarios.md](scenarios.md#say)). |
 | `no button "<button>"`, or `no button "<button>" in a view showing "<view_text>"` | A `press` step found no button or link with that accessible name. | Look at the scenario's screenshot and `.view.txt`. Check the button's visible text, `aria-label` or `aria-labelledby` against `button`, and the view's text against `view_text` ([scenarios.md](scenarios.md#press)). |
+| `the button "<button>" did not stay in place for 10 s`, with ` in a view showing "<view_text>"` when the step gives one | In Codex, a `press` step found the button, but its place or size kept changing, so no click could land on it ([clients.md](clients.md#codex)). | Look at the scenario's screenshot. A view that never stops resizing or animating where the button is, such as one that grows on a timer, cannot be pressed: make the view come to rest. |
 
 ## Judging the run
 
@@ -67,6 +68,7 @@ A driver that fails ends the run with `clienttests: the <client> driver ended wi
 | `<id> [<label>]: expected ..., got ...` | A check measured something else than the expected file holds. | Read the check's meaning in [records.md](records.md), then the evidence. |
 | `no expected file for <client surface>: accept a run first` | `stability -mark` found no expected file to mark. | Accept a run with `verify -accept` first ([running.md](running.md#a-value-that-varies-between-runs)). |
 | `these changed status from run to run and need a fix, not a mark: ...` | `stability -mark` found checks whose status varied, not only their value. | Fix the cause. A status that varies usually comes from a view or a server that depends on timing. |
+| `clienttests: the run's folder is not handed to the owner of clienttests.json, so its files may be root's: ...` | When the run ended, the container could not give `out/<client>/` to the user who owns `clienttests.json`. The line ends with the first file that refused. The verdict is not changed by it. | The files may need `sudo` to remove. Check the file system of the consumer folder and how the Docker daemon maps users ([running.md](running.md#the-runs-folder)). |
 
 ## Common check failures
 

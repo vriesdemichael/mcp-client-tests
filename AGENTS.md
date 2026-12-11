@@ -106,7 +106,7 @@ A client needs these pieces. Each one names where it goes.
 | `pictures.go` | the pictures that a consumer folder keeps: writing a run's pictures, and moving a version's pictures to the history |
 | `drift.go` | the drift check: moving the pins, the expected versions and the layout files to a client's new release, and judging its run |
 | `compat.go`, `compat_pages.go`, `compat_card.go`, `compat_proof.go` | the site's compatibility pages, made from the probe's expected files, images and history when the site is built: reading them, writing the pages, where the probe's card shows each row, and which picture proves each row |
-| `client.go`, `container.go`, `relay.go` | a client's service, the helpers its driver calls, and the relay with the server's end |
+| `client.go`, `container.go`, `relay.go`, `owner.go` | a client's service, the helpers its driver calls, the relay with the server's end, and giving a run's folder to the owner of the consumer's config when the run ends |
 | `http.go` | an HTTP server: the host's proxy, the transport question, and the proxy in a client's container |
 | `proxy/` | the HTTP proxy, which passes requests on and logs every message in the tap's format |
 | `run.go` | a run from this source on the host, for working on the harness |
@@ -125,6 +125,7 @@ A client needs these pieces. Each one names where it goes.
 | `.github/workflows/image.yml` | the image built without pushing it, on pull requests that change what it is built from |
 | `.github/workflows/drift.yml` | the drift check, once a week: each client's newest release run in the example server, and the pull requests that move the pins |
 | `.github/release-compose.sh` | writes a release's `compose.yaml` and checks it with Docker Compose |
+| `.github/check-out-owner.sh` | checks, in the harness's own run on a Linux runner, that each run's folder is the runner's user's and that no one else may write to it |
 | `docs/releases/` | the hand-written release notes, one `vX.Y.Z.md` for each release |
 | `docs/agents/releases.md` | how a release is made, what it contains, and what a consumer does when it upgrades |
 | `docs/agents/http-servers.md` | how a consumer gives an HTTP server, what the proxy does, and how sessions are recorded |

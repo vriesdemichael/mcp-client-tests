@@ -26,5 +26,8 @@ console.log(JSON.stringify({
     toolPolicy: Object.fromEntries(tools.map((t) => [t, "allow"])) }],
 }, null, 2));' > /etc/claude-desktop/managed-settings.json
 chmod 644 /etc/claude-desktop/managed-settings.json
-chmod 777 /out
+# The run's folder is tester's for the run, so that the driver can write
+# there and no one else. clienttests gives it to the consumer's user when the
+# run ends.
+chown tester /out
 exec su tester -s /bin/sh -c "sh /harness/claude-desktop/driver.sh"

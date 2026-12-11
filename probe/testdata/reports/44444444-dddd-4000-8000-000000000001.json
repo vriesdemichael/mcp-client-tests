@@ -1,0 +1,96 @@
+{
+  "client": {
+    "name": "pocket-chat",
+    "title": "Pocket Chat",
+    "version": "2026.12"
+  },
+  "client_user_agent": "pocket-chat-connectors/3.1",
+  "report": {
+    "answers": {
+      "fullscreen": "filled"
+    },
+    "checks": {
+      "csp_image": {
+        "status": "works"
+      },
+      "csp_listed_img": {
+        "status": "works"
+      },
+      "data_image": {
+        "status": "works"
+      },
+      "model_only_call": {
+        "status": "works",
+        "value": "refused"
+      },
+      "resources_read": {
+        "status": "works"
+      },
+      "result": {
+        "status": "works"
+      },
+      "tool_input": {
+        "status": "works"
+      },
+      "tools_call": {
+        "status": "works"
+      }
+    },
+    "client": {
+      "coarse_pointer": true,
+      "frame_site": "pocket-sandbox.example",
+      "mobile": null,
+      "parent_sites": null,
+      "platform": "iPhone",
+      "touch_points": 5,
+      "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+    },
+    "finished": false,
+    "initialize": {
+      "host_capabilities": {
+        "message": {
+          "text": {}
+        },
+        "openLinks": {},
+        "serverResources": {},
+        "serverTools": {},
+        "updateModelContext": {
+          "text": {}
+        }
+      },
+      "host_context": {
+        "availableDisplayModes": [
+          "inline",
+          "fullscreen"
+        ],
+        "deviceCapabilities": {
+          "hover": false,
+          "touch": true
+        },
+        "displayMode": "inline",
+        "platform": "mobile",
+        "userAgent": "pocket-chat-ios/2026.12.1"
+      },
+      "host_info": {
+        "name": "Pocket Chat",
+        "version": "2026.12"
+      },
+      "protocol_version": "2026-01-26"
+    },
+    "presses": {
+      "fullscreen": {
+        "status": "works"
+      }
+    },
+    "probe": {
+      "check_revision": 2,
+      "mode": "guided",
+      "name": "mcp-client-tests client check",
+      "version": "1.0.0"
+    },
+    "reached": 2,
+    "run_id": "44444444-dddd-4000-8000-000000000001"
+  },
+  "saved_at": "2026-12-09T19:45:00Z",
+  "via": "tool call"
+}

@@ -93,7 +93,17 @@ A run can also stop before it drives the client, with a line that starts with `c
 
 ## The run's folder
 
-Each run writes to `out/<client>/` in the consumer folder. The client's container empties the folder when it starts, so the folder holds one run. Copy it elsewhere to keep it. Its files are written by root.
+Each run writes to `out/<client>/` in the consumer folder. The client's container empties the folder when it starts, so the folder holds one run. Copy it elsewhere to keep it.
+
+The folder belongs to the owner of `clienttests.json`. The container writes as root, and Claude Desktop's and Claude Code's drivers as a user of their own, and on a Linux host those would own the files. So when the run ends, whatever its verdict, the container gives `out/<client>/` and everything in it to the user and group that own the `clienttests.json` it was given, and takes away the right of others to write there. You set nothing for this. Docker Desktop on Windows and macOS shows a mounted file as the container's own user's, so there the container changes nothing, and the files are yours on the host anyway.
+
+Three things on a Linux host are outside this:
+
+- `out/` itself. The container sees only `out/<client>/`. When `out/` does not exist, Docker makes it, as root. Make it yourself before the first run, with `mkdir -p tests/clients/out`, and it is yours. The GitHub Action makes it.
+- During the run, the folder belongs to the container's users. A container that is killed, rather than stopped, leaves it so.
+- A Docker daemon that maps the container's users to other users of the host, such as rootless Docker or one with `userns-remap`, has not been tried. The container gives the folder to the owner of `clienttests.json` as it sees that owner, and whether that is you on such a host is not known.
+
+When the container cannot give a file away, the run prints `clienttests: the run's folder is not handed to the owner of clienttests.json, so its files may be root's: ...` with the first refusal, and its verdict stands.
 
 | File | Written for | What it holds |
 |---|---|---|
@@ -124,8 +134,8 @@ When a check fails, start with the image of the view, the screenshot and the `.v
 `clienttests report` writes one HTML file from one or more run folders, so that a person can see what each view looked like in each client without opening the folders one by one. The GitHub Action writes it as `out/report.html` and uploads it ([github-action.md](github-action.md#the-artifact)). To write it after a local run:
 
 ```sh
-docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
-  "$CLIENTTESTS_IMAGE" report -expected expected -out out/report.html out
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/tests/clients:/consumer" -w /consumer \
+  --entrypoint clienttests "$CLIENTTESTS_IMAGE" report -expected expected -out out/report.html out
 ```
 
 The page holds, for each client surface:
@@ -147,9 +157,11 @@ Always pass `-expected`, because its default, `tests/clients/expected`, is a pat
 The harness's image holds the `clienttests` command. Run it with the consumer folder mounted. In the commands on this page, `$CLIENTTESTS_IMAGE` is the harness's image: a local build, or a release's image, such as `ghcr.io/vriesdemichael/mcp-client-tests:v1.2.0`.
 
 ```sh
-docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
-  "$CLIENTTESTS_IMAGE" <command> <arguments>
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/tests/clients:/consumer" -w /consumer \
+  --entrypoint clienttests "$CLIENTTESTS_IMAGE" <command> <arguments>
 ```
+
+`--user` runs the command as you. Without it the command runs as root, and on a Linux host a file that it writes, such as an expected file or the report, is root's.
 
 | Command | What it does |
 |---|---|
@@ -170,8 +182,8 @@ Always pass `-expected`. Its default is `tests/clients/expected`, a path from a 
 When a run differs because the server's behaviour changed on purpose, accept the run:
 
 ```sh
-docker run --rm -v "$PWD/tests/clients:/consumer" -w /consumer --entrypoint clienttests \
-  "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/tests/clients:/consumer" -w /consumer \
+  --entrypoint clienttests "$CLIENTTESTS_IMAGE" verify -accept -expected expected out/vscode
 ```
 
 This writes `expected/<client>-<surface>.json` for each client surface in the run. A check that the earlier file compared by status stays compared by status. In a consumer folder with a `history/` folder, an expected file of another client version than the run's is first kept there, unchanged ([The history of earlier client versions](records.md#the-history-of-earlier-client-versions)). In one with an `images/` folder, a client surface whose client version changes also gets its pictures from the run ([The pictures of each client surface](records.md#the-pictures-of-each-client-surface)).
@@ -200,8 +212,8 @@ cp -r tests/clients/out/vscode .tmp/round2
 `-mark` changes expected files that exist, so accept one of the runs first if `expected/` holds no file for the client yet. Then compare the two rounds, from a folder that holds both, and mark the varying checks:
 
 ```sh
-docker run --rm -v "$PWD:/work" -w /work --entrypoint clienttests "$CLIENTTESTS_IMAGE" \
-  stability -mark tests/clients/expected .tmp/round1 .tmp/round2
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+  --entrypoint clienttests "$CLIENTTESTS_IMAGE" stability -mark tests/clients/expected .tmp/round1 .tmp/round2
 ```
 
 `-mark` gives each varying check `"match": "status"` in its expected file, so later runs compare only its status. A check whose status varied, not only its value, is not marked, and the command names it. Such a check needs a fix, because its status is the measurement. A check that appears in one run and not in the other varies too.

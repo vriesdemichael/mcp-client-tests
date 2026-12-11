@@ -202,6 +202,10 @@ runs:
         verdicts=$RUNNER_TEMP/clienttests-verdicts.md
         details=$RUNNER_TEMP/clienttests-details.md
         failed=""
+        # The matrix and the report are written as the runner's user, to
+        # whom each client's container leaves its run's folder (owner.go),
+        # so nothing under out/ is root's.
+        owner=$(id -u):$(id -g)
         {
           echo "| Client | Verdict | Time |"
           echo "|---|---|---|"
@@ -225,7 +229,7 @@ runs:
             echo "</details>"
           done
           echo
-          if docker run --rm -v "$FOLDER/out:/out" --entrypoint clienttests "$CLIENTTESTS_IMAGE" matrix -out /out/matrix.md /out; then
+          if docker run --rm --user "$owner" -v "$FOLDER/out:/out" --entrypoint clienttests "$CLIENTTESTS_IMAGE" matrix -out /out/matrix.md /out; then
             sed '1s/^# /### /' "$FOLDER/out/matrix.md"
           else
             echo "No client recorded anything, so there is no matrix."
@@ -236,7 +240,7 @@ runs:
         # inside it. Run from the folder, so the report names each run's
         # folder as out/<client>, as the artifact holds it.
         report=""
-        if docker run --rm -v "$FOLDER:/consumer" -w /consumer --entrypoint clienttests "$CLIENTTESTS_IMAGE" \
+        if docker run --rm --user "$owner" -v "$FOLDER:/consumer" -w /consumer --entrypoint clienttests "$CLIENTTESTS_IMAGE" \
           report -expected expected -out out/report.html out; then
           report=$FOLDER/out/report.html
         fi
