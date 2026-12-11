@@ -55,7 +55,7 @@ The harness runs each vendor's own build of a client, downloaded as anyone would
 
 The model is scripted, because a real model can choose another tool or other arguments from one run to the next, and it costs money. The scripted model makes the same calls in every run, so a difference comes from the client or from your server.
 
-A driver waits for something to happen, such as the model's answer, a view's call, or a pause in your server's traffic, instead of waiting a fixed time. So a slow machine produces the same record as a fast one, only later. A few short fixed waits remain where a client offers nothing to wait on, such as Codex's start. They come before a step, never between a view and what is recorded of it, and [assumptions.md](assumptions.md) lists them.
+A driver waits for something to happen, such as the model's answer, a view's call, or a pause in your server's traffic, instead of waiting a fixed time. So a slow machine produces the same record as a fast one, only later. A fixed wait stays only where a client offers nothing to wait on. It comes before a step, never between a view and what is recorded of it, and [assumptions.md](assumptions.md) lists it.
 
 Each client is pinned to a version and its checksums. A new client release reaches you when you update the harness, so a failure in your pull request comes from your change and not from a client release on the same day.
 
