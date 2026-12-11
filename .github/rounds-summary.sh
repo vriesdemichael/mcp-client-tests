@@ -3,7 +3,8 @@
 # standard output, in Markdown: for each folder and client, how many rounds
 # ran and passed, why each failed round failed, and what `clienttests
 # stability` says of the rounds together. Exits with 1 when a round failed, a
-# client left no verdict, or a check did not measure the same in every round.
+# client left no verdict, or a check did not measure the same in every round,
+# apart from a value that the folder's expected files compare by status.
 #
 #   rounds-summary.sh <dir> "<folders>" "<clients>"
 #
@@ -74,7 +75,7 @@ ${why:-The client left no verdict in its log.}
     continue
   fi
   echo '```'
-  if ! go run . stability "${rounds[@]}" 2>&1; then bad=1; fi
+  if ! go run . stability -expected "$folder/expected" "${rounds[@]}" 2>&1; then bad=1; fi
   echo '```'
 done
 exit "$bad"

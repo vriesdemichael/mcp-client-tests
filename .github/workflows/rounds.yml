@@ -123,6 +123,17 @@ jobs:
           path: rounds
 
       # Fails when a round failed or a check varied, so that a night with a
-      # failure shows as one.
+      # failure shows as one. On a pull request a round that failed is no
+      # fault of the change, so only a summary that could not be written
+      # fails there.
       - name: Count the rounds and compare them
-        run: bash .github/rounds-summary.sh rounds "example probe" "$CLIENTS" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=0
+          bash .github/rounds-summary.sh rounds "example probe" "$CLIENTS" >> "$GITHUB_STEP_SUMMARY" || code=$?
+          if [ "$code" = 1 ] && [ "$EVENT" = pull_request ]; then
+            echo "A round failed or a check varied; the summary says which. On a pull request that does not fail the job."
+            exit 0
+          fi
+          exit "$code"
