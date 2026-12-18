@@ -252,7 +252,19 @@ func runStability(args []string) error {
 			fmt.Printf("%d check(s) varied in value only, and the expected files compare them by status\n", known)
 		}
 	}
+	absent := record.Absent(runs)
+	missing := make([]string, 0, len(absent))
+	for column := range absent {
+		missing = append(missing, column)
+	}
+	sort.Strings(missing)
+	for _, column := range missing {
+		fmt.Printf("%s: no record in %d of %d runs, so compared among the others\n", column, absent[column], len(runs))
+	}
 	if len(unstable) == 0 {
+		if len(absent) > 0 {
+			return fmt.Errorf("%d client surface(s) recorded nothing in some runs; every check measured the same in the runs that hold them", len(absent))
+		}
 		fmt.Printf("clienttests stability: every check measured the same in all %d runs\n", len(runs))
 		return nil
 	}

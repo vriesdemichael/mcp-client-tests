@@ -192,14 +192,36 @@ func LoadExpected(dir, client, surface string) (Expected, bool, error) {
 	return expected, true, nil
 }
 
+// Absent names each client surface that some runs hold and others do not,
+// with how many runs lack it. A run in which a client recorded nothing has
+// no checks to compare, so Unstable compares that surface among the runs
+// that hold it.
+func Absent(runs [][]Record) map[string]int {
+	held := map[string]int{}
+	for _, run := range runs {
+		for _, r := range run {
+			held[r.Column()]++
+		}
+	}
+	absent := map[string]int{}
+	for column, n := range held {
+		if n < len(runs) {
+			absent[column] = len(runs) - n
+		}
+	}
+	return absent
+}
+
 // Unstable compares runs of the same client surfaces and names, per surface,
-// the checks whose status or value was not the same in every run, with what
-// each run measured.
+// the checks whose status or value was not the same in every run that holds
+// the surface, with what each run measured.
 func Unstable(runs [][]Record) map[string]map[string][]string {
 	seen := map[string]map[string][]string{}
+	held := map[string]int{}
 	for _, run := range runs {
 		for _, r := range run {
 			column := r.Column()
+			held[column]++
 			if seen[column] == nil {
 				seen[column] = map[string][]string{}
 			}
@@ -215,7 +237,7 @@ func Unstable(runs [][]Record) map[string]map[string][]string {
 			for _, v := range values {
 				distinct[v] = true
 			}
-			if len(distinct) > 1 || len(values) != len(runs) {
+			if len(distinct) > 1 || len(values) != held[column] {
 				if unstable[column] == nil {
 					unstable[column] = map[string][]string{}
 				}
