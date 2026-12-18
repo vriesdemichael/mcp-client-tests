@@ -25,7 +25,7 @@ const compatibilityRows = JSON.parse(fs.readFileSync(path.join(repo, "site/src/c
 export default defineConfig({
   title: "mcp-client-tests",
   description:
-    "Tests MCP Apps views in real AI clients (VS Code, Claude Desktop, Codex, Claude Code) in containers, with a scripted model: no account, no subscription.",
+    "Tests MCP Apps views in real AI clients (VS Code, Claude Desktop, Codex, Claude Code, Goose) in containers, with a scripted model: no account, no subscription.",
   base: "/mcp-client-tests/",
   srcDir: "src",
   cleanUrls: true,

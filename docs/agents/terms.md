@@ -2,7 +2,7 @@
 
 A run drives each client with a script, in a container, without an account, against a scripted model, often in CI. This page says what each vendor's terms and documentation say about such a run, so that a consumer can decide whether to run a client. It is a reading of public pages and not legal advice.
 
-Every page was read on 2026-12-11, on the vendor's own site. A vendor changes its terms without telling the harness, so read the linked page itself before you rely on a line here. OpenAI's Terms of Use were read in the version its site serves to a reader in Europe.
+Every page was read on 2026-12-11, on the vendor's own site, and Goose's on 2026-12-19. A vendor changes its terms without telling the harness, so read the linked page itself before you rely on a line here. OpenAI's Terms of Use were read in the version its site serves to a reader in Europe.
 
 | Client | The terms that cover the app | The account-free route is documented | What the texts say of a run |
 |---|---|---|---|
@@ -10,6 +10,7 @@ Every page was read on 2026-12-11, on the vendor's own site. A vendor changes it
 | Codex (the ChatGPT desktop app) | OpenAI's Terms of Use and Usage Policies | yes, for Codex's config; the Linux app's own page tells a reader to sign in | leave it open |
 | Claude Desktop | Anthropic's Commercial Terms and Usage Policy | yes | forbid nothing a run does, by the harness's reading; Anthropic has not confirmed it |
 | Claude Code's CLI | Anthropic's Commercial or Consumer Terms, by plan, and its Usage Policy | yes | allow a scripted run through a gateway; a model that is not Claude is not supported |
+| Goose's desktop app | the Apache License 2.0 | yes | allow it |
 
 What stays open is in [What the harness assumes](../assumptions.md#the-clients).
 
@@ -20,7 +21,7 @@ These are the facts to hold against a vendor's terms. [clients.md](clients.md) d
 - The harness downloads each client from its vendor, at a pinned version, when a run starts. No client is in the harness's image, so the harness passes no vendor's software on.
 - No client is signed in, and no run holds an account, a subscription or a key of a vendor's. The harness goes around no login, licence or launch check.
 - Each client talks to the scripted model through a setting that its vendor documents. No request for inference reaches a vendor's model.
-- A driver types, presses and reads in the client's window: through the DevTools Protocol in VS Code and Codex, and through the accessibility tree in Claude Desktop. Claude Code's CLI runs with `claude -p`.
+- A driver types, presses and reads in the client's window: through the DevTools Protocol in VS Code, Codex and Goose, and through the accessibility tree in Claude Desktop. Claude Code's CLI runs with `claude -p`.
 - A client still reaches its vendor for some things: the frames that Codex and Claude Desktop serve views from, and the parts they download at run time.
 - The harness changes no client's files and takes no client apart.
 
@@ -70,3 +71,11 @@ These are the facts to hold against a vendor's terms. [clients.md](clients.md) d
 - **Leaves open.** Two things.
   - The scripted model is not a Claude model, and Anthropic does not support it behind a gateway. Not supported is not the same as forbidden, and no page says which it is here.
   - The page names the terms by plan. A run has no plan and no API key, and no page says which terms then cover the binary.
+
+## Goose's desktop app
+
+- **The terms.** The [Apache License 2.0](https://github.com/aaif-goose/goose/blob/main/LICENSE), under which the project publishes the app and its source. Goose has no account of its own.
+- **The route.** [Configure a custom provider](https://goose-docs.ai/docs/getting-started/providers) documents a provider of your own that speaks OpenAI's API, with its address and whether it needs authentication. [Configuration files](https://goose-docs.ai/docs/guides/config-files) documents `config.yaml`, with the active provider and the extensions, and [Environment variables](https://goose-docs.ai/docs/guides/environment-variables) the variables that the driver sets.
+- **Allows.** The licence grants the use of the app for any purpose and sets no limit on how it is run. A model of your own is one of the uses that the documentation describes.
+- **Leaves open.** Nothing that a run does. The licence names no script that drives the app's window, and forbids none.
+- **To know.** The driver's config turns Goose's telemetry off. When it starts, Goose still downloads a catalog of models from models.dev and asks GitHub for its newest release.

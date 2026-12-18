@@ -35,7 +35,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CLIENTS: vscode codex claude-desktop claude-code
+  CLIENTS: vscode codex claude-desktop claude-code goose
+  # The probe does not run in Goose (.github/workflows/clients.yml says why).
+  PROBE_CLIENTS: vscode codex claude-desktop claude-code
 
 jobs:
   plan:
@@ -87,7 +89,7 @@ jobs:
         uses: ./
         with:
           folder: ${{ matrix.folder }}
-          clients: ${{ env.CLIENTS }}
+          clients: ${{ matrix.folder == 'probe' && env.PROBE_CLIENTS || env.CLIENTS }}
           image: clienttests:ci
           artifact: clienttests-${{ matrix.folder }}-round-${{ matrix.round }}
 
@@ -134,7 +136,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           code=0
-          bash .github/rounds-summary.sh rounds "example probe" "$CLIENTS" >> "$GITHUB_STEP_SUMMARY" || code=$?
+          bash .github/rounds-summary.sh rounds "example probe" "$CLIENTS" "probe=$PROBE_CLIENTS" >> "$GITHUB_STEP_SUMMARY" || code=$?
           if [ "$code" = 1 ] && [ "$EVENT" = pull_request ]; then
             echo "A round failed or a check varied; the summary says which. On a pull request that does not fail the job."
             exit 0

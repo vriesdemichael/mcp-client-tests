@@ -93,7 +93,7 @@ Any image works when it holds the server's program and the runtime that the prog
 
 In `mcp.json`, give the command and the files it names by their full path in the server's image, such as `/app/node_modules/.bin/tsx` and `/app/main.ts`.
 
-The service names `vscode`, `codex`, `claude-desktop`, `claude-code` and `server`, and the volume `cache`, belong to the harness's file. Add other services under other names.
+The service names `vscode`, `codex`, `claude-desktop`, `claude-code`, `goose` and `server`, and the volume `cache`, belong to the harness's file. Add other services under other names.
 
 ### A backend
 
@@ -125,7 +125,7 @@ A backend must give the same answers in every run, because a record compares val
 
 ## expected/
 
-`expected/` holds one file for each client surface, named `<client>-<surface>.json`: `vscode-chat.json`, `vscode-agents.json`, `claude-desktop-chat.json`, `claude-desktop-code.json`, `codex-chat.json` and `claude-code-cli.json`. A run writes none of them. `verify -accept` writes them from a run ([running.md](running.md#accepting-a-change)), and [records.md](records.md#the-expected-file) describes their contents.
+`expected/` holds one file for each client surface, named `<client>-<surface>.json`: `vscode-chat.json`, `vscode-agents.json`, `claude-desktop-chat.json`, `claude-desktop-code.json`, `codex-chat.json`, `claude-code-cli.json` and `goose-chat.json`. A run writes none of them. `verify -accept` writes them from a run ([running.md](running.md#accepting-a-change)), and [records.md](records.md#the-expected-file) describes their contents.
 
 A client surface that has an expected file must be recorded by every run of that client. A run that does not reach the surface fails.
 

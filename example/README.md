@@ -65,7 +65,7 @@ docker compose --project-directory example -p clienttests-vscode \
 
 The client's exit code is the verdict, and its logs, screenshots,
 `records.json` and `matrix.md` are in `example/out/vscode`. Replace `vscode`
-with `codex`, `claude-desktop` or `claude-code` for the other clients.
+with `codex`, `claude-desktop`, `claude-code` or `goose` for the other clients.
 
 When a change to the server or the harness changes what a client measures on
 purpose, accept the new results and say why in the pull request:

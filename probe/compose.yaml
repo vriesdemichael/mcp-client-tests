@@ -19,10 +19,15 @@ services:
   # The scenario probe_links needs unattended-links. VS Code and Claude
   # Desktop ask the person before they open a view's link, in a dialog of
   # their own that no press in a view can answer and that stays over the app,
-  # so the scenario runs only in the clients that do not ask.
+  # so the scenario runs only in the clients that do not ask. Goose does not
+  # ask either. CI does not run this folder in Goose, which is given none of
+  # an HTTP server's tools when the server has sessions (docs/assumptions.md).
   codex:
     environment:
       CLIENTTESTS_HAVE: unattended-links
   claude-code:
+    environment:
+      CLIENTTESTS_HAVE: unattended-links
+  goose:
     environment:
       CLIENTTESTS_HAVE: unattended-links

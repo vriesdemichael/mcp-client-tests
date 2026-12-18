@@ -30,7 +30,7 @@ docker compose --project-directory tests/clients -p clienttests-vscode \
 - `up ... vscode` starts the client's service and, through its dependencies, the server and any backend.
 - `--exit-code-from vscode` makes the command's exit code the client's verdict: 0 when every client surface measured what is expected, and not 0 otherwise.
 
-The client is one of `vscode`, `codex`, `claude-desktop` and `claude-code`. Replace it in the three places: the project name, `--exit-code-from`, and the service.
+The client is one of `vscode`, `codex`, `claude-desktop`, `claude-code` and `goose`. Replace it in the three places: the project name, `--exit-code-from`, and the service.
 
 After the run, remove the project's containers with the same files and project name:
 
@@ -49,7 +49,7 @@ Run each client in its own project. Projects share nothing, so they can run at t
 
 ```sh
 pids=""
-for client in vscode codex claude-desktop claude-code; do
+for client in vscode codex claude-desktop claude-code goose; do
   docker compose --project-directory tests/clients -p "clienttests-$client" \
     -f <harness>/compose.yaml -f tests/clients/compose.yaml \
     up --exit-code-from "$client" "$client" > "$client.log" 2>&1 &
@@ -115,19 +115,19 @@ When the container cannot give a file away, the run prints `clienttests: the run
 | `model.jsonl` | every client | the scripted model's log: one line for each request, with the tools offered, the tools that VS Code named as held back (`deferred`), what was said, the call made and the result given back |
 | `model.err` | every client | the scripted model's own errors |
 | `tap.jsonl` | every client | every message between the client and the server, in both directions, one line each, with the time, the direction and the server process |
-| `<scenario>-<surface>.png` | VS Code, Codex, Claude Desktop | a screenshot of the client's whole window at the end of the scenario, one image pixel to a CSS pixel |
-| `<scenario>-<surface>.view.png` | VS Code, Codex, Claude Desktop | an image of the scenario's last view as the client drew it: the client's line for the tool call and the view below it, cut from the window with a small margin, at two image pixels to a CSS pixel ([clients.md](clients.md#images-of-the-views)). There is no file when no view drew text, or when the driver could not find the view's area. |
-| `<scenario>-<surface>.view-image.txt` | VS Code, Codex, Claude Desktop | what the driver did for the view's image: `written`, `written;` and what the image leaves out, or `no image:` and why. The driver prints the same in a line with `view image:` |
-| `<scenario>-<surface>.picture-<name>.png` | VS Code, Codex, Claude Desktop | for a press with a `picture` ([scenarios.md](scenarios.md#press)), the client's whole window once the press has had its effect, as the client showed it, at two image pixels to a CSS pixel ([clients.md](clients.md#pictures-after-a-press)) |
-| `<scenario>-<surface>.picture-<name>.json` | VS Code, Codex, Claude Desktop | the press of that picture: its step, its button, the picture's name, and what the driver said, `written`, `written;` and a note, or `no picture:` and why. The driver prints the same in a line with `picture <name>:` |
-| `<scenario>-<surface>.view.txt` | VS Code, Codex, Claude Desktop | the text that the views drew in the scenario |
+| `<scenario>-<surface>.png` | VS Code, Codex, Claude Desktop, Goose | a screenshot of the client's whole window at the end of the scenario, one image pixel to a CSS pixel |
+| `<scenario>-<surface>.view.png` | VS Code, Codex, Claude Desktop, Goose | an image of the scenario's last view as the client drew it: the client's line for the tool call and the view below it, cut from the window with a small margin, at two image pixels to a CSS pixel ([clients.md](clients.md#images-of-the-views)). There is no file when no view drew text, or when the driver could not find the view's area. |
+| `<scenario>-<surface>.view-image.txt` | VS Code, Codex, Claude Desktop, Goose | what the driver did for the view's image: `written`, `written;` and what the image leaves out, or `no image:` and why. The driver prints the same in a line with `view image:` |
+| `<scenario>-<surface>.picture-<name>.png` | VS Code, Codex, Claude Desktop, Goose | for a press with a `picture` ([scenarios.md](scenarios.md#press)), the client's whole window once the press has had its effect, as the client showed it, at two image pixels to a CSS pixel ([clients.md](clients.md#pictures-after-a-press)) |
+| `<scenario>-<surface>.picture-<name>.json` | VS Code, Codex, Claude Desktop, Goose | the press of that picture: its step, its button, the picture's name, and what the driver said, `written`, `written;` and a note, or `no picture:` and why. The driver prints the same in a line with `picture <name>:` |
+| `<scenario>-<surface>.view.txt` | VS Code, Codex, Claude Desktop, Goose | the text that the views drew in the scenario |
 | `runtime.json` | Codex, Claude Desktop, Claude Code | what the client fetched or ran besides its pinned build, such as Claude Desktop's Claude Code engine |
 | `composer.jsonl` | Claude Desktop | text that a view left waiting in the message box |
 | `<scenario>-<n>.jsonl`, `<scenario>.transcript.jsonl` | Claude Code | each session's output and transcript |
-| `vscode.log`, `app.log`, `app-main.log`, `app.out` | VS Code, Codex, Claude Desktop | the client's own log |
-| other `.png` files, such as `00-home.png` | VS Code, Codex, Claude Desktop | screenshots of the client as it started |
-| `drift-*` | VS Code, Codex, Claude Desktop | a screenshot and the accessibility tree at the step where the driver could not find what it looks for ([clients.md](clients.md#layout-files)) |
-| `calibrate/` | VS Code, Codex, Claude Desktop | with `DRIVE=calibrate`, a screenshot and the accessibility tree of every step ([clients.md](clients.md#layout-files)) |
+| `vscode.log`, `app.log`, `app-main.log`, `app.out` | VS Code, Codex, Claude Desktop, Goose | the client's own log |
+| other `.png` files, such as `00-home.png` | VS Code, Codex, Claude Desktop, Goose | screenshots of the client as it started |
+| `drift-*` | VS Code, Codex, Claude Desktop, Goose | a screenshot and the accessibility tree at the step where the driver could not find what it looks for ([clients.md](clients.md#layout-files)) |
+| `calibrate/` | VS Code, Codex, Claude Desktop, Goose | with `DRIVE=calibrate`, a screenshot and the accessibility tree of every step ([clients.md](clients.md#layout-files)) |
 
 When a check fails, start with the image of the view, the screenshot and the `.view.txt` file of its scenario, then the scenario's lines in `tap.jsonl` and `model.jsonl`. The `report` command puts the images, the view texts and the checks of every client side by side in one page ([The report](#the-report)).
 
