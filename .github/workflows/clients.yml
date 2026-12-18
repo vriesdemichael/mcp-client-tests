@@ -51,12 +51,15 @@ jobs:
       # when a client left no records, so it cannot pass because nothing ran.
       - name: Check that the run's folder belongs to the runner's user
         if: always()
-        run: bash .github/check-out-owner.sh example vscode codex claude-desktop claude-code
+        run: bash .github/check-out-owner.sh example vscode codex claude-desktop claude-code goose
 
   # The probe measures every host row a view can measure without a person,
-  # so a change to how the record reads a host is tested in every client.
+  # so a change to how the record reads a host is tested in every client
+  # that it runs in. It does not run in Goose: the probe is an HTTP server
+  # with sessions here, and Goose is given none of such a server's tools
+  # (docs/assumptions.md).
   probe:
-    name: The probe in every client
+    name: The probe in every client but Goose
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -70,6 +73,7 @@ jobs:
         uses: ./
         with:
           folder: probe
+          clients: vscode codex claude-desktop claude-code
           image: clienttests:ci
 
       - name: Check that the run's folder belongs to the runner's user

@@ -31,7 +31,7 @@ The action reads it from `github.action_ref`.
 | Input | Required | Default | What it is |
 |---|---|---|---|
 | `folder` | yes | | The consumer folder, relative to the workspace. It holds `clienttests.json`, `mcp.json`, `compose.yaml`, `expected/` and, optionally, `clienttests.env` ([consumer-folder.md](consumer-folder.md)). |
-| `clients` | no | `vscode codex claude-desktop claude-code` | The clients to run, separated by spaces or commas. Each name is a service in the harness's `compose.yaml`. Any other name fails the job before anything runs. |
+| `clients` | no | `vscode codex claude-desktop claude-code goose` | The clients to run, separated by spaces or commas. Each name is a service in the harness's `compose.yaml`. Any other name fails the job before anything runs. |
 | `image` | at any ref but a release tag | the image the release's `compose.yaml` names | The harness image. See [Which Compose file and which image](#which-compose-file-and-which-image). |
 | `artifact` | no | `clienttests-<job id>-<clients joined by ->` | The name of the artifact that the run uploads. Give one when a job runs the action more than once, or in a matrix: GitHub refuses a second artifact of the same name in a workflow run, and every leg of a matrix has the same job id. |
 
@@ -140,7 +140,7 @@ The cache key is `clienttests-<client>-<version>-...`, one pair for each
 client the run names, with the versions that the image pins. A release that
 moves a pin gives a new key, so the client is downloaded anew. The key
 covers exactly the clients named, so a job that runs one client and a job
-that runs all four keep separate entries.
+that runs them all keep separate entries.
 
 Inside the cache folder, `clienttests fetch` keeps each client at
 `<client>/<version>` and marks the folder once it has checked the download
@@ -202,8 +202,8 @@ behaviour that is meant, and say why in the pull request (ADR-005).
 - Internet access, because the clients are downloaded from their vendors
   and the views of Claude Desktop and Codex are served from the vendors'
   domains.
-- Room on disk for the image (about 1.9 GB), the clients (about 3.7 GB for
-  all four once unpacked), and the cache's tar file, which is as large again
+- Room on disk for the image (about 1.9 GB), the clients (about 4.2 GB for
+  all five once unpacked), and the cache's tar file, which is as large again
   while it is packed or unpacked.
 
 `docs/assumptions.md` lists what is known about GitHub-hosted runners.
@@ -212,7 +212,7 @@ behaviour that is meant, and say why in the pull request (ADR-005).
 
 A consumer keeps its folder at, for example, `tests/clients/`, with a
 `compose.yaml` that builds or names its server's image. This workflow runs
-all four clients on every pull request:
+every client on every pull request:
 
 ```yaml
 name: Client tests
@@ -251,7 +251,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        client: [vscode, codex, claude-desktop, claude-code]
+        client: [vscode, codex, claude-desktop, claude-code, goose]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: vriesdemichael/mcp-client-tests@v0.1.0
@@ -290,7 +290,8 @@ the example server and once for the probe, each in a job of its own:
 ## How often a run fails without a change
 
 Each night the harness's workflow `.github/workflows/rounds.yml` runs the
-example server and the probe in every client five times from main, and tries
+example server in every client, and the probe in every client but Goose,
+five times from main, and tries
 nothing again. A round that fails there failed without a change to the
 source, for a reason of the harness's or a client's own. The summary of the
 workflow's newest run, on the repository's

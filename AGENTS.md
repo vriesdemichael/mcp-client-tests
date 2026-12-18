@@ -46,9 +46,9 @@ gofmt -l .
 
 The example server under `example/` and the probe under `probe/` are Go modules of their own, so `./...` does not reach them. Run `go vet`, `go test -race` and `golangci-lint run` inside `example/` and `probe/` as well. `go run . check example` and `go run . check probe` check their consumer folders as a run would read them.
 
-CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server and the probe in every client through the GitHub Action (`.github/workflows/clients.yml`), and builds the docs site (`.github/workflows/pages.yml`), which it publishes from main. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
+CI runs these on every pull request and on main (`.github/workflows/ci.yml`), and checks the release notes with `go run . release check`. It also runs the example server in every client, and the probe in every client but Goose, through the GitHub Action (`.github/workflows/clients.yml`), and builds the docs site (`.github/workflows/pages.yml`), which it publishes from main. Work on a branch and merge into main by pull request. A release is made by pushing a version tag; [docs/agents/releases.md](docs/agents/releases.md) says how.
 
-Each night the rounds (`.github/workflows/rounds.yml`) run the example server and the probe in every client five times from main, with nothing tried again. The summary of a night's run gives, for each client, the rounds that passed and why the others failed, and names each check that `clienttests stability` found to vary. A round that failed did so without a change to the source: fix its cause, or open an issue for it.
+Each night the rounds (`.github/workflows/rounds.yml`) run the example server in every client, and the probe in every client but Goose, five times from main, with nothing tried again. The summary of a night's run gives, for each client, the rounds that passed and why the others failed, and names each check that `clienttests stability` found to vary. A round that failed did so without a change to the source: fix its cause, or open an issue for it.
 
 Once a month the drift check (`.github/workflows/drift.yml`) tries each client's newest release in the example server. It opens a pull request that moves the pins of the clients that passed, and a draft pull request for each client that differed. [docs/agents/releases.md](docs/agents/releases.md#how-the-pins-move) says how it judges, and what to do with its pull requests.
 
@@ -126,7 +126,7 @@ A client needs these pieces. Each one names where it goes.
 | `.github/workflows/release.yml` | the release, made when a version tag `vX.Y.Z` on main is pushed: the image on GHCR and the GitHub release |
 | `.github/workflows/released.yml` | the newest release run once a day as a consumer runs it: the action at the release's tag, with `example/` as the tag holds it |
 | `.github/workflows/image.yml` | the image built without pushing it, on pull requests that change what it is built from |
-| `.github/workflows/rounds.yml`, `.github/rounds-summary.sh` | the nightly rounds: both folders run in every client several times from main, and the summary that counts the rounds that passed and compares them with `stability` |
+| `.github/workflows/rounds.yml`, `.github/rounds-summary.sh` | the nightly rounds: both folders run in their clients several times from main, and the summary that counts the rounds that passed and compares them with `stability` |
 | `.github/workflows/drift.yml` | the drift check, once a month: each client's newest release run in the example server, and the pull requests that move the pins |
 | `.github/release-compose.sh` | writes a release's `compose.yaml` and checks it with Docker Compose |
 | `.github/check-out-owner.sh` | checks, in the harness's own run on a Linux runner, that each run's folder is the runner's user's and that no one else may write to it |

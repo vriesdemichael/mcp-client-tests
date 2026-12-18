@@ -6,7 +6,10 @@
 # client left no verdict, or a check did not measure the same in every round,
 # apart from a value that the folder's expected files compare by status.
 #
-#   rounds-summary.sh <dir> "<folders>" "<clients>"
+#   rounds-summary.sh <dir> "<folders>" "<clients>" ["<folder>=<clients>"...]
+#
+# A folder that does not run in every client is given its own clients after
+# the others, as "<folder>=<clients>".
 #
 # <dir> holds one folder for each round, round-<folder>-<n>, with
 # logs/<client>.exit ("<code> <seconds>"), logs/<client>.log and
@@ -14,7 +17,8 @@
 set -uo pipefail
 dir=$1
 folders=$2
-clients=$3
+every=$3
+shift 3
 bad=0
 
 echo "## The rounds"
@@ -33,6 +37,10 @@ for folder in $folders; do
     bad=1
     continue
   fi
+  clients=$every
+  for own in "$@"; do
+    if [ "${own%%=*}" = "$folder" ]; then clients=${own#*=}; fi
+  done
   echo "| Client | Rounds | Passed | Failed |"
   echo "|---|---|---|---|"
   details=""

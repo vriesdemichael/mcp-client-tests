@@ -16,7 +16,7 @@ inputs:
     required: true
   clients:
     description: The clients to run, separated by spaces or commas.
-    default: vscode codex claude-desktop claude-code
+    default: vscode codex claude-desktop claude-code goose
   image:
     description: >-
       The harness image. When the action is used at a release tag, such as
@@ -95,7 +95,8 @@ runs:
             codex) variable=CHATGPT_DESKTOP_VERSION ;;
             claude-desktop) variable=CLAUDE_DESKTOP_VERSION ;;
             claude-code) variable=CLAUDE_CODE_VERSION ;;
-            *) echo "::error::Unknown client '$client'; the clients are vscode, codex, claude-desktop and claude-code."; exit 1 ;;
+            goose) variable=GOOSE_VERSION ;;
+            *) echo "::error::Unknown client '$client'; the clients are vscode, codex, claude-desktop, claude-code and goose."; exit 1 ;;
           esac
           version=$(echo "$pins" | sed -n "s/^$variable=//p")
           key="$key-$client-$version"
@@ -159,7 +160,7 @@ runs:
 
     # The clients run at the same time, a Compose project each. The projects
     # share nothing, so a run takes about as long as its slowest client
-    # rather than the sum of all four.
+    # rather than the sum of them all.
     - name: Run the clients
       id: run
       shell: bash
