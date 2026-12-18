@@ -3,6 +3,10 @@ description: >-
   Runs an MCP server's views in real AI clients, one Docker Compose project
   per client, and fails when a client's run differs from the expected results.
 author: vriesdemichael
+# What a listing on the GitHub Marketplace shows beside the name.
+branding:
+  icon: layout
+  color: purple
 
 inputs:
   folder:
