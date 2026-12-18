@@ -25,6 +25,12 @@ package main
 //   - Claude Code: the npm registry, the package's dist-tags for the newest
 //     ("latest") and each version's dist.integrity, for the package and for
 //     the Linux x64 package that holds the binary.
+//   - Goose: its releases on GitHub, through GitHub's API: the release that
+//     GitHub names the latest, and each release's assets with the SHA-256
+//     that GitHub gives for them. The .deb of a release is also at an
+//     address that its version alone gives, so a pin is fetched from there,
+//     against the pinned checksum, when the API does not answer, as when it
+//     has answered an address too often without a token.
 //
 // A publisher that gives another checksum for a pinned version than the pin
 // fails the fetch: the file changed since it was pinned. A version that is
@@ -43,6 +49,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -99,6 +106,8 @@ const (
 	npmRegistry         = "https://registry.npmjs.org/"
 	claudeCodePackage   = "@anthropic-ai/claude-code"
 	claudeCodeLinuxX64  = "@anthropic-ai/claude-code-linux-x64"
+	gooseReleases       = "https://api.github.com/repos/aaif-goose/goose/releases/"
+	gooseDownloads      = "https://github.com/aaif-goose/goose/releases/download/"
 	vscodeLinuxPlatform = "linux-x64"
 )
 
@@ -115,6 +124,9 @@ var clientPins = []clientPin{
 		Newest: aptNewest(chatgptApt, "chatgpt"), Files: aptFiles(chatgptApt, "chatgpt"),
 		Depends: aptDepends(chatgptApt, "chatgpt"), Pool: aptPool(chatgptApt, "chatgpt")},
 	{Variable: "CLAUDE_CODE_VERSION", Client: "claude-code", Name: "Claude Code's CLI", Newest: npmNewest, Files: npmFiles},
+	// Goose's desktop app. What its .deb depends on is in the .deb alone.
+	{Variable: "GOOSE_VERSION", Client: "goose", Name: "Goose", Newest: gooseNewest, Files: gooseFiles,
+		Depends: gooseDepends, Pool: goosePool},
 }
 
 func runPins(args []string) error {
@@ -693,6 +705,115 @@ func npmFiles(ctx context.Context, get getter, version string) ([]published, err
 		return nil, err
 	}
 	return []published{file, platform}, nil
+}
+
+// Goose's releases on GitHub.
+
+// gooseRelease is what GitHub's API says of a release.
+type gooseRelease struct {
+	Tag    string `json:"tag_name"`
+	Assets []struct {
+		Name   string `json:"name"`
+		URL    string `json:"browser_download_url"`
+		Digest string `json:"digest"`
+	} `json:"assets"`
+}
+
+// gooseDeb is the name of the desktop app's .deb for amd64 in a release.
+func gooseDeb(version string) string { return "goose_" + version + "_amd64.deb" }
+
+func gooseNewest(ctx context.Context, get getter) (string, error) {
+	body, err := get(ctx, gooseReleases+"latest")
+	if err != nil {
+		return "", err
+	}
+	var release gooseRelease
+	if err := json.Unmarshal(body, &release); err != nil {
+		return "", fmt.Errorf("the latest release of Goose: %w", err)
+	}
+	version, ok := strings.CutPrefix(release.Tag, "v")
+	if !ok || version == "" {
+		return "", fmt.Errorf("the latest release of Goose has the tag %q, which is not v and a version", release.Tag)
+	}
+	return version, nil
+}
+
+func gooseFiles(ctx context.Context, get getter, version string) ([]published, error) {
+	body, err := get(ctx, gooseReleases+"tags/v"+version)
+	if err != nil {
+		return nil, err
+	}
+	file, err := parseGooseRelease(body, version)
+	if err != nil {
+		return nil, err
+	}
+	return []published{file}, nil
+}
+
+// parseGooseRelease is the desktop app's .deb among a release's assets, with
+// the SHA-256 that GitHub gives for it.
+func parseGooseRelease(body []byte, version string) (published, error) {
+	var release gooseRelease
+	if err := json.Unmarshal(body, &release); err != nil {
+		return published{}, fmt.Errorf("the release of Goose %s: %w", version, err)
+	}
+	if release.Tag != "v"+version {
+		return published{}, fmt.Errorf("GitHub answered the release %q for Goose %s", release.Tag, version)
+	}
+	for _, asset := range release.Assets {
+		if asset.Name != gooseDeb(version) {
+			continue
+		}
+		digits, ok := strings.CutPrefix(asset.Digest, "sha256:")
+		if asset.URL == "" || !ok || !isHex(digits, 64) {
+			return published{}, fmt.Errorf("GitHub gives no address and SHA-256 for %s", asset.Name)
+		}
+		return published{URL: asset.URL, Checksum: "sha256:" + strings.ToLower(digits)}, nil
+	}
+	return published{}, fmt.Errorf("the release %s has no %s", release.Tag, gooseDeb(version))
+}
+
+// goosePool is where GitHub keeps a release's .deb, by its version alone.
+func goosePool(version string) []string {
+	return []string{gooseDownloads + "v" + version + "/" + gooseDeb(version)}
+}
+
+// gooseDepends is the Depends of the .deb of a version. No index gives it,
+// so it is read from the .deb: get gives the start of the file, which holds
+// the package's control fields before its files, and dpkg-deb reads them.
+func gooseDepends(ctx context.Context, get getter, version string) (string, error) {
+	head, err := get(ctx, goosePool(version)[0])
+	if err != nil {
+		return "", err
+	}
+	return debDepends(head)
+}
+
+// debDepends is the Depends field of a .deb, which dpkg-deb reads from the
+// start of the file.
+func debDepends(head []byte) (string, error) {
+	file, err := os.CreateTemp("", "clienttests-*.deb")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	_, err = file.Write(head)
+	if err := errors.Join(err, file.Close()); err != nil {
+		return "", err
+	}
+	out, err := exec.Command("dpkg-deb", "-f", file.Name(), "Depends").Output() //nolint:gosec // a temporary file of this function's own
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return "", fmt.Errorf("dpkg-deb -f: %w: %s", err, bytes.TrimSpace(exit.Stderr))
+		}
+		return "", fmt.Errorf("dpkg-deb -f: %w", err)
+	}
+	depends := strings.TrimSpace(string(out))
+	if depends == "" {
+		return "", errors.New("the .deb names no Depends")
+	}
+	return depends, nil
 }
 
 // Versions.
