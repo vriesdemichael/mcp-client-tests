@@ -106,6 +106,23 @@ func TestUnstableNamesWhatChangedBetweenRuns(t *testing.T) {
 	}
 }
 
+// A run in which a client recorded nothing does not make every check of
+// that client unstable: the surface is named as absent, once.
+func TestUnstableLeavesOutARunWithoutTheSurface(t *testing.T) {
+	t.Parallel()
+	runs := [][]Record{{verifyRecord()}, {}, {verifyRecord()}}
+	if unstable := Unstable(runs); len(unstable) != 0 {
+		t.Errorf("a run without the surface made its checks unstable: %v", unstable)
+	}
+	absent := Absent(runs)
+	if column := verifyRecord().Column(); len(absent) != 1 || absent[column] != 1 {
+		t.Errorf("absent: %v, want %s in 1 run", absent, column)
+	}
+	if absent := Absent([][]Record{{verifyRecord()}, {verifyRecord()}}); len(absent) != 0 {
+		t.Errorf("runs that all hold the surface name it absent: %v", absent)
+	}
+}
+
 func TestSummarySaysWhereTheDifferencesAre(t *testing.T) {
 	t.Parallel()
 	if got := Summary(nil, 5); got != "clienttests verify: 5 client surfaces as expected" {
