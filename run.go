@@ -23,6 +23,7 @@ import (
 var clients = map[string][]string{
 	"vscode": nil,
 	"codex":  nil,
+	"goose":  nil,
 	// Claude Code's CLI draws no view: it measures what Claude Code gives the
 	// model, in seconds.
 	"claude-code": nil,
@@ -36,7 +37,7 @@ var clients = map[string][]string{
 func runClient(args []string) error {
 	flags := flag.NewFlagSet("run", flag.ExitOnError)
 	configPath := flags.String("config", "clienttests.json", "the server's config")
-	client := flags.String("client", "", "vscode, claude-desktop, codex or claude-code")
+	client := flags.String("client", "", "vscode, claude-desktop, codex, claude-code or goose")
 	serverBinary := flags.String("server-binary", "", "the server, built for linux/amd64")
 	envFile := flags.String("env", "", "a file of the server's environment, such as its address and credentials")
 	have := flags.String("have", "", "comma-separated things the run provides that scenarios may need, such as bitbucket")

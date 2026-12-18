@@ -21,8 +21,10 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /clienttests .
 
 # What the clients need of the system: the Depends of each pinned client's
 # .deb, read from its publisher's apt index, as installing the .deb would
-# pull them in. A stage of its own, so a change to the harness that leaves
-# them as they were reuses the layer that installs them.
+# pull them in. Goose has no apt index, so its Depends are read from the
+# start of its .deb, which this stage downloads for that and does not keep. A
+# stage of its own, so a change to the harness that leaves them as they were
+# reuses the layer that installs them.
 FROM ubuntu:24.04 AS depends
 # apt.sh tries an apt-get step again when a mirror is out of step.
 COPY image/apt.sh /usr/local/bin/apt.sh
@@ -34,7 +36,8 @@ COPY .github/tool-versions.env /harness/tool-versions.env
 RUN vscode=$(clienttests fetch -depends vscode) \
  && desktop=$(clienttests fetch -depends claude-desktop) \
  && codex=$(clienttests fetch -depends codex) \
- && printf '%s, %s, %s\n' "$vscode" "$desktop" "$codex" > /depends
+ && goose=$(clienttests fetch -depends goose) \
+ && printf '%s, %s, %s, %s\n' "$vscode" "$desktop" "$codex" "$goose" > /depends
 
 # Node for the drivers written in it, and Playwright's library for VS Code's.
 # No browser: every driver attaches to its client's own window.

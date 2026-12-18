@@ -58,6 +58,7 @@ var unpackers = map[string]func(downloads []string, dir string) error{
 	"claude-desktop": unpackDebs,
 	"codex":          unpackDebs,
 	"claude-code":    unpackNPMGlobal,
+	"goose":          unpackDebs,
 }
 
 func runFetch(args []string) error {

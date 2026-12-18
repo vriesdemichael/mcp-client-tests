@@ -1,0 +1,10 @@
+{
+  "release": "1.64.0",
+  "about": "What driver.mjs finds in Goose's own window in this release, by ARIA role and accessible name. A name starting with ~ is a regular expression. composer is the message box, which Goose names by its placeholder. message is the button that Goose gives each message of the person's: one more of them says that a message was sent, and, when none shows, that a new chat has taken the last one's place. A step that does not find its target stops the run with layout drift at that step, a screenshot and the window's ARIA tree (/out/drift-*). view-call frames the image of a view: from the line of the tool call above the view down to the view, inside the part of the conversation in sight and above the composer's card; when it is not found, the run goes on without the image. Repair from a calibrate run's /out/calibrate/ (screenshot and tree per step).",
+  "targets": {
+    "composer": {"role": "textbox", "name": "~to navigate messages$"},
+    "new-chat": {"role": "button", "name": "New Chat"},
+    "message": {"role": "button", "name": "~^Edit message: "},
+    "view-call": {"role": "button", "name": "~^Tool status: "}
+  }
+}

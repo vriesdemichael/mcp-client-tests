@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,7 +15,10 @@ import (
 // 2026-12-06: VS Code's update service, Anthropic's and OpenAI's apt indexes
 // as served, Microsoft's apt index cut to three of its 375 stanzas, and npm's
 // documents of Claude Code 2.1.337 cut to the fields read here (the
-// registry's copy carries the maintainers' addresses).
+// registry's copy carries the maintainers' addresses). GitHub's answers for
+// Goose 1.64.0 were saved on 2026-12-19, cut to the release's tag and its
+// .deb assets. depends.deb is a package made for these tests with dpkg-deb,
+// which stands for the start of Goose's .deb.
 
 // fixtures answers each publisher URL with the saved answer, so the tests
 // read what the publishers say without the network.
@@ -27,6 +31,9 @@ var fixtures = map[string]string{
 	npmRegistry + "-/package/" + claudeCodePackage + "/dist-tags": "claude-code-dist-tags.json",
 	npmRegistry + claudeCodePackage + "/2.1.337":                  "claude-code-2.1.337.json",
 	npmRegistry + claudeCodeLinuxX64 + "/2.1.337":                 "claude-code-linux-x64-2.1.337.json",
+	gooseReleases + "latest":                                      "goose-release-latest.json",
+	gooseReleases + "tags/v1.64.0":                                "goose-release-v1.64.0.json",
+	gooseDownloads + "v1.64.0/goose_1.64.0_amd64.deb":             "depends.deb",
 }
 
 func fixtureGet(_ context.Context, url string) ([]byte, error) {
@@ -215,6 +222,70 @@ func TestCheckTakesAPinTheIndexNoLongerListsFromThePool(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "sha256:f1ded371") {
 		t.Errorf("the pins that have checksums were not printed:\n%s", out.String())
+	}
+}
+
+// Goose's newest release and its .deb come from GitHub's API, with the
+// SHA-256 that GitHub gives; a pin is fetched from the release's own address
+// when the API does not answer.
+func TestGooseFromGitHub(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	goose, _ := clientPinOf("goose")
+	if version, err := goose.Newest(ctx, fixtureGet); err != nil || version != "1.64.0" {
+		t.Errorf("the newest release is %q, %v", version, err)
+	}
+	const deb = "https://github.com/aaif-goose/goose/releases/download/v1.64.0/goose_1.64.0_amd64.deb"
+	const checksum = "sha256:86285501db3f937097ed4b2342b6d40ac325ec9701e6ddbd702e6998bf998254"
+	files, err := goose.Files(ctx, fixtureGet, "1.64.0")
+	if err != nil || len(files) != 1 || files[0] != (published{URL: deb, Checksum: checksum}) {
+		t.Errorf("the files of 1.64.0 are %v, %v", files, err)
+	}
+	// The API answers nothing for this release, as when it refuses an
+	// address that asked too often: the pin comes from the release's address.
+	files, fromPool, err := pinnedFiles(ctx, fixtureGet, goose, "1.63.0", []string{checksum})
+	if err != nil || !fromPool || len(files) != 1 || files[0].URL != gooseDownloads+"v1.63.0/goose_1.63.0_amd64.deb" || files[0].Checksum != checksum {
+		t.Errorf("a pin the API does not answer for: %v, %v, %v", files, fromPool, err)
+	}
+	body := readFixture(t, "goose-release-v1.64.0.json")
+	if _, err := parseGooseRelease(body, "1.63.0"); err == nil {
+		t.Error("an answer for another release was taken")
+	}
+	for _, broken := range []string{
+		`{"tag_name":"v1.64.0","assets":[{"name":"goose_1.64.0_amd64.deb","browser_download_url":"u"}]}`,
+		`{"tag_name":"v1.64.0","assets":[{"name":"goose_1.64.0_amd64.deb","browser_download_url":"u","digest":"sha512:00"}]}`,
+		`{"tag_name":"v1.64.0","assets":[{"name":"goose_1.64.0_arm64.deb","browser_download_url":"u","digest":"` + checksum + `"}]}`,
+		`[]`,
+	} {
+		if _, err := parseGooseRelease([]byte(broken), "1.64.0"); err == nil {
+			t.Errorf("%s was taken", broken)
+		}
+	}
+	for _, tag := range []string{`{"tag_name":"1.64.0"}`, `{"tag_name":"v"}`, `{}`} {
+		get := func(context.Context, string) ([]byte, error) { return []byte(tag), nil }
+		if version, err := gooseNewest(ctx, get); err == nil {
+			t.Errorf("%s gave the version %q", tag, version)
+		}
+	}
+}
+
+// What Goose's .deb depends on is read from the .deb by dpkg-deb, which the
+// image's build has. A machine without dpkg-deb says that it is missing.
+func TestGooseDependsComeFromItsDeb(t *testing.T) {
+	t.Parallel()
+	goose, _ := clientPinOf("goose")
+	depends, err := goose.Depends(context.Background(), fixtureGet, "1.64.0")
+	if _, missing := exec.LookPath("dpkg-deb"); missing != nil {
+		if err == nil || !strings.Contains(err.Error(), "dpkg-deb") {
+			t.Errorf("without dpkg-deb: %q, %v", depends, err)
+		}
+		return
+	}
+	if err != nil || depends != "libgtk-3-0, libnss3, kde-cli-tools | trash-cli" {
+		t.Errorf("the .deb depends on %q, %v", depends, err)
+	}
+	if _, err := debDepends([]byte("not a package")); err == nil {
+		t.Error("a file that is no .deb gave its Depends")
 	}
 }
 

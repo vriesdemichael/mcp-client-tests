@@ -70,6 +70,11 @@ services:
     command: [claude-code]
     volumes: ["${CLIENTTESTS_CACHE:-cache}:/cache", ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/claude-code:/out]
 
+  goose:
+    <<: *client
+    command: [goose]
+    volumes: ["${CLIENTTESTS_CACHE:-cache}:/cache", ./clienttests.json:/consumer/clienttests.json:ro, ./expected:/consumer/expected:ro, ./out/goose:/out]
+
   # A stdio server under test, in the image the consumer's file gives,
   # started by the relay once for each connection a client makes. The relay
   # is the harness's binary, mounted from the harness image, which is built
