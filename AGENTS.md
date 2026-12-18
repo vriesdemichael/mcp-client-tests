@@ -135,6 +135,7 @@ A client needs these pieces. Each one names where it goes.
 | `docs/agents/http-servers.md` | how a consumer gives an HTTP server, what the proxy does, and how sessions are recorded |
 | `docs/agents/` | the docs for an agent that tests a server with the harness: every file, field, check, message and command |
 | `README.md`, `docs/how-it-works.md`, `docs/getting-started.md` | the docs for people: why the harness is worth using, how a run works, and a first run |
+| `docs/building-views.md` | the page for a server's author: a rule for each finding that changes how a server with views is built, each with a link to the rows of the compatibility pages it comes from; when an accepted result changes one of those rows, the section changes with it in the same pull request |
 | `docs/adding-a-check.md` | the guide to adding a check, for a person who changes the harness |
 | `site/` | the docs site on GitHub Pages: `stage.mjs` copies README.md and `docs/` into `site/src/` and runs `clienttests compat`, and VitePress builds it (`.vitepress/config.mts` holds the navigation) |
 | `docs/compatibility/` | the hand-written introduction of the compatibility pages, whose line `<!-- compatibility-table -->` the table takes the place of |

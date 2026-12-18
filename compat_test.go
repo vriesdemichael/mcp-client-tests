@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"io/fs"
 	"net/url"
 	"os"
 	"path"
@@ -679,5 +680,63 @@ func TestProofPicturesNameEveryRow(t *testing.T) {
 		if !slices.ContainsFunc(site.columns, func(c compatVersion) bool { _, ok := c.pictures[name]; return ok }) {
 			t.Errorf("%s is proved by %q, which probe/images holds for no client surface", id, name)
 		}
+	}
+}
+
+// compatPageLink is a link to a compatibility page that only the site's build
+// makes: a row's page, or its proof in one client surface. A page of the
+// repository links to one by its address on the site (site/stage.mjs).
+var compatPageLink = regexp.MustCompile(`https://vriesdemichael\.github\.io/mcp-client-tests/compatibility/([^/)#\s]+)/?([^/)#\s]*)`)
+
+// A page that states what a row measured links to the row, and the row's
+// page is made from the probe's expected files. So a link to a row that
+// those files no longer hold, or to its proof in a client surface that no
+// longer holds it, leads nowhere, and the page states what nothing measures.
+func TestDocsLinkToCompatibilityRowsThatExist(t *testing.T) {
+	t.Parallel()
+	site, err := loadCompat("probe", "probe", "https://github.com/vriesdemichael/mcp-client-tests", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := []string{"README.md"}
+	err = filepath.WalkDir("docs", func(file string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && strings.HasSuffix(file, ".md") {
+			pages = append(pages, file)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := map[string]int{}
+	for _, page := range pages {
+		content, err := os.ReadFile(page) //nolint:gosec // a page of the repository
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, link := range compatPageLink.FindAllStringSubmatch(string(content), -1) {
+			links[filepath.ToSlash(page)]++
+			at := slices.IndexFunc(site.rows, func(r compatRow) bool { return r.Slug == link[1] })
+			if at < 0 {
+				t.Errorf("%s links to %s, and the probe's expected files hold no row with the page %s: link to a row they hold, or take out what the page says of it", page, link[0], link[1])
+				continue
+			}
+			if link[2] == "" {
+				continue
+			}
+			row := site.rows[at]
+			holds := slices.ContainsFunc(site.columns, func(c compatVersion) bool {
+				_, ok := c.checks[row.ID]
+				return ok && c.key() == link[2]
+			})
+			if !holds {
+				t.Errorf("%s links to %s, and no expected file of the client surface %s holds %s", page, link[0], link[2], row.ID)
+			}
+		}
+	}
+	// The page for authors rests on rows alone, so it is the page this test
+	// is for: without its links the test would pass and check nothing.
+	if links["docs/building-views.md"] == 0 {
+		t.Errorf("docs/building-views.md links to no row of the compatibility pages, in %d pages read: each of its sections names the rows it comes from", len(pages))
 	}
 }

@@ -60,7 +60,7 @@ These are the screenshots that the same run took of the same view, a pull reques
 
 Codex runs a server's tools from code that its model writes, in what it calls code mode, so its model gets the whole result that the code returns.
 
-Two of the findings in the table change how a server should be built. Claude Desktop, in the mode that needs no account, draws views without declaring that it can, so a server that offers views only to clients that declare them shows nothing there. The model in Claude Code and Claude Desktop sees only the structured result, so whatever the model must read has to be in the structured result too.
+Two of the findings in the table change how a server should be built. Claude Desktop, in the mode that needs no account, draws views without declaring that it can, so a server that offers views only to clients that declare them shows nothing there. The model in Claude Code and Claude Desktop sees only the structured result, so whatever the model must read has to be in the structured result too. [Building a server with views](docs/building-views.md) gives a rule for each such finding, with the measurement it comes from.
 
 When a later run differs from what you accepted, the run fails and names each difference:
 
@@ -88,6 +88,7 @@ Each client reaches the scripted model through a setting that its vendor documen
 - [example/](example) is a small server with a view, and the folder that tests it. The harness's own CI runs it in every client on every pull request, so it shows a working setup from end to end.
 - [The GitHub Action](docs/agents/github-action.md) runs your folder in every client in CI, and puts the results in the job's summary.
 - [How it works](docs/how-it-works.md) explains what a run does and why you can trust what it measures.
+- [Building a server with views](docs/building-views.md) says what the measured clients mean for how you build a server, whether or not you run the harness.
 - [View compatibility](docs/compatibility/README.md) shows what each client lets a view do, as the harness's own probe measures it in every client, version by version.
 - If an AI agent builds or maintains your views, point it at [docs/agents/](docs/agents/README.md). Those pages describe every file, field, check and message in full, so the agent can set up runs, read their results and fix what fails.
 
