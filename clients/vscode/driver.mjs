@@ -219,7 +219,9 @@ try {
   // returns how many times it sent it. A message is sent when the
   // conversation shows it as a request. An Enter that lands while the window
   // lays itself out is lost, and the input keeps the message: Enter is
-  // pressed again. A new conversation's first message can also reach the
+  // pressed again, and the third time the send button is pressed in its
+  // place, because a window has been seen to take no Enter at all (the
+  // night of 2026-12-14). A new conversation's first message can also reach the
   // model and not be in the conversation that the window then shows; with
   // again, such a message is sent once more, into the conversation shown.
   const send = (p, message, again = false) => step(p, "send a message", async () => {
@@ -235,7 +237,8 @@ try {
       const asked = modelLines();
       let elsewhere = false;
       for (let attempt = 1; !elsewhere; attempt++) {
-        await p.keyboard.press("Enter");
+        if (attempt < 3) await p.keyboard.press("Enter");
+        else await find(p, "send").first().click({ timeout: 5_000 });
         try {
           await until(`"${message}" in the conversation`, async () => (await requests.count()) > before, 5_000, 200);
           return sent;
@@ -534,10 +537,25 @@ try {
     }
   };
 
-  const warmUp = async (surface, p) => {
-    const before = modelLines();
-    const sent = await send(p, "Hello", true);
-    await until(`the warm-up answer in ${surface}`, () => modelLines() >= before + sent, 60_000);
+  // VS Code can also answer a conversation's first message with an error of
+  // its own and never ask the model ("Client tools require a session
+  // configuration refresh", the night of 2026-12-16). A warm-up measures
+  // nothing, so when the model is not asked within a minute and restart is
+  // given, the warm-up is made again in a new conversation, three in all.
+  const warmUp = async (surface, p, restart) => {
+    for (let attempt = 1; ; attempt++) {
+      const before = modelLines();
+      const sent = await send(p, "Hello", true);
+      try {
+        await until(`the warm-up answer in ${surface}`, () => modelLines() >= before + sent, 60_000);
+        break;
+      } catch (error) {
+        if (!restart || attempt === 3) throw error;
+        await evidence(p, "/out/warm-up-", `${surface} did not ask the model`);
+        log(`${surface}: VS Code did not ask the model for the warm-up; a new conversation`);
+        await restart();
+      }
+    }
     await quiet(`the warm-up in ${surface}`);
   };
 
@@ -557,7 +575,7 @@ try {
   const warmConversation = async (surface, p, start) => {
     for (let conversation = 1; ; conversation++) {
       await start();
-      await warmUp(surface, p);
+      await warmUp(surface, p, start);
       if (toolsNever) return;
       if (serverTools() > 0) {
         toolsSeen = true;
@@ -576,7 +594,7 @@ try {
   // runSurface runs every scenario in a conversation of its own on page p,
   // each after a warm-up message, and after a warm-up conversation.
   const runSurface = async (surface, p, newConversation) => {
-    await warmUp(surface, p);
+    await warmUp(surface, p, newConversation);
 
     for (const scenario of config.scenarios) {
       const shownBefore = new Set(await frameTexts(p));
