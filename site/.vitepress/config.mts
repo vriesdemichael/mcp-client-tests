@@ -52,6 +52,7 @@ export default defineConfig({
       { text: "Getting started", link: "/getting-started" },
       { text: "How it works", link: "/how-it-works" },
       { text: "View compatibility", link: "/compatibility/", activeMatch: "^/compatibility/" },
+      { text: "Building views", link: "/building-views" },
       { text: "Reference", link: "/agents/" },
     ],
     sidebar: [
@@ -61,6 +62,7 @@ export default defineConfig({
           { text: "What it does", link: "/" },
           { text: "How it works", link: "/how-it-works" },
           { text: "Getting started", link: "/getting-started" },
+          { text: "Building a server with views", link: "/building-views" },
         ],
       },
       {

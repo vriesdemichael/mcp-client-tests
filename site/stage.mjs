@@ -2,7 +2,9 @@
 // README.md as the home page, and every file in docs/. A README.md becomes its folder's index.md. A link to a file that the
 // site does not publish points at that file on GitHub, so every link on the
 // site leads somewhere, and a link to a file that does not exist stops the
-// build. Text between <!-- github-only --> and <!-- /github-only --> is left
+// build. A link to the site's own address, which is how a page links to a
+// compatibility page that only the build makes, becomes a link within the
+// site, so the build stops on one that leads to no page. Text between <!-- github-only --> and <!-- /github-only --> is left
 // out, for what only a reader on GitHub needs. Then `clienttests compat`
 // (compat.go) makes the compatibility pages from the probe's results: it
 // fills the table into the staged docs/compatibility/README.md, and writes a
@@ -16,6 +18,10 @@ const site = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(site, "..");
 const out = path.join(site, "src");
 export const github = "https://github.com/vriesdemichael/mcp-client-tests";
+// Where the site is published. A page of the repository links to a page that
+// only the build makes, such as a row of the compatibility pages, by its
+// address here, so that the link also leads somewhere on GitHub.
+export const siteAddress = "https://vriesdemichael.github.io/mcp-client-tests/";
 
 // sitePath is where the site publishes a repository file, relative to src/,
 // or null when the site does not publish it.
@@ -30,6 +36,13 @@ export function sitePath(repoPath) {
 // rewriteLink is a link of the repository file `from`, as the site's copy of
 // that file writes it.
 function rewriteLink(from, target) {
+  if (target.startsWith(siteAddress) && !target.endsWith(".json")) {
+    // VitePress checks a link within the site, and stops the build on one
+    // that leads to no page.
+    const [page, anchor] = target.slice(siteAddress.length).split("#");
+    const relative = path.posix.relative(path.posix.dirname(sitePath(from)), page || ".") || ".";
+    return (relative.startsWith(".") ? relative : "./" + relative) + (page === "" || page.endsWith("/") ? "/" : "") + (anchor === undefined ? "" : "#" + anchor);
+  }
   if (/^([a-z][a-z0-9+.-]*:|#)/i.test(target)) return target;
   const [file, anchor] = target.split("#");
   const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(from), decodeURIComponent(file)));
