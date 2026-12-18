@@ -6,6 +6,23 @@ Your MCP server's views run inside other people's apps. mcp-client-tests runs th
 The docs are also a site: [vriesdemichael.github.io/mcp-client-tests](https://vriesdemichael.github.io/mcp-client-tests/).
 <!-- /github-only -->
 
+## In CI
+
+The harness is a GitHub Action. This job runs the folder that holds your server's tests in every client, and fails when a client's run differs from the results you accepted:
+
+```yaml
+jobs:
+  clients:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: vriesdemichael/mcp-client-tests@v0.1.3
+        with:
+          folder: tests/clients
+```
+
+[Getting started](docs/getting-started.md) makes that folder, and [the Action's page](docs/agents/github-action.md) describes its inputs, its summary and its artifact.
+
 ## The problem
 
 With MCP Apps, a tool can answer with a view: an HTML page that the client draws in the conversation. The client hosts the page, and every client hosts it differently. One client gives the view the full width of the conversation, and another gives it a narrow side panel. One client lets the view send a message to the chat, and another refuses. The model may get your tool's text, its structured result (`structuredContent`), or both. A view that works in one client can draw nothing in another.

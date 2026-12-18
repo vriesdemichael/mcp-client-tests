@@ -82,7 +82,7 @@ To try a version that is not the newest, move the copy with `go run . pins set -
 
 ## How a release is made
 
-A person makes a release in three steps: a pull request with the note, the tag, and a pull request that has the daily run use the new release.
+A person makes a release in three steps: a pull request with the note, the tag, and a pull request that has the daily run and the README use the new release. Listing the release on the GitHub Marketplace is a fourth, by hand ([The listing on the GitHub Marketplace](#the-listing-on-the-github-marketplace)).
 
 1. **Write the note.** Add `docs/releases/vX.Y.Z.md` to `main` by pull request. CI's step "Release notes" runs `go run . release check`, which checks the form of every note in `docs/releases/`, so a note in the wrong form fails its pull request and not the release.
 2. **Push the tag** on the commit on `main` that the release is made from, usually the merge of the note's pull request:
@@ -92,7 +92,7 @@ A person makes a release in three steps: a pull request with the note, the tag, 
    git tag -a v1.2.0 -m v1.2.0 origin/main
    git push origin v1.2.0
    ```
-3. **Move the daily run to the release.** Once the release is published, write its tag in `.github/workflows/released.yml`, in `env.RELEASE` and in the action's ref, by pull request. That pull request runs the release as a consumer does ([The newest release, every day](#the-newest-release-every-day)).
+3. **Move the daily run and the README to the release.** Once the release is published, write its tag in `.github/workflows/released.yml`, in `env.RELEASE` and in the action's ref, and in the workflow that README.md shows, by pull request. A test fails when the three differ. That pull request runs the release as a consumer does ([The newest release, every day](#the-newest-release-every-day)).
 
 Pushing the tag starts the workflow `.github/workflows/release.yml`. It has three jobs, which run one after the other. A job that fails stops the jobs after it.
 
@@ -131,6 +131,12 @@ The `image` job sets these labels, so that GHCR links the package to the reposit
 ### The image on pull requests
 
 The workflow `.github/workflows/image.yml` builds the image on every pull request into `main` that changes the Dockerfile or anything it copies: `image/`, `clients/`, `record/`, `scripted/`, `tap/`, the Go files at the root, `go.mod`, `go.sum`, `.dockerignore` and the pins. It also runs when `compose.yaml` or a release file changes. It pushes nothing and has `contents: read` only. After the build, it lists the clients a release would fetch, and writes a release's `compose.yaml` with `.github/release-compose.sh`, with the build's image id in place of the registry's digest. It does not download the clients, because the release does that.
+
+### The listing on the GitHub Marketplace
+
+The Action is listed on the GitHub Marketplace release by release, and listing a release is a step by hand that only the maintainer can take. The release workflow makes the release with `gh release create`, and GitHub's documentation describes no way to list a release but the box "Publish this Action to the GitHub Marketplace" on the release's page. So after a release is made: open the release on GitHub, choose to edit it, tick that box, and update the release. The box is there once the account has accepted the GitHub Marketplace Developer Agreement and uses two-factor authentication.
+
+The listing shows `action.yml`'s `name`, `description` and `branding`, and README.md. The name must stay one that no other listed action has.
 
 ## The newest release, every day
 

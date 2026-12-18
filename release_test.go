@@ -206,6 +206,17 @@ func TestTheDailyRunNamesOneRelease(t *testing.T) {
 	if checkedOut == nil || action == nil {
 		t.Fatal("released.yml names no env.RELEASE or no ref of the action")
 	}
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := regexp.MustCompile(`(?m)^\s+- uses: vriesdemichael/mcp-client-tests@(\S+)$`).FindSubmatch(readme)
+	if shown == nil {
+		t.Fatal("README.md shows no workflow that uses the action at a release")
+	}
+	if string(shown[1]) != string(action[1]) {
+		t.Errorf("README.md shows the action at %s and released.yml runs %s; both must name the newest release", shown[1], action[1])
+	}
 	if string(checkedOut[1]) != string(action[1]) {
 		t.Errorf("released.yml checks out %s and runs the action at %s; both must name the newest release", checkedOut[1], action[1])
 	}
