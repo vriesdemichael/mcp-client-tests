@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -46,20 +47,27 @@ func runServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "serve:", err)
 		return 1
 	}
-	if err := loadEnv(serverEnv); err != nil && !os.IsNotExist(err) {
+	env, err := readEnv(serverEnv)
+	if err != nil && !os.IsNotExist(err) {
 		fmt.Fprintln(os.Stderr, "serve:", err)
 		return 1
+	}
+	for _, entry := range env {
+		key, value, _ := strings.Cut(entry, "=")
+		_ = os.Setenv(key, value)
 	}
 	return tap.Run(serverBin, config.Args, file)
 }
 
-// loadEnv sets KEY=VALUE lines, with or without export and quotes.
-func loadEnv(path string) error {
+// readEnv reads KEY=VALUE lines, with or without export and quotes, as
+// KEY=VALUE entries.
+func readEnv(path string) ([]string, error) {
 	file, err := os.Open(path) //nolint:gosec // the mounted environment
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = file.Close() }()
+	var env []string
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(scanner.Text()), "export "))
@@ -67,9 +75,35 @@ func loadEnv(path string) error {
 		if !ok || strings.HasPrefix(key, "#") {
 			continue
 		}
-		_ = os.Setenv(strings.TrimSpace(key), strings.Trim(strings.TrimSpace(value), `"'`))
+		env = append(env, strings.TrimSpace(key)+"="+strings.Trim(strings.TrimSpace(value), `"'`))
 	}
-	return scanner.Err()
+	return env, scanner.Err()
+}
+
+// mountedServerStarts reports why the server that run mounted into this
+// container, which serve starts for each of the client's connections,
+// cannot start (tap.Starts), with its arguments from the config and the
+// environment of server.env, which only the server is given. It checks
+// nothing where the server runs behind the relay, which checks its own.
+func mountedServerStarts(configPath, binary, envPath string, limit time.Duration) error {
+	if relayAddress() != "" {
+		return nil
+	}
+	config, err := record.LoadConfig(configPath)
+	if err != nil {
+		return err
+	}
+	env, err := readEnv(envPath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	server := exec.Command(binary, config.Args...) //nolint:gosec // the server under test
+	server.Env = append(os.Environ(), env...)
+	server.Stderr = os.Stderr
+	if err := tap.Starts(server, limit); err != nil {
+		return fmt.Errorf("the server %s did not start: %w; no scenario ran", config.Server, err)
+	}
+	return nil
 }
 
 // runScenarios prints the scenarios' steps for a shell driver, one a line,

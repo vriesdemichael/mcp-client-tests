@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vriesdemichael/mcp-client-tests/tap"
@@ -37,6 +38,9 @@ const (
 	// relayDialFor is how long serve waits for the relay to listen: the
 	// client may start its server before the server's container is up.
 	relayDialFor = 60 * time.Second
+	// startFor is how long the relay gives the server to start before a
+	// run: a stdio server to answer initialize, an HTTP server to listen.
+	startFor = 60 * time.Second
 )
 
 // mcpServer is one server entry of an mcp.json file: a command for a stdio
@@ -183,16 +187,40 @@ func runHost(args []string) int {
 	}
 	if overHTTP {
 		fmt.Fprintf(os.Stderr, "host: %s at %s, through the proxy on %s\n", name, target.url.Redacted(), listener.Addr())
-		err = serveHostProxy(listener, target, log)
+		err = serveHostProxy(listener, target, log, startsOnce(name, target.url.Redacted(), func() error { return listens(target.url, startFor) }))
 	} else {
 		fmt.Fprintf(os.Stderr, "host: %s listens on %s\n", name, listener.Addr())
-		err = tap.Listen(listener, start, log)
+		err = tap.Listen(listener, start, log, startsOnce(name, server.Command, func() error { return tap.Starts(start(), startFor) }))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "host:", err)
 		return 1
 	}
 	return 0
+}
+
+// startsOnce is what the relay answers a client's container that asks
+// before its run whether the server can serve it: starts, with the server's
+// name and what it is in front of the reason, which goes to the server
+// container's log too. A server that started is not tried again for the
+// relay's life; one that did not is tried again by the next run that asks.
+func startsOnce(name, what string, starts func() error) func() error {
+	var mu sync.Mutex
+	started := false
+	return func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		if started {
+			return nil
+		}
+		if err := starts(); err != nil {
+			err = fmt.Errorf("the server %s (%s) of mcp.json did not start: %w", name, what, err)
+			fmt.Fprintln(os.Stderr, "host:", err)
+			return err
+		}
+		started = true
+		return nil
+	}
 }
 
 // relayAddress is where serve finds the relay: the environment, or the file

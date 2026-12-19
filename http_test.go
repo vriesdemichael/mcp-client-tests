@@ -94,7 +94,7 @@ func TestTheRelaySaysWhichTransportItServes(t *testing.T) {
 	t.Cleanup(func() { _ = stdio.Close() })
 	var started atomic.Int32
 	go func() {
-		_ = tap.Listen(stdio, func() *exec.Cmd { started.Add(1); return echoServer() }, nil)
+		_ = tap.Listen(stdio, func() *exec.Cmd { started.Add(1); return echoServer() }, nil, nil)
 	}()
 	if got, err := askTransport(stdio.Addr().String(), 5*time.Second); err != nil || got != "stdio" {
 		t.Errorf("the stdio relay said %q: %v", got, err)
@@ -114,7 +114,7 @@ func TestTheRelaySaysWhichTransportItServes(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = overHTTP.Close() })
 	target, _ := targetOf(mcpServer{URL: "http://" + freeAddress(t) + "/mcp"}, os.LookupEnv)
-	go func() { _ = serveHostProxy(overHTTP, target, nil) }()
+	go func() { _ = serveHostProxy(overHTTP, target, nil, nil) }()
 	if got, err := askTransport(overHTTP.Addr().String(), 5*time.Second); err != nil || got != "http" {
 		t.Errorf("the HTTP relay said %q: %v", got, err)
 	}
@@ -161,7 +161,7 @@ func TestAnHTTPServerIsReachedThroughBothProxies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = serveHostProxy(host, target, nil) }()
+	go func() { _ = serveHostProxy(host, target, nil, nil) }()
 
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "tap.jsonl")
@@ -223,7 +223,7 @@ func TestConnectServerTellsTheDriverAboutAStdioServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	go func() { _ = tap.Listen(listener, echoServer, nil) }()
+	go func() { _ = tap.Listen(listener, echoServer, nil, nil) }()
 	dir := t.TempDir()
 	stop, err := connectServer(listener.Addr().String(), "127.0.0.1:0", dir, filepath.Join(dir, "tap.jsonl"))
 	if err != nil {

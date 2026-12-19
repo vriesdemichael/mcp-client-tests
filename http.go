@@ -95,10 +95,18 @@ func targetOf(server mcpServer, lookup func(string) (string, bool)) (*httpTarget
 
 // serveHostProxy is the host's end for an HTTP server: it says "http" at
 // tap.TransportPath and passes every other request on to the server. A nil
-// log logs nothing: the client's end logs the traffic too.
-func serveHostProxy(listener net.Listener, target *httpTarget, log *tap.Log) error {
+// log logs nothing: the client's end logs the traffic too. When starts is
+// given and returns an error, the server is not there, and the answer at
+// tap.TransportPath is tap.FailedStatus with the error's text.
+func serveHostProxy(listener net.Listener, target *httpTarget, log *tap.Log, starts func() error) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+tap.TransportPath, func(w http.ResponseWriter, _ *http.Request) {
+		if starts != nil {
+			if err := starts(); err != nil {
+				http.Error(w, err.Error(), tap.FailedStatus)
+				return
+			}
+		}
 		_, _ = io.WriteString(w, "http")
 	})
 	mux.Handle("/", proxy.New(target.url, endpointPath, target.headers, log, relayDialFor))
@@ -109,19 +117,49 @@ func serveHostProxy(listener net.Listener, target *httpTarget, log *tap.Log) err
 	return nil
 }
 
+// listens reports whether something listens at target's host within
+// waitFor: an HTTP server that started. The server is sent nothing.
+func listens(target *url.URL, waitFor time.Duration) error {
+	address := target.Host
+	if target.Port() == "" {
+		port := "80"
+		if target.Scheme == "https" {
+			port = "443"
+		}
+		address = net.JoinHostPort(target.Hostname(), port)
+	}
+	deadline := time.Now().Add(waitFor)
+	for {
+		conn, err := net.DialTimeout("tcp", address, 5*time.Second)
+		if err == nil {
+			return conn.Close()
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("nothing listened at %s within %s: %w", address, waitFor, err)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
 // askTransport asks the relay at address which transport it serves,
-// "stdio" or "http", waiting for it to listen until waitFor has passed.
+// "stdio" or "http", waiting for it to listen until waitFor has passed. The
+// relay answers once it knows whether the server started, which it finds
+// out within startFor, and when the server did not, the error is the
+// relay's reason.
 func askTransport(address string, waitFor time.Duration) (string, error) {
-	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	client := &http.Client{Timeout: startFor + 15*time.Second, Transport: &http.Transport{Proxy: nil}}
 	deadline := time.Now().Add(waitFor)
 	for {
 		response, err := client.Get("http://" + address + tap.TransportPath) //nolint:gosec // the relay the run names
 		if err == nil {
-			body, readErr := io.ReadAll(io.LimitReader(response.Body, 64))
+			body, readErr := io.ReadAll(io.LimitReader(response.Body, 4096))
 			_ = response.Body.Close()
 			transport := strings.TrimSpace(string(body))
 			if readErr == nil && response.StatusCode == http.StatusOK && (transport == "stdio" || transport == "http") {
 				return transport, nil
+			}
+			if readErr == nil && response.StatusCode == tap.FailedStatus && transport != "" {
+				return "", fmt.Errorf("%s; no scenario ran", transport)
 			}
 			return "", fmt.Errorf("the relay at %s answered %s %q when asked its transport: is it clienttests host from the same release?", address, response.Status, transport)
 		}

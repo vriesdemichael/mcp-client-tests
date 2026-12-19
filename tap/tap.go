@@ -177,6 +177,10 @@ func Session(server *exec.Cmd, in io.Reader, out io.Writer, log *Log) int {
 // container asks before it configures the client.
 const TransportPath = "/.clienttests/transport"
 
+// FailedStatus is the HTTP status of the answer at TransportPath when the
+// server cannot start. The answer's body is the reason, in one line.
+const FailedStatus = http.StatusServiceUnavailable
+
 // transportProbe is how the GET for TransportPath starts on the wire. An
 // MCP message starts with "{", so a connection that starts with "G" is not
 // a client of the server.
@@ -187,9 +191,12 @@ const transportProbe = "GET " + TransportPath
 // client gets a process of its own each time it connects. The process starts
 // when the client sends its first byte. When the server exits, its
 // connection is closed, which ends the client's end. A connection that asks
-// for TransportPath is answered "stdio" and starts no process. A nil log
-// logs nothing: the client's end logs the traffic too.
-func Listen(listener net.Listener, start func() *exec.Cmd, log *Log) error {
+// for TransportPath is a client's container asking before its run, and is
+// no client of the server: it is answered "stdio" when starts returns nil,
+// and with FailedStatus and the error's text when the server cannot start
+// (Starts). A nil starts checks nothing. A nil log logs nothing: the
+// client's end logs the traffic too.
+func Listen(listener net.Listener, start func() *exec.Cmd, log *Log, starts func() error) error {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -212,7 +219,13 @@ func Listen(listener net.Listener, start func() *exec.Cmd, log *Log) error {
 					if _, err := http.ReadRequest(in); err != nil {
 						return
 					}
-					_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nstdio")
+					status, answer := "200 OK", "stdio"
+					if starts != nil {
+						if err := starts(); err != nil {
+							status, answer = fmt.Sprintf("%d %s", FailedStatus, http.StatusText(FailedStatus)), err.Error()
+						}
+					}
+					_, _ = fmt.Fprintf(conn, "HTTP/1.1 %s\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", status, len(answer), answer)
 					return
 				}
 			}
