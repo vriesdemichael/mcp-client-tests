@@ -97,10 +97,13 @@ func mountedServerStarts(configPath, binary, envPath string, limit time.Duration
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	server := exec.Command(binary, config.Args...) //nolint:gosec // the server under test
-	server.Env = append(os.Environ(), env...)
-	server.Stderr = os.Stderr
-	if err := tap.Starts(server, limit); err != nil {
+	start := func() *exec.Cmd {
+		server := exec.Command(binary, config.Args...) //nolint:gosec // the server under test
+		server.Env = append(os.Environ(), env...)
+		server.Stderr = os.Stderr
+		return server
+	}
+	if err := startsWithin(start, limit); err != nil {
 		return fmt.Errorf("the server %s did not start: %w; no scenario ran", config.Server, err)
 	}
 	return nil
