@@ -64,9 +64,14 @@ func (r Record) Column() string {
 
 // Account is what a driver writes: the client, and when each scenario ran.
 type Account struct {
-	Client    string        `json:"client"`
-	Version   string        `json:"version"`
-	Mode      string        `json:"mode"`
+	Client  string `json:"client"`
+	Version string `json:"version"`
+	Mode    string `json:"mode"`
+	// NoViews says that the client draws no views wherever the driver runs
+	// it, as a terminal does not. A scenario that presses in a view asks
+	// such a client for what it does not have; in any other client, a
+	// press that cannot be made is a failure.
+	NoViews   bool          `json:"no_views,omitempty"`
 	Scenarios []RanScenario `json:"scenarios"`
 }
 
@@ -455,15 +460,21 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	case len(calls) > 0 && called:
 		add("called", "Model's call reaches the server", Works, fmt.Sprintf("%d call(s)", len(calls)), "")
 	case called:
-		add("called", "Model's call reaches the server", Fails, "", "the model called it and the server saw no call")
+		add("called", "Model's call reaches the server", Fails, "", joinNotes("the model called it and the server saw no call", givenBack(requests)))
 	default:
 		add("called", "Model's call reaches the server", Fails, "", "the model never called it")
 	}
 	switch {
 	case ran.Status == "answered":
-	case !readsViews && scenario.presses():
-		// Nothing to press in a client without views.
+	case run.Account.NoViews && !readsViews && scenario.presses():
+		// Nothing to press in a client that draws no views, as its driver
+		// says: the scenario asks for what the client does not have.
 		add("answered", "Conversation finishes", NotHere, ran.Status, joinNotes("the client never read a view's page", ran.Note))
+	case !readsViews && scenario.presses():
+		// A client that draws views and read none here: the conversation
+		// went wrong before a view could be pressed.
+		add("answered", "Conversation finishes", Fails, ran.Status,
+			joinNotes(joinNotes(ran.Note, "the client read no view's page, so there was no view to press"), givenBack(requests)))
 	default:
 		add("answered", "Conversation finishes", Fails, ran.Status, ran.Note)
 	}
@@ -711,6 +722,19 @@ func cutReminder(s string) string {
 		return s[:at]
 	}
 	return s
+}
+
+// givenBack is "the model was given back: " and the last result that a
+// request of the scenario carried back to the model, on one line and cut
+// short, or nothing when none did. It holds the client's own words for a
+// call that went wrong, which a client's window may not show.
+func givenBack(requests []scripted.Request) string {
+	for i := len(requests) - 1; i >= 0; i-- {
+		if result := strings.Join(strings.Fields(cutReminder(requests[i].Result)), " "); result != "" {
+			return "the model was given back: " + cutRunes(result, 240)
+		}
+	}
+	return ""
 }
 
 func firstLine(s string) string {

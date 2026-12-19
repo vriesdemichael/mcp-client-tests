@@ -94,6 +94,16 @@ The client read the view's page, but no text appeared in the view.
 
 The view drew, but not the text that `expect_view_text` names. Read the scenario's `.view.txt` file to see what it drew instead.
 
+### Conversation finishes: `fails: failed` or `fails: timeout`
+
+The scenario did not run to its end. The note names the step that failed, in the driver's words, which the table under [Driving the client](#driving-the-client) explains. The scenario's other checks say how far it came.
+
+When the note ends with `the client read no view's page, so there was no view to press`, the press is not what went wrong: no view was drawn in that client surface at all. Read the rows above it. "Model is offered the tool" and "Model's call reaches the server" say whether the tool was called, and `model.jsonl` holds what the model was given back, such as the client's error for a call it could not make.
+
+The note then ends with `the model was given back:` and the last result that the client handed the model in the scenario, on one line. That is where a client says why a call went wrong, such as Codex's `TypeError: tools.mcp__<server>__<tool> is not a function` for a tool it does not have, or `Transport closed` for a server that ended during the call. Codex's window shows neither.
+
+Only Claude Code's CLI, which draws no views, has `not here: failed` for a scenario that presses a button ([clients.md](clients.md#claude-codes-cli)).
+
 ### Model's call reaches the server: `fails (the model never called it)`
 
 The model did not call the tool. Check the scenario's script: the tool's name must be the server's name for it, without a prefix, and the client must offer it. "Model is offered the tool" says whether the client offered it.

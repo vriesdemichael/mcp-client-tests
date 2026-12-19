@@ -143,6 +143,7 @@ func runAccount(args []string) error {
 	client := flags.String("client", "", "init: the client")
 	version := flags.String("version", "", "init: its version")
 	mode := flags.String("mode", "", "init: how it reaches the scripted model")
+	noViews := flags.Bool("no-views", false, "init: the client draws no views, as a terminal does not")
 	name := flags.String("name", "", "add: the scenario")
 	surface := flags.String("surface", "", "add: the client's surface, such as chat or code")
 	start := flags.String("start", "", "add: when it started, RFC 3339")
@@ -152,7 +153,7 @@ func runAccount(args []string) error {
 	var account record.Account
 	switch args[0] {
 	case "init":
-		account = record.Account{Client: *client, Version: *version, Mode: *mode, Scenarios: []record.RanScenario{}}
+		account = record.Account{Client: *client, Version: *version, Mode: *mode, NoViews: *noViews, Scenarios: []record.RanScenario{}}
 	case "add":
 		content, err := os.ReadFile(*path) //nolint:gosec // the run's own account
 		if err != nil {

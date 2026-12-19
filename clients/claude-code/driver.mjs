@@ -134,7 +134,7 @@ try {
   fs.writeFileSync(`${OUT}/runtime.json`, JSON.stringify({ "claude --version": version, node: process.version, model: MODEL_ID,
     allowedTools: allowed }, null, 2) + "\n");
   account("init", "-client", "claude-code", "-version", version.split(" ")[0],
-    "-mode", "ANTHROPIC_BASE_URL gateway, placeholder key, scripted Anthropic Messages");
+    "-mode", "ANTHROPIC_BASE_URL gateway, placeholder key, scripted Anthropic Messages", "-no-views");
 
   for (const scenario of CONFIG.scenarios) {
     const start = new Date().toISOString();
