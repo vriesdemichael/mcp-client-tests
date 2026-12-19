@@ -276,8 +276,17 @@ def node_text(node):
 
 
 def inline(node):
+    """The words of a node that stands in a line. The app gives a run of
+    text as a static node whose name is the text. It gives <strong>, <code>,
+    <em>, <mark>, <time> and <abbr> as a static node too, without a name,
+    whose text is the static node inside it, so a static node without a
+    name is read from its children."""
+    # A static node with a name is asked nothing more: every question to the
+    # tree is one more that the app answers while it runs a scenario.
     if role_of(node) == "static":
-        return node.get_name() or ""
+        name = node.get_name() or ""
+        if name:
+            return name
     kids = children(node)
     if not kids:
         return node.get_name() or ""
@@ -292,7 +301,7 @@ def lines_of(node, out):
     except Exception:  # noqa: BLE001
         return
     if role == "static":
-        out.append(name)
+        out.append(name or inline(node))
         return
     if role == "entry":
         out.append(node_text(node) or name)
