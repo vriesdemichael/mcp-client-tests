@@ -26,7 +26,7 @@ The card is the view's own account of its host. The record decides some rows fro
 
 ## What the table cannot tell
 
-- It shows each client in a mode without an account. A signed-in mode can differ: Claude Desktop's gateway mode declares no MCP Apps extension, where its signed-in Code tab does.
+- It shows each client in a mode without an account. A signed-in mode can differ: Claude Desktop's gateway mode declares no MCP Apps extension, where its signed-in Code tab does. To see what a client of your own does, [install the probe in it](../installing-the-probe.md).
 - It shows what the probe's view met. A view that is built another way, such as one that waits for a message that a host never sends, can meet the same host differently.
 - It shows the results that were accepted, not the latest run. A run that measures something else fails the harness's CI, and the table changes only when a pull request accepts the new results.
 - Rows that only a person can decide, such as what a person sees, or whether a plain link opens a page, are not measured, because the runs have no person.

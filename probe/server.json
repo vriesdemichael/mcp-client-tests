@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.vriesdemichael/mcp-client-tests-probe",
+  "title": "MCP Apps probe",
+  "description": "Shows what an app lets an MCP Apps view do, with a guided client check for a person.",
+  "version": "0.0.0",
+  "websiteUrl": "https://vriesdemichael.github.io/mcp-client-tests/installing-the-probe",
+  "repository": {
+    "url": "https://github.com/vriesdemichael/mcp-client-tests",
+    "source": "github",
+    "subfolder": "probe"
+  },
+  "packages": []
+}

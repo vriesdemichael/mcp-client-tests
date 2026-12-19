@@ -6,13 +6,16 @@ This page says what a release of the harness contains, how a release is made, ho
 
 A release is made from a version tag `vX.Y.Z` on a commit on `main`. Each of X, Y and Z is a number without leading zeros. A tag with anything after the patch number, such as `v1.2.0-rc.1`, is refused.
 
-A release publishes three things:
+A release publishes four things:
 
 - **The image**, `ghcr.io/vriesdemichael/mcp-client-tests:<tag>`, where `<tag>` is the git tag exactly, for example `ghcr.io/vriesdemichael/mcp-client-tests:v1.2.0`. It is built for linux/amd64 only, from `image/Dockerfile`. It holds the harness's binary, every client's driver and the pins, but no client. No `latest` tag is published, so a consumer always names the release it runs.
 - **The probe's image**, `ghcr.io/vriesdemichael/mcp-client-tests-probe:<tag>`, built for linux/amd64 and linux/arm64 from `probe/Dockerfile`. It is the probe's server alone, for hosting the client check ([the probe's README](../../probe/README.md#the-client-check)). It has no `latest` tag either, so a host that follows version tags takes each release. Over HTTP the server logs every request to stderr, one JSON object a line, and never a session id, a credential or what a tool was given or answered; `-quiet` turns the log off ([the request log](../../probe/README.md#the-request-log)).
-- **The GitHub release** for the tag. Its title is the tag. Its text is the tag's hand-written note, followed by two sections that the release writes itself: `## Client versions`, a table of the client versions the release pins, and `## The image`, the image's name with its digest. Its assets are two files:
+- **The GitHub release** for the tag. Its title is the tag. Its text is the tag's hand-written note, followed by two sections that the release writes itself: `## Client versions`, a table of the client versions the release pins, and `## The image`, the image's name with its digest. Its assets are these files:
   - `compose.yaml`: the repository's `compose.yaml`, with the image named by its digest as the default of `CLIENTTESTS_IMAGE`. A consumer runs this file with `docker compose`, and the GitHub Action fetches it (ADR-004).
   - `tool-versions.env`: the pins, each client's version with the checksums of its files (ADR-008).
+  - `mcp-client-tests-probe-<os>-<arch>.mcpb`, six files: the probe as an MCP bundle, which a person installs in a client of their own, for Windows, macOS and Linux on amd64 and arm64 ([The probe's bundles](#the-probes-bundles)).
+  - `mcp-client-tests-probe.sha256`: the SHA-256 checksum of each bundle, in the form `sha256sum --check` reads.
+- **The probe's entry in the official MCP registry**, `io.github.vriesdemichael/mcp-client-tests-probe`, at the release's version. It names each bundle by its address among the release's assets and its checksum ([The probe in the MCP registry](#the-probe-in-the-mcp-registry)).
 
 In the released `compose.yaml`, every place that names the image reads like this:
 
@@ -94,13 +97,16 @@ A person makes a release in three steps: a pull request with the note, the tag, 
    ```
 3. **Move the daily run and the README to the release.** Once the release is published, write its tag in `.github/workflows/released.yml`, in `env.RELEASE` and in the action's ref, and in the workflow that README.md shows, by pull request. A test fails when the three differ. That pull request runs the release as a consumer does ([The newest release, every day](#the-newest-release-every-day)).
 
-Pushing the tag starts the workflow `.github/workflows/release.yml`. It has three jobs, which run one after the other. A job that fails stops the jobs after it.
+Pushing the tag starts the workflow `.github/workflows/release.yml`. Its jobs are below. `image`, `probe` and `bundle` each wait for `check`, `release` waits for those three, and `registry` for `release`. A job that fails stops the jobs that wait for it.
 
 | Job | Permissions | What it does |
 |---|---|---|
 | `check` | `contents: read` | Fails when the tag's commit is not on `main`, or when a release for the tag exists. Runs `go vet` and `go test -race`. Runs `go run . release notes -tag <tag>`, which fails when the tag is not `vX.Y.Z`, when `docs/releases/<tag>.md` is missing, or when the note is not in the form below. Runs `go run . pins check`, which fails when a publisher no longer lists a pinned version's files with the pinned checksums. |
 | `image` | `contents: read`, `packages: write` | Builds the image from scratch (`docker build --pull --no-cache`), with the labels below. Then, for every client service in `compose.yaml`, it runs `clienttests fetch <client>` in the new image, which downloads the pinned client from its vendor and checks every file against the pinned checksums. Only then does it log in to GHCR with the workflow's token, push the image under the tag, and read the image's digest back from the registry. |
-| `release` | `contents: write` | Writes `compose.yaml` with `.github/release-compose.sh`, writes the release's text with `go run . release notes -tag <tag> -image <image>`, and creates the GitHub release with `gh release create`, with `compose.yaml` and `tool-versions.env` as assets. |
+| `probe` | `contents: read`, `packages: write` | Builds the probe's image for linux/amd64 and linux/arm64 with the tag as its version, and pushes it to GHCR. |
+| `bundle` | `contents: read` | Runs `.github/probe-bundle.sh <tag> dist/bundle`, which builds the probe's server for every platform with the tag as its version, packs each bundle, writes their checksums and the registry's entry, and starts the server from the bundle for linux/amd64. It keeps the folder as the run's artifact `probe-bundles`, and publishes nothing. |
+| `release` | `contents: write` | Writes `compose.yaml` with `.github/release-compose.sh`, writes the release's text with `go run . release notes -tag <tag> -image <image>`, takes the bundles from the artifact and checks them against their checksums, and creates the GitHub release with `gh release create`, with `compose.yaml`, `tool-versions.env`, the bundles and their checksums as assets. |
+| `registry` | `id-token: write` | Downloads the registry's publisher, `mcp-publisher`, at the version the workflow pins, and checks it against the checksum pinned beside it. Runs `mcp-publisher login github-oidc` and `mcp-publisher publish` with the `server.json` from the artifact. It runs in this repository alone, not in a fork. |
 
 Nothing is published before the `image` job's push. So when `check` fails, or the build fails, or a client cannot be downloaded, nothing exists yet. Delete the tag, fix the cause on `main` by pull request, and push the tag again on the new commit:
 
@@ -110,6 +116,8 @@ git tag -d v1.2.0
 ```
 
 When the `release` job fails after the image was pushed, run the failed job again from the workflow's page. The image keeps its digest, and the job writes the release from it.
+
+When the `registry` job fails, the release exists and is complete but for the registry's entry. Run the failed job again from the workflow's page; it publishes the same `server.json` from the run's artifact, which GitHub keeps for seven days. The registry refuses a version it already holds, so a job that failed after the registry accepted the entry fails again with that message, and nothing is left to do.
 
 A published release is never made again. When it is wrong, make a new release with a new version. The `check` job refuses a tag whose release exists, for this reason.
 
@@ -128,9 +136,45 @@ The `image` job sets these labels, so that GHCR links the package to the reposit
 | `org.opencontainers.image.description` | one sentence about the harness |
 | `org.opencontainers.image.licenses` | `Apache-2.0` |
 
+### The probe's bundles
+
+A bundle is the probe's server and a manifest in a zip archive, an `.mcpb`, in the format of [modelcontextprotocol/mcpb](https://github.com/modelcontextprotocol/mcpb) ([the probe's README](../../probe/README.md#the-bundle)). `go run . release bundle` makes them from `probe/`:
+
+- It builds the server for each platform with `CGO_ENABLED=0`, `-trimpath` and `-ldflags "-s -w -X main.version=<tag>"`, so the server names the release in the first line it writes, as the probe's image does.
+- It writes `probe/manifest.json` into each bundle with the version (the tag without its `v`), the server's file on that platform and the platform's operating system.
+- It gives every file in a bundle the same time, so the same commit and the same Go release pack to the same bytes.
+- It writes `probe/server.json` beside the bundles with the version and, for each bundle, its address `https://github.com/<repository>/releases/download/<tag>/<file>` and its checksum.
+
+The bundles are not signed. A bundle's manifest is checked in three ways: a test compares its tools with the tools the server lists (`probe/guided_test.go`), a test checks every platform's manifest against a copy of the format's schema (`bundle_test.go`, `testdata/release/mcpb-manifest-v0.3.schema.json`), and on pull requests the format's own tool reads each manifest (`mcpb validate`).
+
+No run installs a bundle in a client. After a change to `probe/manifest.json`, or to how a bundle is packed, install one bundle by hand in Claude Desktop and see that the probe's card is drawn, and put the picture in the pull request.
+
+### The probe in the MCP registry
+
+The [official MCP registry](https://registry.modelcontextprotocol.io) lists a server by a `server.json`. The probe's is `probe/server.json`, and its name, `io.github.vriesdemichael/mcp-client-tests-probe`, is in the namespace of the repository's owner on GitHub.
+
+The registry gives that namespace to a workflow run of a repository of that owner: `mcp-publisher login github-oidc` asks GitHub for the run's OIDC token, and the registry exchanges it for a token of its own that may publish `io.github.<owner>/*` for a few minutes. So the job needs `id-token: write` and nothing else: no secret, no account and no person. Any workflow in a repository of the owner can do the same, which is what the namespace means.
+
+For a bundle the registry asks that its address is a release asset on github.com over https, that the address holds `mcp`, and that the package carries the file's SHA-256 (`fileSha256`). It asks for the address when the entry is published, so the job runs after the release exists. It does not download the bundle or check the checksum; a client that installs from the registry does.
+
+The registry takes each version once, and what it holds for a version cannot be changed. That matches a release, which is never made again.
+
+To move the publisher to a newer release, write its tag in `MCP_PUBLISHER_VERSION` in the workflow and the SHA-256 of `mcp-publisher_linux_amd64.tar.gz` in `MCP_PUBLISHER_SHA256`. The registry's release gives that checksum:
+
+```bash
+gh api repos/modelcontextprotocol/registry/releases/tags/v1.8.38 \
+  --jq '.assets[] | select(.name == "mcp-publisher_linux_amd64.tar.gz") | .digest'
+```
+
+A publisher that is too old for the registry fails with `invalid audience`. When the registry asks for a newer `server.json` schema, change `$schema` in `probe/server.json` and replace `testdata/release/server-2025-12-11.schema.json` with the schema it names; a test fails when the two differ.
+
+Other directories list servers too. Submitting the probe to one of them is a step by hand for the maintainer, and no workflow does it.
+
 ### The image on pull requests
 
 The workflow `.github/workflows/image.yml` builds the image on every pull request into `main` that changes the Dockerfile or anything it copies: `image/`, `clients/`, `record/`, `scripted/`, `tap/`, the Go files at the root, `go.mod`, `go.sum`, `.dockerignore` and the pins. It also runs when `compose.yaml` or a release file changes. It pushes nothing and has `contents: read` only. After the build, it lists the clients a release would fetch, and writes a release's `compose.yaml` with `.github/release-compose.sh`, with the build's image id in place of the registry's digest. It does not download the clients, because the release does that.
+
+The same workflow has a second job, `bundle`, which also runs when the probe's Go, HTML or JSON files change. It runs `.github/probe-bundle.sh v0.0.0`, as the release's `bundle` job does with the tag, then has the bundle format's own tool read each bundle's manifest (`npx @anthropic-ai/mcpb@<version> validate`, at the version the workflow pins), and prints the registry's entry. It publishes nothing.
 
 ### The listing on the GitHub Marketplace
 
@@ -246,12 +290,16 @@ All of them run from the repository's root.
 go run . release check [-notes DIR]
 go run . release notes -tag vX.Y.Z [-notes DIR] [-pins FILE] [-image NAME:TAG@sha256:HEX]
 go run . release compose -image NAME:TAG@sha256:HEX [-in FILE]
+go run . release bundle -tag vX.Y.Z -out DIR [-probe DIR] [-repository OWNER/NAME] [-only OS/ARCH,...]
 .github/release-compose.sh NAME:TAG@sha256:HEX OUT
+.github/probe-bundle.sh vX.Y.Z OUT [OWNER/NAME]
 ```
 
 - `release check` checks the form of every file in `DIR` (default `docs/releases`). A folder that does not exist holds no notes and passes.
 - `release notes` prints the release's text to standard output: the note, the client versions from `FILE` (default `.github/tool-versions.env`), and the image when `-image` is given. It fails, and prints nothing, when the tag is not `vX.Y.Z`, when the note is missing or not in the form above, when `-image` names no digest, or when a client's pin has no checksums.
 - `release compose` prints `FILE` (default `compose.yaml`) with every `${CLIENTTESTS_IMAGE:?...}` replaced by `${CLIENTTESTS_IMAGE:-<image>}`, under a comment that names the image. It fails when the image names no digest, or when the file never asks for `CLIENTTESTS_IMAGE`.
+- `release bundle` builds the probe in `-probe` (default `probe`) for each platform and writes into `DIR` the six bundles, `mcp-client-tests-probe.sha256` and `server.json`, and prints each bundle's path. `-repository` (default `vriesdemichael/mcp-client-tests`) is the repository whose release holds the bundles, for the addresses in `server.json`. `-only` packs the named platforms alone, in Go's words, such as `linux/amd64,windows/arm64`. It fails when the tag is not `vX.Y.Z`, when the manifest does not hold the server at `server/probe-server`, or when the probe does not build. It needs Go, and the network the first time, for the probe's dependencies.
+- `.github/probe-bundle.sh` runs `release bundle` into `OUT`, then checks the bundles against their checksums, checks that each holds its manifest and its server and nothing else, and starts the server from the bundle for the machine it runs on, as the manifest starts it. It fails unless that server's first line is `probe-server <tag>: stdio`. It needs Go and `unzip`.
 - `.github/release-compose.sh` runs `release compose` into `OUT`, then has Docker Compose read the result with a stand-in for the consumer's file, which gives the server's image. It fails unless every client service and the server's mount of the harness name exactly the given image. It needs Docker Compose and Go.
 
 A dry run of the release's Compose file, with an image that is already on the machine:
@@ -261,7 +309,7 @@ ref="alpine:3@$(docker image inspect alpine:3 --format '{{index .RepoDigests 0}}
 .github/release-compose.sh "$ref" /tmp/compose.yaml
 ```
 
-The code is in `release.go`, with its tests in `release_test.go` and `testdata/release/`.
+The code is in `release.go` and `bundle.go`, with its tests in `release_test.go`, `bundle_test.go` and `testdata/release/`.
 
 The commands of the drift check also run from the repository's root:
 

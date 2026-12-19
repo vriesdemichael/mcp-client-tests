@@ -168,6 +168,19 @@ Every assumption the harness makes, with its status ([ADR-010](adr/010-every-ass
 | An expected file keeps no notes, so a proof page shows a check's status and value, but not the note that says why. | limit |
 | Each pin move adds the new version's pictures of each of the client's surfaces to the repository and keeps the old ones in the history: five to seven PNG files of 45 to 265 KB, about 0.5 to 1 MB for each client surface, and 1 to 1.3 MB for a client with two surfaces. JPEG at quality 90 would make the press pictures about a fifth smaller and the window pictures about a third, which is not enough to give up sharp text, so the pictures are PNG. | limit |
 
+## The probe's bundle
+
+| Assumption | Status |
+|---|---|
+| No run installs a bundle. The harness's runs give a client the probe over HTTP, in a container, and a bundle gives a client the same server over stdio on a person's machine. That a bundle installs and that its views draw is checked by hand, in Claude Desktop, when the manifest or the packing changes. | limit |
+| Which clients other than Claude Desktop install an `.mcpb` is not known, nor what such a client does with the manifest's required setting, the reports folder, without which the server does not start. The bundle is not tried in any of them. A client that does not install bundles runs the server from an unpacked bundle as a stdio server. | unknown |
+| A bundle holds one server, for one operating system and one architecture, because a manifest tells platforms apart by operating system alone. A person picks the bundle for their machine; a bundle for another architecture installs and does not start, unless the system runs it under emulation. | limit |
+| The bundles and the servers in them are not signed, and the macOS servers are not notarized. Whether Windows or macOS stops a client from starting such a server, or warns the person first, is not known. The release holds the bundles' checksums. | unknown |
+| An installed probe speaks stdio and has no listed address. Its rows about the listed address are `untested`, the pictures from the server's own address are not drawn, and the client check's report is saved only where the host passes the view's tool call on. | limit |
+| An installed probe runs in a person's client, with that person's account and a real model, at whatever version the client is. What it shows is not compared with anything, and is not what a run measures for the same client without an account. | limit |
+| A bundle's manifest is checked against a copy of the bundle format's schema for manifest version 0.3, kept in `testdata/release/`, and on pull requests by the format's own tool at a pinned version. A later manifest version is not followed until both are moved by hand. | limit |
+| The probe's entry in the official MCP registry is published only by a release, with the OIDC token of the release's workflow run as the proof of the namespace. A pull request checks the entry against a copy of the registry's schema, not against the registry, which is in preview and may change what it accepts. A release whose entry the registry refuses is complete but for the entry. | limit |
+
 ## The client check's results
 
 | Assumption | Status |

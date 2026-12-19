@@ -351,3 +351,63 @@ func TestTheResultsAddUp(t *testing.T) {
 		t.Errorf("the page does not show the group: %s", html)
 	}
 }
+
+// The bundle's manifest (manifest.json), which a release packs with the
+// server (the harness's release bundle), names every tool the server lists
+// when it starts as the manifest starts it, with the client check, and each
+// tool's description, and names no other.
+func TestTheBundlesManifestNamesTheServersTools(t *testing.T) {
+	data, err := os.ReadFile("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Server struct {
+			MCPConfig struct {
+				Args []string `json:"args"`
+			} `json:"mcp_config"`
+		} `json:"server"`
+		Tools []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"tools"`
+		UserConfig map[string]struct {
+			Type     string `json:"type"`
+			Required bool   `json:"required"`
+		} `json:"user_config"`
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(manifest.Server.MCPConfig.Args, " "), "-guided -reports ${user_config.reports}"; got != want {
+		t.Fatalf("the manifest starts the server with %q, want %q: the tools below are those of a server with the client check", got, want)
+	}
+	if setting := manifest.UserConfig["reports"]; setting.Type != "directory" || !setting.Required {
+		t.Errorf("the manifest's setting reports is %+v, want a directory that is required, because -guided needs -reports", setting)
+	}
+	session, _, _ := connectGuided(t)
+	listed, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := map[string]string{}
+	for _, tool := range listed.Tools {
+		served[tool.Name] = tool.Description
+	}
+	named := map[string]bool{}
+	for _, tool := range manifest.Tools {
+		named[tool.Name] = true
+		description, ok := served[tool.Name]
+		switch {
+		case !ok:
+			t.Errorf("manifest.json names the tool %s, which the server does not list", tool.Name)
+		case description != tool.Description:
+			t.Errorf("manifest.json describes %s as %q, and the server as %q", tool.Name, tool.Description, description)
+		}
+	}
+	for name := range served {
+		if !named[name] {
+			t.Errorf("the server lists the tool %s, which manifest.json does not name", name)
+		}
+	}
+}

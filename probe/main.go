@@ -180,9 +180,9 @@ type ReachedOutput struct {
 	Reached bool `json:"reached"`
 }
 
-// version is the release the probe's image was published as, such as
-// v1.2.0. The image's build sets it (Dockerfile); a build from the source
-// leaves it empty.
+// version is the release the probe was published as, such as v1.2.0. The
+// image's build sets it (Dockerfile), and so does the build of a bundle
+// (the harness's release bundle); a build from the source leaves it empty.
 var version string
 
 // startLine is the first line the probe writes to stderr: its version, and

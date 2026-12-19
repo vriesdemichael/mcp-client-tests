@@ -7,6 +7,7 @@ package main
 //	clienttests release check [-notes D]                              every release note in D has the form a note needs
 //	clienttests release notes -tag T [-notes D] [-pins F] [-image R]   the release's text: its note, the client versions and the image
 //	clienttests release compose -image R [-in F]                      compose.yaml with the image R as its default
+//	clienttests release bundle -tag T -out D [-probe P]               the probe's bundles, their checksums and the registry's entry (bundle.go)
 //
 // A release note is written by hand for each tag, as D/<tag>.md, and says in
 // a "## Checks" section which checks the release adds, drops or changes,
@@ -50,7 +51,7 @@ var (
 )
 
 func runRelease(args []string) error {
-	usage := errors.New("usage: clienttests release check|notes|compose [flags]")
+	usage := errors.New("usage: clienttests release check|notes|compose|bundle [flags]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -60,6 +61,10 @@ func runRelease(args []string) error {
 	pins := flags.String("pins", defaultPins, "the file of KEY=value pins")
 	image := flags.String("image", "", "the released image, by digest: name[:tag]@sha256:<hex>")
 	in := flags.String("in", "compose.yaml", "the Compose file to release")
+	out := flags.String("out", "", "with bundle, the folder the bundles, their checksums and server.json go to")
+	probe := flags.String("probe", "probe", "with bundle, the probe's folder, with its manifest.json and server.json")
+	repository := flags.String("repository", defaultRepository, "with bundle, the repository on GitHub whose release holds the bundles")
+	only := flags.String("only", "", "with bundle, the platforms to pack, as os/arch separated by commas; every platform when empty")
 	_ = flags.Parse(args[1:])
 	switch args[0] {
 	case "check":
@@ -77,6 +82,18 @@ func runRelease(args []string) error {
 		}
 		_, err = os.Stdout.Write(released)
 		return err
+	case "bundle":
+		platforms, err := platformsNamed(*only)
+		if err != nil {
+			return err
+		}
+		if err := writeBundles(*probe, *out, *tag, *repository, platforms, buildProbe); err != nil {
+			return err
+		}
+		for _, platform := range platforms {
+			fmt.Println(filepath.Join(*out, platform.fileName()))
+		}
+		return nil
 	}
 	return usage
 }
