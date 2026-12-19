@@ -205,21 +205,23 @@ func main() {
 	reports := flag.String("reports", "", "with -guided, the folder the client check's reports go to, one file per run")
 	quiet := flag.Bool("quiet", false, "with -http, write no request log: nothing but the line that says the server started")
 	logBodies := flag.Bool("log-bodies", false, "with -http, also log every JSON-RPC body in full, the requests and the answers; this exposes tool arguments and results, resource contents and whatever else a client sends, so use it only on a server of your own that no one else reaches")
+	noSessions := flag.Bool("no-sessions", false, "with -http, give no session ids: each request stands alone, as in MCP's stateless protocol, which a client that sends no initialize needs")
 	flag.Parse()
-	if err := serve(*addr, *listed, *guided, *reports, requestLogFor(*addr, *quiet, *logBodies, os.Stderr)); err != nil {
+	if err := serve(*addr, *listed, *guided, *reports, requestLogFor(*addr, *quiet, *logBodies, os.Stderr), !*noSessions); err != nil {
 		log.Fatal(err)
 	}
 }
 
 // run is serve without a request log.
 func run(addr, listed string, guided bool, reports string) error {
-	return serve(addr, listed, guided, reports, nil)
+	return serve(addr, listed, guided, reports, nil, true)
 }
 
 // serve runs the server: over stdio, or over HTTP at addr, where requests
-// is the log of what every client did, or nil for none. Over stdio it logs
+// is the log of what every client did, or nil for none, and sessions says
+// whether it gives session ids. Over stdio it logs
 // no request, whatever requests is.
-func serve(addr, listed string, guided bool, reports string, requests *requestLog) error {
+func serve(addr, listed string, guided bool, reports string, requests *requestLog, sessions bool) error {
 	if listed != "" {
 		parsed, err := url.Parse(listed)
 		if err != nil || parsed.Scheme == "" || parsed.Host == "" || (parsed.Path != "" && parsed.Path != "/") {
@@ -242,7 +244,7 @@ func serve(addr, listed string, guided bool, reports string, requests *requestLo
 		return newServerWith(listed, checks).Run(context.Background(), &mcp.StdioTransport{})
 	}
 	requests.started(addr, listed, guided)
-	server := &http.Server{Addr: addr, Handler: httpHandlerLogged(listed, checks, requests), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: addr, Handler: httpHandlerLogged(listed, checks, requests, sessions), ReadHeaderTimeout: 10 * time.Second}
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -260,16 +262,20 @@ func httpHandler(listed string) http.Handler {
 // reports also the check, and /probe/report, where its page posts a report
 // that the host did not pass on.
 func httpHandlerWith(listed string, checks *checkStore) http.Handler {
-	return httpHandlerLogged(listed, checks, nil)
+	return httpHandlerLogged(listed, checks, nil, true)
 }
 
 // httpHandlerLogged is httpHandlerWith, and with a request log it logs
 // every request, the ones that no address here answers too (requestlog.go).
-func httpHandlerLogged(listed string, checks *checkStore, requests *requestLog) http.Handler {
+// Without sessions the server gives no session ids and each request stands
+// alone. The SDK's server with sessions refuses a request that names its
+// protocol version in _meta, which is how a client that sends no initialize
+// speaks (Goose 1.64.0); without sessions it answers it.
+func httpHandlerLogged(listed string, checks *checkStore, requests *requestLog, sessions bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return newServerLogged(listed, checks, requests)
-	}, &mcp.StreamableHTTPOptions{Logger: requests.sdkLogger(), MaxRequestBodyBytes: mostBody}))
+	}, &mcp.StreamableHTTPOptions{Stateless: !sessions, Logger: requests.sdkLogger(), MaxRequestBodyBytes: mostBody}))
 	if checks != nil {
 		mux.HandleFunc("/probe/report", checks.handleReport)
 		mux.HandleFunc("/results", checks.handleResults)

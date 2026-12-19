@@ -379,3 +379,36 @@ func TestStartLineNamesTheVersion(t *testing.T) {
 		t.Errorf("over HTTP: %q, want %q", got, want)
 	}
 }
+
+// Without sessions the server gives no session id, and answers a client
+// that sends no initialize and names its protocol version in each request,
+// as Goose does. With sessions the SDK refuses such a request.
+func TestWithoutSessionsARequestStandsAlone(t *testing.T) {
+	t.Parallel()
+	const list = `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"}}}}`
+	for _, sessions := range []bool{false, true} {
+		web := httptest.NewServer(httpHandlerLogged(listed, nil, nil, sessions))
+		t.Cleanup(web.Close)
+		req, err := http.NewRequest(http.MethodPost, web.URL+"/mcp", strings.NewReader(list))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("MCP-Protocol-Version", "2026-07-28")
+		req.Header.Set("Mcp-Method", "tools/list")
+		answer, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(answer.Body)
+		_ = answer.Body.Close()
+		listedTools := strings.Contains(string(body), `"probe_report"`)
+		if listedTools == sessions {
+			t.Errorf("sessions %v: tools listed is %v; the answer is %d %s", sessions, listedTools, answer.StatusCode, body)
+		}
+		if id := answer.Header.Get("Mcp-Session-Id"); !sessions && id != "" {
+			t.Errorf("without sessions the answer names a session, %q", id)
+		}
+	}
+}

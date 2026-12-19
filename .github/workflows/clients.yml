@@ -73,7 +73,7 @@ jobs:
         uses: ./
         with:
           folder: probe
-          clients: vscode codex claude-desktop claude-code
+          clients: vscode codex claude-desktop claude-code goose
           image: clienttests:ci
 
       - name: Check that the run's folder belongs to the runner's user

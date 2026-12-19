@@ -91,7 +91,7 @@ func (l *logText) request(t *testing.T, what string, match func(map[string]any) 
 func loggedServer(t *testing.T, bodies bool) (string, *logText) {
 	t.Helper()
 	text := newLogText()
-	web := httptest.NewServer(httpHandlerLogged(listed, nil, newRequestLog(text, bodies)))
+	web := httptest.NewServer(httpHandlerLogged(listed, nil, newRequestLog(text, bodies), true))
 	t.Cleanup(web.Close)
 	return web.URL, text
 }
@@ -476,7 +476,7 @@ func TestStdioLogsNoRequest(t *testing.T) {
 	t.Cleanup(restore)
 
 	done := make(chan error, 1)
-	go func() { done <- serve("", listed, false, "", requestLogFor("", false, true, os.Stderr)) }()
+	go func() { done <- serve("", listed, false, "", requestLogFor("", false, true, os.Stderr), true) }()
 	answers := bufio.NewReader(stdoutRead)
 	ask := func(body string, wantID float64) {
 		t.Helper()
