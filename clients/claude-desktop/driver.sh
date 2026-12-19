@@ -48,7 +48,13 @@ eval "$(dbus-launch --sh-syntax)"
 echo pw | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1
 /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
 export ACCESSIBILITY_ENABLED=1
-"$APP" --force-renderer-accessibility --force-device-scale-factor=$SCALE >/out/app.out 2>&1 &
+# The app, and how it ended when it ends before the run does: app.exit says
+# its exit status and the time. The app's own crash handler leaves a
+# minidump in its profile, which runtime copies to the run's folder.
+(
+  "$APP" --force-renderer-accessibility --force-device-scale-factor=$SCALE >/out/app.out 2>&1
+  echo "Claude Desktop ended with status $? at $(date -u +%Y-%m-%dT%H:%M:%SZ); a status above 128 is 128 and the number of the signal that ended it" > /out/app.exit
+) &
 
 $CT account init -client claude-desktop -version "$VERSION" -mode "3P gateway mode, scripted Anthropic Messages"
 $CT scenarios > /tmp/scenarios.tsv
@@ -66,7 +72,13 @@ runtime() {
   engine=$(ls "$HOME/.config/Claude-3p/claude-code" 2>/dev/null | sort -V | tail -1)
   printf '{\n  "claude-code-engine": "%s"\n}\n' "$engine" > /out/runtime.json
   cp "$HOME/.config/Claude-3p/logs/main.log" /out/app-main.log 2>/dev/null
+  for dump in "$HOME"/.config/Claude-3p/Crashpad-log/*/*.dmp; do
+    if [ -f "$dump" ]; then cp "$dump" "/out/app-crash-$(basename "$dump")"; fi
+  done
 }
+
+# ended: how the app ended, when it has; 1 while it runs.
+ended() { [ -s /out/app.exit ] && cat /out/app.exit; }
 
 # abandon SURFACE NOTE: the run cannot go on; every scenario not yet run, in
 # this surface and the ones after it, fails with the note.
@@ -98,6 +110,8 @@ send() {
   until $CT wait -log /out/model.jsonl -done $((before + 1)) -timeout 2s >/dev/null 2>&1; do
     # The Code tab asks before a tool's first call: Always allow.
     approved=$(ui press-target approve) && echo "approved: $approved" >&2
+    # Without the app there is no answer to wait for.
+    gone=$(ended) && abandon "$1" "$gone (see app.out, app-main.log and app-crash-*.dmp)"
     [ $(($(date +%s) - begun)) -ge 90 ] && return 1
   done
   return 0
