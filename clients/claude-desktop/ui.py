@@ -11,6 +11,7 @@ element, the views' frames from other origins included.
     ui.py views [SECONDS]           the text the conversation's views drew
     ui.py view-image FILE SURFACE   the image of the last view and its tool call, as drawn
     ui.py picture STEM BUTTON NAME STEP  the window once a press has had its effect
+    ui.py hold FILE                 stay with the app as a client, and write FILE once there
     ui.py note LABEL                with DRIVE=calibrate, the screenshot and tree now
     ui.py evidence STEM             STEM.png and STEM.atspi.txt
     ui.py dump FILE | find SPEC | wait SPEC [SECONDS] | press SPEC
@@ -40,7 +41,7 @@ import time
 import gi
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi  # noqa: E402
+from gi.repository import Atspi, GLib  # noqa: E402
 
 APP = "claude-desktop"
 WINDOW = "Claude"
@@ -485,8 +486,7 @@ def line_above(view, turn):
 def wheel_into_sight(boxes, ratio, area, stable, top_of, bottom_of):
     """Scrolls the conversation with the mouse wheel until the top of the
     area is in sight, below what top_of says is the top of the conversation
-    in sight, as a person would scroll. AT-SPI's own scroll_to scrolls too, but the app's main process
-    then crashes when the Code tab next starts a session. The wheel turns
+    in sight, as a person would scroll. The wheel turns
     over the middle of the last bound (the pane), above what bottom_of says is
     drawn over the conversation, and the pointer then leaves the window, so
     that nothing shows only because it is pointed at. Returns the boxes
@@ -978,6 +978,26 @@ def press_in_view(button, text, timeout=20):
         time.sleep(0.5)
 
 
+def hold(ready):
+    """Stays with the app as an accessibility client until it is killed, and
+    writes ready once it is one. The app's accessibility bridge counts as its
+    clients the processes that asked it something, and takes its listeners
+    away when the last one leaves the bus. The other commands each come and
+    go as a client, so without this one the app loses its last client every
+    time one ends, and the app's main process crashes when it handles a key
+    at that moment. It waits for the app as long as it takes: the driver has
+    the deadline."""
+    while application(APP, 60) is None:
+        pass
+    window = main_window()
+    window.get_name()
+    window.get_child_count()
+    with open(ready, "w", encoding="utf-8") as f:
+        f.write("held\n")
+    # Reads what the bus sends this client, and does nothing with it.
+    GLib.MainLoop().run()
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__, file=sys.stderr)
@@ -1018,6 +1038,9 @@ def main(argv):
         return 0
     if command == "picture":
         print(picture(args[0], args[1], args[2], int(args[3])))
+        return 0
+    if command == "hold":
+        hold(args[0])
         return 0
     if command == "shot":
         screenshot(args[0])
