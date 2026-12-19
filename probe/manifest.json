@@ -1,0 +1,72 @@
+{
+  "manifest_version": "0.3",
+  "name": "mcp-client-tests-probe",
+  "display_name": "MCP Apps probe",
+  "version": "0.0.0",
+  "description": "Shows what this app lets an MCP Apps view do, with a guided client check for a person.",
+  "long_description": "The probe of mcp-client-tests. Ask the model to open the probe, and a card shows what this app lets an MCP Apps view do: which messages of MCP Apps the app answers, what its policy lets a view load, and what its buttons do. Ask for the client check, and a guided view walks you through the same, one step at a time, and saves its report in the folder you chose. The probe has no backend, signs in nowhere and sends nothing off this machine.",
+  "author": {
+    "name": "Michaël de Vries",
+    "url": "https://github.com/vriesdemichael"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vriesdemichael/mcp-client-tests.git"
+  },
+  "homepage": "https://vriesdemichael.github.io/mcp-client-tests/",
+  "documentation": "https://github.com/vriesdemichael/mcp-client-tests/blob/main/probe/README.md",
+  "support": "https://github.com/vriesdemichael/mcp-client-tests/issues",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/probe-server",
+    "mcp_config": {
+      "command": "${__dirname}/server/probe-server",
+      "args": ["-guided", "-reports", "${user_config.reports}"],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "probe",
+      "description": "Open the probe's view, which measures what this client lets an MCP Apps view do."
+    },
+    {
+      "name": "probe_report",
+      "description": "Take the probe view's report of its host. The view calls it; the model need not."
+    },
+    {
+      "name": "probe_echo",
+      "description": "Give back the token. The probe's view calls it to see that its tool calls reach the server."
+    },
+    {
+      "name": "probe_meta",
+      "description": "Answer with a _meta of the given size. The probe's view calls it to find the largest _meta that reaches it."
+    },
+    {
+      "name": "probe_model_only",
+      "description": "Answer that this tool was reached. It is for the model alone; the probe's view calls it to see whether the client refuses it."
+    },
+    {
+      "name": "probe_showcase",
+      "description": "Open the probe's showcase, a small view that shows what this client lets a view draw and offer."
+    },
+    {
+      "name": "client_check",
+      "description": "Open the client check, a short guided tour of what this app lets MCP Apps views do. Call it when the person asks to check their app, or to run the client check."
+    },
+    {
+      "name": "client_check_report",
+      "description": "Save the client check's report. The check's page calls it; the model need not."
+    }
+  ],
+  "keywords": ["mcp-apps", "views", "probe", "compatibility", "diagnostics"],
+  "license": "Apache-2.0",
+  "user_config": {
+    "reports": {
+      "type": "directory",
+      "title": "Reports folder",
+      "description": "The folder where the client check saves its report, one file for each run. Nothing else is written, and nothing leaves this machine.",
+      "required": true
+    }
+  }
+}

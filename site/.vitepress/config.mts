@@ -69,6 +69,7 @@ export default defineConfig({
         text: "View compatibility",
         items: [
           { text: "What each client lets a view do", link: "/compatibility/" },
+          { text: "Check your own client", link: "/installing-the-probe" },
           { text: "The rows", collapsed: true, items: compatibilityRows },
         ],
       },

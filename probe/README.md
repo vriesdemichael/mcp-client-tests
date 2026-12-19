@@ -5,8 +5,9 @@ host lets a view do, and the consumer folder that runs it in every client. A
 second view, the showcase, measures nothing: it shows what its host lets a view
 draw and offer, as an app would, so that its picture shows each client at a
 glance ([The showcase](#the-showcase)). A third view, the client check, is for a
-person: on a hosted probe it walks them through what their app lets a view do,
-and saves what it finds ([The client check](#the-client-check)).
+person: on a hosted probe, or one installed from a bundle, it walks them
+through what their app lets a view do, and saves what it finds
+([The client check](#the-client-check), [The bundle](#the-bundle)).
 The harness's own CI runs it on every pull request
 (`.github/workflows/clients.yml`), so every host row that a view can measure
 without a person has a value in every client surface, and a change to how the
@@ -214,8 +215,9 @@ The report also keeps `client.brands`, `client.mobile`, `client.platform`,
 `client.frame_site`, the site of the view's frame. The results show
 `frame_site` and read none of the others yet.
 
-The client check is there only when the server runs with `-guided`, so the
-harness's runs list the tools they always did:
+The client check is there only when the server runs with `-guided`, as a
+hosted probe and an installed bundle do, so the harness's runs list the tools
+they always did:
 
 | Tool | What it does | Seen by |
 |---|---|---|
@@ -436,6 +438,80 @@ commit them in a pull request, which a person reviews:
 ```sh
 curl -fsS https://check.example.org/results.json -o probe/reported/results.json
 ```
+
+## The bundle
+
+Each release packs the server as an MCP bundle, an `.mcpb`, which a person
+installs in a client of their own without a terminal
+([Check your own client](../docs/installing-the-probe.md)). A bundle is a zip
+archive with two files: `manifest.json` at its root, and the server,
+`server/probe-server`, or `server/probe-server.exe` on Windows. The format
+is that of [modelcontextprotocol/mcpb](https://github.com/modelcontextprotocol/mcpb),
+at manifest version 0.3.
+
+A release has one bundle for each operating system and architecture:
+`mcp-client-tests-probe-<os>-<arch>.mcpb`, where `<os>` is `windows`,
+`macos` or `linux` and `<arch>` is `amd64` or `arm64`. A manifest
+tells platforms apart by operating system alone
+(`mcp_config.platform_overrides`), and not by architecture, so one bundle
+cannot hold the right server for both an Intel and an ARM machine. Each
+bundle therefore holds one server, and its manifest names the one operating
+system it runs on (`compatibility.platforms`). The files' names carry no
+version, so
+`https://github.com/vriesdemichael/mcp-client-tests/releases/latest/download/<file>`
+always leads to the newest. The bundles are not signed; the release holds
+their checksums in `mcp-client-tests-probe.sha256`.
+
+`manifest.json` in this folder is the manifest. The release writes three
+things into it for each bundle: the version, which is the release's tag
+without its `v`; the server's file on that platform, in `entry_point` and
+`command`; and the platform. What it says otherwise:
+
+| Field | What it holds |
+|---|---|
+| `server` | `"type": "binary"`, and the command `${__dirname}/server/probe-server -guided -reports ${user_config.reports}`: the server over stdio, with the client check |
+| `user_config.reports` | the one setting, **Reports folder**: a folder, which the person must choose before the client starts the server |
+| `tools` | the name and the description of every tool the server lists when it is started this way. A test fails when the two differ |
+
+The bundle serves the client check, because the check is how a person finds
+out what their app does, and the probe's card alone leaves out what only a
+person sees. `-guided` needs `-reports`, so the bundle needs a folder. It
+asks the person for it rather than choosing one, so that the server writes
+only where the person said, and the person knows where a report is. The
+client asks for the folder when the bundle is installed, and does not start
+the server without it.
+
+An installed probe speaks stdio, so it has no HTTP handler and no listed
+address:
+
+- the view's rows `csp_listed` and `csp_listed_img` are `untested`, with
+  the note that the server declares no listed address;
+- the showcase and the client check do not draw the picture from the server's
+  own address;
+- the client check saves its report as a call of `client_check_report`
+  alone. Where the host does not pass that call on, the report is not saved,
+  and the page says so.
+
+Nothing records the server's traffic and nothing compares what the view
+found with expected results, so an installed probe gives no connection
+checks, no scenario checks and no verdict. It shows what one person's client
+does, at that client's version, with that person's account.
+
+`server.json` in this folder is the probe's entry in the
+[official MCP registry](https://registry.modelcontextprotocol.io),
+`io.github.vriesdemichael/mcp-client-tests-probe`. The release writes the
+version and a package for each bundle into it, with the bundle's address on
+the release and its checksum, and publishes it
+([releases.md](../docs/agents/releases.md#the-probe-in-the-mcp-registry)).
+
+To build the bundles from this source, from the repository's root:
+
+```
+.github/probe-bundle.sh v0.0.0 /tmp/bundle
+```
+
+It builds the server for every platform, packs each bundle, checks the
+checksums, and starts the server from the bundle for the machine it runs on.
 
 ## Where the listed address leads
 

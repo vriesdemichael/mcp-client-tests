@@ -8,7 +8,7 @@
 //	clienttests matrix -out M.md D...            (the matrix of every records.json found)
 //	clienttests report -expected E -out R.html D... (one HTML page: verdicts, screenshots, checks)
 //	clienttests run    -config C -client CLIENT -server-binary B [-env E] [-out D]
-//	clienttests release check|notes|compose      (a release's note, text and Compose file; see release.go)
+//	clienttests release check|notes|compose|bundle (a release's note, text, Compose file and the probe's bundles; see release.go)
 //	clienttests drift move|report                (the drift check: each client's newest release tried; see drift.go)
 //	clienttests compat -folder F -out D          (the docs site's compatibility pages, from the probe's results; see compat.go)
 //

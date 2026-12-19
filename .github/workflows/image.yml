@@ -4,7 +4,8 @@ name: Image
 # on every pull request that changes the Dockerfile or anything it copies,
 # so a broken build shows on the pull request and not at a release. The paths
 # are what image/Dockerfile copies and .dockerignore lets through, and the
-# release's own files.
+# release's own files. The probe's bundles are built, packed and checked as a
+# release does it too, on a change to the probe or to how they are made.
 on:
   pull_request:
     branches:
@@ -24,6 +25,12 @@ on:
       - .github/workflows/image.yml
       - .github/workflows/release.yml
       - .github/release-compose.sh
+      - .github/probe-bundle.sh
+      - probe/*.go
+      - probe/*.html
+      - probe/*.json
+      - probe/go.mod
+      - probe/go.sum
 
 permissions:
   contents: read
@@ -70,3 +77,39 @@ jobs:
         run: |
           id=$(docker image inspect --format '{{.Id}}' "$IMAGE:pr")
           .github/release-compose.sh "$IMAGE:pr@$id" "$RUNNER_TEMP/compose.yaml"
+
+  # The probe's bundles as a release makes them, without publishing: built for
+  # every platform, packed, and the one for this runner started. Then the
+  # bundle format's own tool reads each manifest, at the version pinned here.
+  bundle:
+    name: Build and pack the probe's bundles
+    runs-on: ubuntu-latest
+    env:
+      MCPB_VERSION: 2.1.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build, pack and check the bundles
+        run: .github/probe-bundle.sh v0.0.0 "$RUNNER_TEMP/bundle" "$GITHUB_REPOSITORY"
+
+      - name: The bundle format's tool accepts every manifest
+        run: |
+          for bundle in "$RUNNER_TEMP"/bundle/*.mcpb; do
+            echo "::group::$(basename "$bundle")"
+            unpacked=$(mktemp -d)
+            unzip -q "$bundle" -d "$unpacked"
+            npx --yes "@anthropic-ai/mcpb@$MCPB_VERSION" validate "$unpacked/manifest.json"
+            echo "::endgroup::"
+          done
+
+      - name: The registry's entry
+        run: cat "$RUNNER_TEMP/bundle/server.json"

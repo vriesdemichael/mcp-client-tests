@@ -123,9 +123,12 @@ A client needs these pieces. Each one names where it goes.
 | `docs/adr/` | the decision records |
 | `docs/assumptions.md` | every assumption, with its status |
 | `release.go` | the release commands: checking the notes, writing a release's text and its Compose file with the image's digest |
-| `.github/workflows/release.yml` | the release, made when a version tag `vX.Y.Z` on main is pushed: the image on GHCR and the GitHub release |
+| `bundle.go` | `release bundle`: the probe's server built for every platform and packed as an MCP bundle each, with their checksums and the entry of the official MCP registry |
+| `probe/manifest.json`, `probe/server.json` | the bundle's manifest and the registry's entry, into which a release writes its version and each platform's values; a test fails when the manifest's tools and the server's differ |
+| `.github/workflows/release.yml` | the release, made when a version tag `vX.Y.Z` on main is pushed: the image and the probe's image on GHCR, the GitHub release with the probe's bundles, and the probe's entry in the official MCP registry |
 | `.github/workflows/released.yml` | the newest release run once a day as a consumer runs it: the action at the release's tag, with `example/` as the tag holds it |
-| `.github/workflows/image.yml` | the image built without pushing it, on pull requests that change what it is built from |
+| `.github/workflows/image.yml` | the image built without pushing it, and the probe's bundles built and checked without publishing them, on pull requests that change what they are made from |
+| `.github/probe-bundle.sh` | builds and packs the probe's bundles for a tag, and checks them: their checksums, what each holds, and that the server from the bundle for this machine starts |
 | `.github/workflows/rounds.yml`, `.github/rounds-summary.sh` | the nightly rounds: both folders run in their clients several times from main, and the summary that counts the rounds that passed and compares them with `stability` |
 | `.github/workflows/drift.yml` | the drift check, once a month: each client's newest release run in the example server, and the pull requests that move the pins |
 | `.github/release-compose.sh` | writes a release's `compose.yaml` and checks it with Docker Compose |
@@ -135,6 +138,7 @@ A client needs these pieces. Each one names where it goes.
 | `docs/agents/http-servers.md` | how a consumer gives an HTTP server, what the proxy does, and how sessions are recorded |
 | `docs/agents/` | the docs for an agent that tests a server with the harness: every file, field, check, message and command |
 | `README.md`, `docs/how-it-works.md`, `docs/getting-started.md` | the docs for people: why the harness is worth using, how a run works, and a first run |
+| `docs/installing-the-probe.md` | the page for a person who installs the probe's bundle in a client of their own: how, and what an installed probe does and does not measure compared with a run |
 | `docs/building-views.md` | the page for a server's author: a rule for each finding that changes how a server with views is built, each with a link to the rows of the compatibility pages it comes from; when an accepted result changes one of those rows, the section changes with it in the same pull request |
 | `docs/adding-a-check.md` | the guide to adding a check, for a person who changes the harness |
 | `site/` | the docs site on GitHub Pages: `stage.mjs` copies README.md and `docs/` into `site/src/` and runs `clienttests compat`, and VitePress builds it (`.vitepress/config.mts` holds the navigation) |

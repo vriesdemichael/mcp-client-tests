@@ -6,8 +6,10 @@ name: Release
 # as ghcr.io/<owner>/<repo>-probe:<tag>, and a GitHub release whose text is the
 # tag's hand-written note (docs/releases/<tag>.md) with the client versions,
 # and whose assets are compose.yaml with the image named by its digest
-# (ADR-004) and the pins, tool-versions.env. docs/agents/releases.md says how
-# to make one.
+# (ADR-004), the pins, tool-versions.env, and the probe's bundles, one .mcpb
+# for each platform, with their checksums. Once the release exists, it
+# publishes the probe to the official MCP registry, which names those
+# bundles. docs/agents/releases.md says how to make one.
 on:
   push:
     tags:
@@ -185,9 +187,42 @@ jobs:
         if: always()
         run: docker logout ghcr.io
 
+  # The probe as a person installs it in their own client: the server built
+  # for every platform and packed as an MCP bundle each, with the tag as the
+  # version (bundle.go). It publishes nothing: the release job attaches the
+  # bundles, and the registry job publishes the entry that names them.
+  bundle:
+    name: Build and pack the probe's bundles
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build, pack and check the bundles
+        run: .github/probe-bundle.sh "$TAG" dist/bundle "$GITHUB_REPOSITORY"
+
+      - name: Keep the bundles for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-bundles
+          path: dist/bundle
+          if-no-files-found: error
+          retention-days: 7
+
   release:
     name: Publish the GitHub release
-    needs: [image, probe]
+    needs: [image, probe, bundle]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -205,6 +240,12 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: The probe's bundles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: probe-bundles
+          path: dist/bundle
+
       - name: Write the release's files
         run: |
           pinned="$IMAGE:$TAG@$DIGEST"
@@ -212,11 +253,57 @@ jobs:
           .github/release-compose.sh "$pinned" dist/compose.yaml
           go run . release notes -tag "$TAG" -image "$pinned" > dist/notes.md
           printf '\nThe probe, to host the client check: `%s`\n' "$IMAGE-probe:$TAG" >> dist/notes.md
+          printf '\nThe probe, to install in an app of your own: the `.mcpb` for your platform, attached to this release. Their checksums are in `mcp-client-tests-probe.sha256`.\n' >> dist/notes.md
           cp .github/tool-versions.env dist/tool-versions.env
+          (cd dist/bundle && sha256sum --check --strict mcp-client-tests-probe.sha256)
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
-            --notes-file dist/notes.md dist/compose.yaml dist/tool-versions.env
+            --notes-file dist/notes.md dist/compose.yaml dist/tool-versions.env \
+            dist/bundle/*.mcpb dist/bundle/mcp-client-tests-probe.sha256
+
+  # The probe in the official MCP registry, as io.github.<owner>/
+  # mcp-client-tests-probe: the entry that the bundle job wrote, which names
+  # each bundle by its address on the release and its checksum. The registry
+  # takes GitHub's OIDC token of this run as proof of the io.github.<owner>
+  # namespace, so the job has no secret, and its token can do nothing but ask
+  # for that OIDC token. It runs once the release exists, because the registry
+  # asks for each bundle's address before it accepts the entry. The entry's
+  # name is in this repository's owner's namespace (probe/server.json), so a
+  # fork's release does not run the job.
+  registry:
+    name: Publish the probe to the MCP registry
+    needs: [bundle, release]
+    if: github.repository == 'vriesdemichael/mcp-client-tests'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    env:
+      # The registry's publisher, at one release, with the checksum of its
+      # archive for linux/amd64 as that release's assets give it. Move both
+      # together.
+      MCP_PUBLISHER_VERSION: v1.8.38
+      MCP_PUBLISHER_SHA256: c557e5c544e38d598f39db471d79deb9380fbf59e4dd8257360fdd5ad955b4a9
+    steps:
+      - name: The registry's entry
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: probe-bundles
+          path: dist/bundle
+
+      - name: Download the registry's publisher and check it
+        run: |
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl --fail --location --silent --show-error --output "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/$archive"
+          echo "$MCP_PUBLISHER_SHA256  $archive" | sha256sum --check --strict
+          tar xzf "$archive" mcp-publisher
+
+      - name: Publish the probe
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish dist/bundle/server.json
+          echo "Published $(grep -o '"name": *"[^"]*"' dist/bundle/server.json | head -n 1) at $TAG to the MCP registry" >> "$GITHUB_STEP_SUMMARY"

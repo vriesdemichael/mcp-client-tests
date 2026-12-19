@@ -91,6 +91,7 @@ Each client reaches the scripted model through a setting that its vendor documen
 - [How it works](docs/how-it-works.md) explains what a run does and why you can trust what it measures.
 - [Building a server with views](docs/building-views.md) says what the measured clients mean for how you build a server, whether or not you run the harness.
 - [View compatibility](docs/compatibility/README.md) shows what each client lets a view do, as the harness's own probe measures it in every client, version by version.
+- [Check your own client](docs/installing-the-probe.md) installs the probe in a client of your own, as an MCP bundle, and shows what that client lets a view do.
 - If an AI agent builds or maintains your views, point it at [docs/agents/](docs/agents/README.md). Those pages describe every file, field, check and message in full, so the agent can set up runs, read their results and fix what fails.
 
 ## What it does not test
