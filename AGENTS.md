@@ -83,7 +83,7 @@ A client needs these pieces. Each one names where it goes.
    - runs each scenario of `/opt/clienttests/clienttests.json` in a conversation of its own;
    - waits on events with `clienttests wait`: the model's answer, a view's call, the server answering a method, or a pause in the server's traffic;
    - finds what it presses by role and name, from a `layout-<version>.json`, and has a calibrate mode;
-   - keeps its account of what ran when with `clienttests account`.
+   - keeps its account of what ran when with `clienttests account`, and says there when the client draws no views (`account init -no-views`), so that a press it cannot make is not here and not a failure.
 6. **What the driver needs** beyond what the client's package depends on, in `image/Dockerfile`.
 7. **The docs**: the client's row and section in `docs/agents/clients.md`, and its row in the table of clients in README.md.
 
