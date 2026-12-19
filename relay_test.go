@@ -22,9 +22,13 @@ import (
 // echoEnv makes the test binary a stand-in MCP server: it answers each line
 // with itself until its input ends, as a server ends when its client goes.
 // floodEnv makes it write a large answer first, more than a pipe holds.
+// exitEnv makes it a server that says why on its error output and exits,
+// and silentEnv one that writes a banner and never answers.
 const (
-	echoEnv  = "CLIENTTESTS_TEST_ECHO"
-	floodEnv = "CLIENTTESTS_TEST_FLOOD"
+	echoEnv   = "CLIENTTESTS_TEST_ECHO"
+	floodEnv  = "CLIENTTESTS_TEST_FLOOD"
+	exitEnv   = "CLIENTTESTS_TEST_EXIT"
+	silentEnv = "CLIENTTESTS_TEST_SILENT"
 )
 
 func TestMain(m *testing.M) {
@@ -33,6 +37,15 @@ func TestMain(m *testing.M) {
 		for range 2048 {
 			_, _ = os.Stdout.WriteString(line)
 		}
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	}
+	if os.Getenv(exitEnv) == "1" {
+		fmt.Fprintln(os.Stderr, "cannot read /etc/notes.toml")
+		os.Exit(3)
+	}
+	if os.Getenv(silentEnv) == "1" {
+		fmt.Println("notes server 1.0, reading from stdin")
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}
@@ -88,7 +101,7 @@ func relay(t *testing.T, address string) *lockedBuffer {
 	}
 	t.Cleanup(func() { _ = listener.Close() })
 	log := &lockedBuffer{}
-	go func() { _ = tap.Listen(listener, echoServer, tap.NewLog(log)) }()
+	go func() { _ = tap.Listen(listener, echoServer, tap.NewLog(log), nil) }()
 	return log
 }
 

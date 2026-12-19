@@ -96,6 +96,13 @@ func runFetch(args []string) error {
 		fmt.Println(depends)
 		return nil
 	}
+	if *thenDrive {
+		// A server that cannot start would have every scenario time out:
+		// the run stops here, before the client is fetched.
+		if err := mountedServerStarts(configFile, serverBin, serverEnv, startFor); err != nil {
+			return err
+		}
+	}
 	dir, fetchedVersion, err := fetchClient(ctx, client, *version, *cache, *pinsPath)
 	if err != nil {
 		return err
