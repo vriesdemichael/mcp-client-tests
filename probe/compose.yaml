@@ -7,6 +7,11 @@
 # /probe/pixel.png on as it passes /mcp (docs/agents/http-servers.md). The
 # page declares that address in its policy, so the fetch and the picture it
 # tries there test the host, and not the internet.
+#
+# -no-sessions has the probe give no session ids. Goose sends no initialize
+# and names its protocol version in each request, which the probe's SDK
+# answers only without sessions; the other clients run either way, so the
+# folder runs the same server in all of them.
 services:
   server:
     depends_on: [probe]
@@ -14,14 +19,12 @@ services:
     build: .
     image: clienttests-probe-server
     platform: linux/amd64
-    command: ["-http", ":8080", "-listed", "http://127.0.0.1:18090"]
+    command: ["-http", ":8080", "-no-sessions", "-listed", "http://127.0.0.1:18090"]
 
   # The scenario probe_links needs unattended-links. VS Code and Claude
   # Desktop ask the person before they open a view's link, in a dialog of
   # their own that no press in a view can answer and that stays over the app,
-  # so the scenario runs only in the clients that do not ask. Goose does not
-  # ask either. CI does not run this folder in Goose, which is given none of
-  # an HTTP server's tools when the server has sessions (docs/assumptions.md).
+  # so the scenario runs only in the clients that do not ask.
   codex:
     environment:
       CLIENTTESTS_HAVE: unattended-links
