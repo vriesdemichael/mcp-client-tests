@@ -54,12 +54,9 @@ jobs:
         run: bash .github/check-out-owner.sh example vscode codex claude-desktop claude-code goose
 
   # The probe measures every host row a view can measure without a person,
-  # so a change to how the record reads a host is tested in every client
-  # that it runs in. It does not run in Goose: the probe is an HTTP server
-  # with sessions here, and Goose is given none of such a server's tools
-  # (docs/assumptions.md).
+  # so a change to how the record reads a host is tested in every client.
   probe:
-    name: The probe in every client but Goose
+    name: The probe in every client
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -78,4 +75,4 @@ jobs:
 
       - name: Check that the run's folder belongs to the runner's user
         if: always()
-        run: bash .github/check-out-owner.sh probe vscode codex claude-desktop claude-code
+        run: bash .github/check-out-owner.sh probe vscode codex claude-desktop claude-code goose

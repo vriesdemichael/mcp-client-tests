@@ -274,6 +274,7 @@ took. To build an image of your own with a version, give it as
 
 | Flag | Default | What it does |
 |---|---|---|
+| `-no-sessions` | off | gives no session ids, so that each request stands alone, as in MCP's stateless protocol. A client that sends no `initialize`, as Goose does, gets the server's tools only this way. The log then has no `session` to follow a client by |
 | `-quiet` | off | writes no request log, only the line that says the server started |
 | `-log-bodies` | off | also logs every JSON-RPC body in full, the requests (`request_body`) and the answers of `/mcp` (`answer_body`, its first MiB). This exposes tool arguments and results, resource contents and whatever else a client sends, so use it only on a server of your own that no one else reaches |
 
@@ -500,10 +501,10 @@ docker compose --project-directory probe -p clienttests-vscode \
 
 The client's exit code is the verdict, and its logs, screenshots,
 `records.json` and `matrix.md` are in `probe/out/vscode`. Replace `vscode` with
-`codex`, `claude-desktop` or `claude-code` for the other clients. In Goose the
-probe measures nothing as this folder runs it, over HTTP with sessions
-([clients.md](../docs/agents/clients.md#goose)), so the folder has no expected
-file for Goose and CI does not run it there.
+`codex`, `claude-desktop`, `claude-code` or `goose` for the other clients. The
+folder serves the probe with `-no-sessions`, because Goose is given none of
+the tools of a server with sessions
+([clients.md](../docs/agents/clients.md#goose)).
 
 When a change to the probe or the harness changes what a client measures on
 purpose, accept the new results and say why in the pull request:
