@@ -770,6 +770,21 @@ func TestViewsDeclaredByAnyProcessOfTheSurface(t *testing.T) {
 	if views.Status != NotHere {
 		t.Errorf("no process told of views: %+v", views)
 	}
+	// A server without session ids: Codex connected eight times in one run
+	// of the probe, and its last initialize declared no views (the rounds of
+	// 2026-12-19).
+	initializes := func(views bool) exchange {
+		capabilities := map[string]any{}
+		if views {
+			capabilities["extensions"] = map[string]any{"io.modelcontextprotocol/ui": map[string]any{"mimeTypes": []any{"text/html;profile=mcp-app"}}}
+		}
+		return exchange{conn: "http", request: message{Method: "initialize", Params: map[string]any{
+			"clientInfo": map[string]any{"name": "codex-mcp-client", "version": "0.176.0"}, "capabilities": capabilities, "protocolVersion": "2025-11-25"}}}
+	}
+	views = byID(connectionChecks([]exchange{initializes(false), initializes(true), initializes(true), initializes(false)}))["connection.declares_views"]
+	if views.Status != Works || views.Note != "2 of 4 connections were told of them" {
+		t.Errorf("a server without sessions, the last initialize told less: %+v", views)
+	}
 	initialize := byID(connectionChecks([]exchange{{conn: "process 1", request: message{Method: "initialize", Params: map[string]any{}}}}))["connection.initialize"]
 	if initialize.Status != Untested {
 		t.Errorf("an initialize that names no client: %+v", initialize)
