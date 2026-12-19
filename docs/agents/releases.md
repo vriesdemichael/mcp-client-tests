@@ -136,7 +136,7 @@ The workflow `.github/workflows/image.yml` builds the image on every pull reques
 
 The Action is listed on the GitHub Marketplace release by release, and listing a release is a step by hand that only the maintainer can take. The release workflow makes the release with `gh release create`, and GitHub's documentation describes no way to list a release but the box "Publish this Action to the GitHub Marketplace" on the release's page. So after a release is made: open the release on GitHub, choose to edit it, tick that box, and update the release. The box is there once the account has accepted the GitHub Marketplace Developer Agreement and uses two-factor authentication.
 
-The listing shows `action.yml`'s `name`, `description` and `branding`, and README.md. The name must stay one that no other listed action has. The description must have fewer than 125 characters, or the release's page refuses to list it, and a test fails when it does not.
+The listing shows `action.yml`'s `name`, `description` and `branding`, and README.md. The name must stay one that no other listed action has. The description must have fewer than 125 characters, or the release's page refuses to list it, and it must hold no apostrophe, because the listing shows a space in its place. A test fails on either.
 
 ## The newest release, every day
 

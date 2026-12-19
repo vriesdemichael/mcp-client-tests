@@ -44,6 +44,9 @@ func TestActionDescriptionFitsTheMarketplace(t *testing.T) {
 	if description == "" {
 		t.Fatal("action.yml's description is empty")
 	}
+	if strings.ContainsAny(description, "'’") {
+		t.Errorf("action.yml's description has an apostrophe, and the GitHub Marketplace shows a space in its place: %q", description)
+	}
 	if n := utf8.RuneCountInString(description); n >= 125 {
 		t.Errorf("action.yml's description has %d characters, and the GitHub Marketplace lists an action only when it has fewer than 125: %q", n, description)
 	}
