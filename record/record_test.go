@@ -907,3 +907,43 @@ func TestModelUseSaysHowTheToolWasOffered(t *testing.T) {
 		}
 	}
 }
+
+// A press that could not be made is a failure in a client that draws views,
+// also when the client read no view's page in the run, as when the model's
+// call never reached the server. It is not here only in a client whose
+// driver says that it draws no views.
+func TestAPressThatFailedIsAFailureWhereTheClientDrawsViews(t *testing.T) {
+	t.Parallel()
+	config := Config{Server: "example", Scenarios: []Scenario{{
+		Name: "greet_press", Title: "greet, then pressed", Steps: []Step{
+			{Say: `SCRIPT greet {"name":"Ada"}`},
+			{Press: &Press{Button: "Greet again"}},
+		},
+	}}}
+	start := time.Date(2026, 12, 11, 14, 0, 0, 0, time.UTC)
+	ran := RanScenario{Name: "greet_press", Surface: "chat", Start: start, End: start.Add(time.Minute), Status: "failed", Note: `no button "Greet again"`}
+	// The client's own words for the call that went wrong are in what the
+	// model was given back, as Codex gives a call of a tool it does not have.
+	model := []scripted.Request{
+		{Time: start.Add(time.Second), Said: `SCRIPT greet {"name":"Ada"}`, Call: "exec"},
+		{Time: start.Add(2 * time.Second), Result: "Script failed\nWall time 0.0 seconds\nOutput:\n\nScript error:\nTypeError: tools.mcp__example__greet is not a function"},
+	}
+	of := func(account Account) Check {
+		account.Scenarios = []RanScenario{ran}
+		for _, check := range Records(config, Run{Account: account, Model: model})[0].Checks {
+			if check.ID == "greet_press.answered" {
+				return check
+			}
+		}
+		t.Fatalf("%s has no greet_press.answered", account.Client)
+		return Check{}
+	}
+	got := of(Account{Client: "codex", Version: "26.1204"})
+	if got.Status != Fails || got.Value != "failed" || got.Note != `no button "Greet again"; the client read no view's page, so there was no view to press; the model was given back: Script failed Wall time 0.0 seconds Output: Script error: TypeError: tools.mcp__example__greet is not a function` {
+		t.Errorf("in a client that draws views: %+v", got)
+	}
+	got = of(Account{Client: "claude-code", Version: "2.1", NoViews: true})
+	if got.Status != NotHere || got.Value != "failed" || got.Note != `the client never read a view's page; no button "Greet again"` {
+		t.Errorf("in a client that draws no views: %+v", got)
+	}
+}
