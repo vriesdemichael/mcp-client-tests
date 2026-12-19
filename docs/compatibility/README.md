@@ -10,7 +10,7 @@ The table, the row pages and the proof pages are on the [docs site](https://vrie
 
 The probe ([`probe/`](../../probe/README.md)) is a small MCP server whose one view measures what its host lets a view do. The host is the client that draws the view. The view tries what a view may ask of its host: whether its own tool calls reach the server, how much room it gets, whether it can go full screen or send a message to the chat, and what the frame's content security policy lets through. It hands what it found to the server in a call of its own, and the harness turns that report into host rows ([Host rows](../agents/records.md#host-rows)).
 
-The harness's own CI runs the probe in every client but Goose's desktop app, as it runs any server: in containers, with a scripted model in place of a real one, with no person at the keyboard and no account ([ADR-001](../adr/001-real-clients-a-scripted-model-no-account.md)). A driver types each message and presses the view's buttons. The results that a pull request accepted are the probe's expected files, and the table below is made from those files when the site is built. Nothing in the table is written by hand. Goose is not in the table, because it is given none of the probe's tools as CI serves the probe, over HTTP with sessions ([The clients](../agents/clients.md#goose)).
+The harness's own CI runs the probe in every client, as it runs any server: in containers, with a scripted model in place of a real one, with no person at the keyboard and no account ([ADR-001](../adr/001-real-clients-a-scripted-model-no-account.md)). A driver types each message and presses the view's buttons. The results that a pull request accepted are the probe's expected files, and the table below is made from those files when the site is built. Nothing in the table is written by hand.
 
 A client surface is one place in a client where a conversation runs, such as VS Code's chat view or its Agents Window. Each column runs its client in a mode that needs no account, and names that mode, because a signed-in mode of the same client can measure otherwise.
 
@@ -33,6 +33,7 @@ The card is the view's own account of its host. The record decides some rows fro
 - A row is `untested` where the run could not tell. The run's record says why, in the row's note, which the expected file does not keep.
 - VS Code and Claude Desktop open a view's link only after a person agrees in a dialog, so the probe presses its links only in the other clients, and the link rows are dashes in their columns.
 - Some values are bounded by what the probe tries. The largest `_meta` it sends is 4 MiB, so `4096 KiB` means at least that much.
+- The probe is served over HTTP without sessions, because Goose is given none of the tools of a server with sessions. Claude Code, Claude Desktop, Goose and VS Code speak the protocol of 2026-07-28 with such a server, and an older one with a server that has sessions.
 - Every client runs on Linux. Its Windows and macOS builds can differ.
 
 [What the harness assumes](../assumptions.md) lists every assumption behind these results.

@@ -290,8 +290,7 @@ the example server and once for the probe, each in a job of its own:
 ## How often a run fails without a change
 
 Each night the harness's workflow `.github/workflows/rounds.yml` runs the
-example server in every client, and the probe in every client but Goose,
-five times from main, and tries
+example server and the probe in every client five times from main, and tries
 nothing again. A round that fails there failed without a change to the
 source, for a reason of the harness's or a client's own. The summary of the
 workflow's newest run, on the repository's
