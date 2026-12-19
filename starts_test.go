@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -63,13 +64,13 @@ func TestTheRelaySaysThatAStdioServerCannotStart(t *testing.T) {
 	var tried atomic.Int32
 	starts := startsOnce("notes", "/usr/local/bin/notes", func() error {
 		tried.Add(1)
-		return tap.Starts(standIn(exitEnv), 20*time.Second)
+		return startsWithin(func() *exec.Cmd { return standIn(exitEnv) }, time.Second)
 	})
 	go func() { _ = tap.Listen(listener, func() *exec.Cmd { return standIn(exitEnv) }, nil, starts) }()
 	for range 2 {
 		_, err = askTransport(listener.Addr().String(), 5*time.Second)
-		want := "the server notes (/usr/local/bin/notes) of mcp.json did not start: its command exited with 3 before it answered initialize; its error output ends with: cannot read /etc/notes.toml; no scenario ran"
-		if err == nil || err.Error() != want {
+		want := regexp.MustCompile(`^the server notes \(/usr/local/bin/notes\) of mcp\.json did not start: its command exited with 3 before it answered initialize; its error output ends with: cannot read /etc/notes\.toml; it was started \d+ times in 1s; no scenario ran$`)
+		if err == nil || !want.MatchString(err.Error()) {
 			t.Errorf("asked a relay whose server exits:\n got %v\nwant %s", err, want)
 		}
 	}
@@ -94,7 +95,7 @@ func TestTheRelayTriesAServerThatStartsOnce(t *testing.T) {
 	var started atomic.Int32
 	start := func() *exec.Cmd { started.Add(1); return echoServer() }
 	go func() {
-		_ = tap.Listen(listener, start, nil, startsOnce("echo", "echo", func() error { return tap.Starts(start(), 20*time.Second) }))
+		_ = tap.Listen(listener, start, nil, startsOnce("echo", "echo", func() error { return startsWithin(start, 20*time.Second) }))
 	}()
 	for range 2 {
 		if got, err := askTransport(listener.Addr().String(), 5*time.Second); err != nil || got != "stdio" {
@@ -158,7 +159,7 @@ func TestTheMountedServerIsTriedBeforeTheDriver(t *testing.T) {
 	if err := mountedServerStarts(config, os.Args[0], env(echoEnv), 20*time.Second); err != nil {
 		t.Errorf("a server that answers: %v", err)
 	}
-	err := mountedServerStarts(config, os.Args[0], env(exitEnv), 20*time.Second)
+	err := mountedServerStarts(config, os.Args[0], env(exitEnv), time.Second)
 	if err == nil || !strings.Contains(err.Error(), "the server notes did not start: its command exited with 3") || !strings.HasSuffix(err.Error(), "; no scenario ran") {
 		t.Errorf("a server that exits at once: %v", err)
 	}
@@ -168,5 +169,39 @@ func TestTheMountedServerIsTriedBeforeTheDriver(t *testing.T) {
 	err = mountedServerStarts(config, filepath.Join(dir, "server"), filepath.Join(dir, "none.env"), 20*time.Second)
 	if err == nil || !strings.Contains(err.Error(), "its command cannot be started") {
 		t.Errorf("a server that is not there: %v", err)
+	}
+}
+
+// A server that ends before it answers may lack what it needs when it
+// starts, such as a backend that is not up yet: it is started again, and
+// has started when it answers. A command that is not there, or a server
+// that runs and answers nothing, is tried once.
+func TestAServerThatEndedEarlyIsStartedAgain(t *testing.T) {
+	t.Parallel()
+	var started atomic.Int32
+	late := func() *exec.Cmd {
+		if started.Add(1) < 3 {
+			return standIn(exitEnv)
+		}
+		return echoServer()
+	}
+	if err := startsWithin(late, 20*time.Second); err != nil {
+		t.Errorf("a server that answers the third time it is started: %v", err)
+	}
+	if n := started.Load(); n != 3 {
+		t.Errorf("it was started %d times, want 3", n)
+	}
+
+	started.Store(0)
+	missing := filepath.Join(t.TempDir(), "no-such-server")
+	err := startsWithin(func() *exec.Cmd { started.Add(1); return exec.Command(missing) }, 20*time.Second) //nolint:gosec // a path that is not there
+	if err == nil || !strings.Contains(err.Error(), "its command cannot be started") || started.Load() != 1 {
+		t.Errorf("a command that is not there, started %d times: %v", started.Load(), err)
+	}
+
+	started.Store(0)
+	err = startsWithin(func() *exec.Cmd { started.Add(1); return standIn(silentEnv) }, 500*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "did not answer initialize within 500ms") || started.Load() != 1 {
+		t.Errorf("a server that answers nothing, started %d times: %v", started.Load(), err)
 	}
 }

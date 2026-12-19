@@ -92,7 +92,7 @@ func Starts(server *exec.Cmd, limit time.Duration) error {
 		now := make(chan time.Time)
 		close(now)
 		_ = stop(now)
-		return fmt.Errorf("its command did not answer initialize within %s%s", limit, stderr.said())
+		return fmt.Errorf("%w within %s%s", ErrNoAnswer, limit, stderr.said())
 	}
 }
 
@@ -148,3 +148,7 @@ func (l *lastLine) said() string {
 	}
 	return "; its error output ends with: " + string(line)
 }
+
+// ErrNoAnswer is in the error of Starts for a server that ran until the
+// limit and answered nothing.
+var ErrNoAnswer = errors.New("its command did not answer initialize")

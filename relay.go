@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -190,13 +191,47 @@ func runHost(args []string) int {
 		err = serveHostProxy(listener, target, log, startsOnce(name, target.url.Redacted(), func() error { return listens(target.url, startFor) }))
 	} else {
 		fmt.Fprintf(os.Stderr, "host: %s listens on %s\n", name, listener.Addr())
-		err = tap.Listen(listener, start, log, startsOnce(name, server.Command, func() error { return tap.Starts(start(), startFor) }))
+		err = tap.Listen(listener, start, log, startsOnce(name, server.Command, func() error { return startsWithin(start, startFor) }))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "host:", err)
 		return 1
 	}
 	return 0
+}
+
+// startAgainAfter is how long a server that ended before it answered is
+// left before it is started again.
+const startAgainAfter = 500 * time.Millisecond
+
+// startsWithin starts the server once, as start gives it, and reports why
+// it did not start (tap.Starts). A server that ends before it answers is
+// started again until limit has passed, because what it needs when it
+// starts may not be there yet, such as a backend in a container that
+// Compose started beside it. A command that cannot be run at all, or one
+// that runs and answers nothing, is not started again.
+func startsWithin(start func() *exec.Cmd, limit time.Duration) error {
+	deadline := time.Now().Add(limit)
+	for started := 1; ; started++ {
+		server := start()
+		if started > 1 {
+			// Its error output is in the server container's log once.
+			server.Stderr = nil
+		}
+		err := tap.Starts(server, limit)
+		var noFile *fs.PathError
+		var noCommand *exec.Error
+		if err == nil || errors.Is(err, tap.ErrNoAnswer) || errors.As(err, &noFile) || errors.As(err, &noCommand) {
+			return err
+		}
+		if time.Now().Add(startAgainAfter).After(deadline) {
+			if started > 1 {
+				err = fmt.Errorf("%w; it was started %d times in %s", err, started, limit)
+			}
+			return err
+		}
+		time.Sleep(startAgainAfter)
+	}
 }
 
 // startsOnce is what the relay answers a client's container that asks
