@@ -325,8 +325,14 @@ func connectionChecks(inSurface []exchange) []Check {
 	}
 	var order []string
 	told := map[string]declaration{}
+	// A server that gives no session ids has one connection for all its
+	// traffic, so each initialize there is counted as a connection of its
+	// own: a client that connects again with less would otherwise have the
+	// last word for all of them.
+	initialized := 0
 	for _, e := range inSurface {
 		params := e.request.Params
+		conn := e.conn
 		var d declaration
 		switch e.request.Method {
 		case "server/discover":
@@ -338,6 +344,10 @@ func connectionChecks(inSurface []exchange) []Check {
 			// be the last word.
 			continue
 		case "initialize":
+			if conn == "http" {
+				initialized++
+				conn = fmt.Sprintf("http, initialize %d", initialized)
+			}
 			d.info, _ = params["clientInfo"].(map[string]any)
 			d.capabilities, _ = params["capabilities"].(map[string]any)
 			d.protocol = params["protocolVersion"]
@@ -354,10 +364,10 @@ func connectionChecks(inSurface []exchange) []Check {
 		if d.info == nil {
 			continue
 		}
-		if _, seen := told[e.conn]; !seen {
-			order = append(order, e.conn)
+		if _, seen := told[conn]; !seen {
+			order = append(order, conn)
 		}
-		told[e.conn] = d
+		told[conn] = d
 	}
 	if len(order) == 0 {
 		return []Check{{ID: "connection.initialize", Label: "Client starts the server", Group: group, Status: Untested,
@@ -391,11 +401,15 @@ func connectionChecks(inSurface []exchange) []Check {
 	}
 }
 
-// connections is what the connections in order are: server processes, or an
-// HTTP server's MCP sessions.
+// connections is what the connections in order are: server processes, an
+// HTTP server's MCP sessions, or, for an HTTP server that gives no session
+// ids, the times the client connected.
 func connections(order []string) string {
 	if strings.HasPrefix(order[0], "process ") {
 		return "server processes"
+	}
+	if strings.HasPrefix(order[0], "http") {
+		return "connections"
 	}
 	return "MCP sessions"
 }
