@@ -186,6 +186,15 @@ run_surface() {
   [ -z "$scenario" ] || finish
 }
 
+# One accessibility client stays for the whole run, as a screen reader does.
+# Each ui.py is a client of its own, and when the last client leaves, the
+# app's accessibility bridge takes its key listener away. The app's main
+# process crashes when it handles a key at that moment, such as the Return
+# that sends a message as ui.py say ends (docs/assumptions.md). No key is
+# pressed before this client is there.
+ui hold /tmp/held &
+i=0; while [ ! -e /tmp/held ] && [ $i -lt 600 ]; do sleep 0.2; i=$((i+1)); done
+[ -e /tmp/held ] || abandon chat "no accessibility client stayed with the app within 120 s (see app.out)"
 # The welcome of 3P mode: "No Claude.ai account needed. [Continue]".
 ui wait button:Continue 120; shot 00-welcome
 sequence start chat
