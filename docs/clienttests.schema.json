@@ -90,6 +90,12 @@
           "not": { "enum": ["view", "card"] },
           "description": "In a consumer folder that keeps pictures (images/): the name under which it keeps the image of this scenario's last view, images/<client>-<surface>/<name>.png. Lower case letters, digits and _, not view or card, and no press's picture's and no other scenario's."
         },
+        "conversation_title": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^(SCRIPT|<|\\s)" },
+          "description": "The title that the scripted model gives the scenario's conversation when the client asks for one. It is not the text of a message."
+        },
         "window_picture": {
           "type": "string",
           "pattern": "^[a-z0-9_]+$",
@@ -146,6 +152,18 @@
         "arguments": {
           "type": "object",
           "description": "The tool's arguments. Leave it out for none."
+        },
+        "say": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^(SCRIPT|<|\\s)" },
+          "description": "What the driver types, in a person's words, such as Show me note 17. The scripted model finds the call by it, so no two messages that differ in what they do have the same words. Without it, the driver types a script."
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^(SCRIPT|<|\\s)" },
+          "description": "What the model answers after the tool's result, in place of Done."
         }
       }
     },

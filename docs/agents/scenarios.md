@@ -73,6 +73,7 @@ The first scenario uses a `say` step, because its note's id is a variable that m
 | `client_tool` | no | `true` when the last tool that the scenario scripts is the client's own tool, not the server's ([The client's own tools](#the-clients-own-tools)). |
 | `view_picture` | no | In a consumer folder that keeps pictures (`images/`): the name under which it keeps the image of the scenario's last view ([The pictures of each client surface](records.md#the-pictures-of-each-client-surface)). |
 | `window_picture` | no | In the same folder: the name under which it keeps the screenshot of the client's window when the scenario ends. |
+| `conversation_title` | no | The title that the scripted model gives the scenario's conversation when the client asks for one ([A person's words](#a-persons-words)). |
 
 A scenario gives `steps` or `messages`, not both.
 
@@ -93,7 +94,10 @@ The scripted model calls the tool with the arguments. The step ends when the mod
 | `tool` | yes | The server's tool name, without the client's prefix, such as `show`. A name may hold a hyphen, such as `get-time`. Alternatives are written `a\|b`: the model calls the first that the client offers ([The script syntax](#the-script-syntax)). |
 | `arguments` | no | The tool's arguments, as a JSON object. Leave it out for a tool without arguments. |
 
-A `call` step is a `say` step written for you: the harness turns it into the script `SCRIPT_show{"kind":"note","id":17}`, and the driver types that. Use `say` when an argument is a variable that must reach the tool as a number ([Variables](#variables)).
+| `say` | no | What the driver types, in a person's words, in place of a script ([A person's words](#a-persons-words)). |
+| `answer` | no | What the model answers after the tool's result, in place of `Done.`. |
+
+A `call` step without a `say` is a `say` step written for you: the harness turns it into the script `SCRIPT_show{"kind":"note","id":17}`, and the driver types that. Use `say` when an argument is a variable that must reach the tool as a number ([Variables](#variables)).
 
 ### say
 
@@ -101,7 +105,7 @@ A `call` step is a `say` step written for you: the harness turns it into the scr
 { "say": "SCRIPT show {\"kind\":\"note\",\"id\":17}" }
 ```
 
-The driver types the message into the client and sends it. The step ends when the model ends its turn: when the client has passed the tool's result back to the model and the model has answered it with `Done.`, or when the client does not offer the script's tool and the model has said so (see [The script syntax](#the-script-syntax)). The driver waits for the views once, after the scenario's last step, and before that only where a `press` or an `await_view_call` step needs a view.
+The driver types the message into the client and sends it. The step ends when the model ends its turn: when the client has passed the tool's result back to the model and the model has answered it, or when the client does not offer the script's tool and the model has said so (see [The script syntax](#the-script-syntax)). The driver waits for the views once, after the scenario's last step, and before that only where a `press` or an `await_view_call` step needs a view.
 
 The message must start with a script that calls a tool. The scripted model answers any other message with text and calls nothing, so no tool's result comes back, and the step would time out. The harness therefore refuses a `say` that is not a script before the run starts ([Checking the file](#checking-the-file)).
 
@@ -141,11 +145,46 @@ SCRIPT_<tool>{JSON arguments}
 - `<tool>` is the server's tool name, without the client's prefix. The model finds the tool whatever the client puts before its name: `mcp__notes__show`, `notes-show`, `notes__show` or `mcp_notes_show`.
 - `SCRIPT_a|b` names alternatives: the model calls the first of them that the client offers. In Codex, the model always calls the first alternative, because Codex does not list its tools one by one.
 - When the client offers its tools in a group or behind a search, the model opens the group or searches first, then calls the tool. In Codex, which offers tools through code, the model writes the code that calls the tool ([clients.md](clients.md#codex)).
-- After the tool's result, the model answers with the text `Done.`.
-- When the client does not offer the tool at all, the model answers `no tool offered is <tool>.` and calls nothing. That answer ends its turn as `Done.` does, so the scenario goes on, and the record says that the tool was not offered. This is how a scenario can name a client's own tool, such as Claude's `read_widget_context`, and still run in a client that has no such tool.
-- A message that does not start with a script gets an answer in text and calls no tool. So a client's side requests, such as asking for a conversation's title, never call a tool.
+- After the tool's result, the model answers with the `answer` of the `call` step, or else with the text `Done.`.
+- When the client does not offer the tool at all, the model answers `no tool offered is <tool>.` and calls nothing. That answer ends its turn as well, so the scenario goes on, and the record says that the tool was not offered. This is how a scenario can name a client's own tool, such as Claude's `read_widget_context`, and still run in a client that has no such tool.
+- A message that is neither a script nor the `say` of a `call` step gets an answer in text and calls no tool. So a client's side requests, such as asking for a conversation's title, never call a tool.
 
 A scenario may call several tools, one per `call` or `say` step. The scenario's tool, which the checks measure, is the tool of its first script.
+
+## A person's words
+
+A picture of a client's window can go in a server's docs when the conversation in it reads as a person's. A `call` step can say what the person types and what the model answers, and a scenario can name its conversation:
+
+```json
+{
+  "server": "notes",
+  "scenarios": [
+    {
+      "name": "note_card",
+      "title": "show: the note's card",
+      "conversation_title": "The shopping note",
+      "window_picture": "note",
+      "steps": [
+        { "call": {
+          "tool": "show",
+          "arguments": { "kind": "note", "id": 17 },
+          "say": "Show me my shopping note",
+          "answer": "Here is your shopping note."
+        } }
+      ]
+    }
+  ]
+}
+```
+
+The driver types `Show me my shopping note`. The message carries no script: the scripted model reads the same `clienttests.json` and finds the call by the words. The checks are the same as for a script, and `model.jsonl` holds both the words (`said`) and the script that they stand for (`script`).
+
+- Every message that does something else needs other words, in the whole file, because the words are all that the model has to go by. White space does not tell two messages apart. The harness refuses a file in which the same words have another call, answer or `conversation_title`.
+- `say`, `answer` and `conversation_title` are one line, and start with neither `SCRIPT` nor `<`.
+- `conversation_title` is not the text of a message. VS Code names a conversation after its first message and does not ask the model, so its driver types the title as the message that opens the conversation ([clients.md](clients.md#vs-code)).
+- Without a `conversation_title`, a client that asks the model for a title gets the message's own words, and VS Code's conversation opens with `Hello`.
+- When the client does not offer the tool, the model still answers `no tool offered is <tool>.`, so that the picture shows what happened.
+- Keep the answer short. VS Code's chat view unloads a view that has scrolled out of sight, and its text can then not be read.
 
 ## Expectations
 

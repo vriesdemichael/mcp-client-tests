@@ -7,8 +7,9 @@
       "name": "probe",
       "title": "probe: the view measures its host",
       "window_picture": "inline",
+      "conversation_title": "What a view can do here",
       "steps": [
-        { "call": { "tool": "probe", "arguments": { "label": "probe-run" } } },
+        { "call": { "tool": "probe", "arguments": { "label": "probe-run" }, "say": "What does this app let a view do?", "answer": "This is what the view measured." } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } }
       ],
       "expect_view_text": [
@@ -20,16 +21,18 @@
     },
     {
       "name": "app_only",
+      "conversation_title": "An empty report",
       "title": "probe_report: a tool for the view alone, which the model should not be offered",
       "steps": [
-        { "call": { "tool": "probe_report", "arguments": { "report": {} } } }
+        { "call": { "tool": "probe_report", "arguments": { "report": {} }, "say": "Store an empty report" } }
       ]
     },
     {
       "name": "probe_presses",
+      "conversation_title": "The buttons of a view",
       "title": "probe, then each button pressed that a host answers without a person",
       "steps": [
-        { "call": { "tool": "probe", "arguments": { "label": "presses" } } },
+        { "call": { "tool": "probe", "arguments": { "label": "presses" }, "say": "Measure this app, and leave the buttons to me", "answer": "The view is ready for its buttons." } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
         { "press": { "button": "Full screen", "view_text": "Probe finished", "picture": "fullscreen" } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
@@ -39,7 +42,7 @@
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
         { "press": { "button": "Send a message", "view_text": "Probe finished", "picture": "message" } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
-        { "call": { "tool": "probe_model_only" } }
+        { "call": { "tool": "probe_model_only", "say": "Is there a tool that only you can call?", "answer": "Yes, and it answered." } }
       ],
       "expect_view_text": [
         "Probe finished",
@@ -51,12 +54,13 @@
     },
     {
       "name": "probe_links",
+      "conversation_title": "The buttons and links of a view",
       "title": "probe, then each button pressed, the two links among them",
       "needs": [
         "unattended-links"
       ],
       "steps": [
-        { "call": { "tool": "probe", "arguments": { "label": "links" } } },
+        { "call": { "tool": "probe", "arguments": { "label": "links" }, "say": "Measure this app, and leave the buttons and links to me", "answer": "The view is ready for its buttons." } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
         { "press": { "button": "Full screen", "view_text": "Probe finished", "picture": "fullscreen" } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
@@ -70,7 +74,7 @@
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
         { "press": { "button": "Send a message", "view_text": "Probe finished", "picture": "message" } },
         { "await_view_call": { "tool": "probe_report", "argument": "report" } },
-        { "call": { "tool": "probe_model_only" } }
+        { "call": { "tool": "probe_model_only", "say": "Is there also a tool that only you can call?", "answer": "Yes, and it answered." } }
       ],
       "expect_view_text": [
         "Probe finished",
@@ -83,8 +87,9 @@
     {
       "name": "probe_wide",
       "title": "probe_wide: a view wider than any client shows, which should not fit",
+      "conversation_title": "A very wide view",
       "steps": [
-        { "call": { "tool": "probe_wide" } }
+        { "call": { "tool": "probe_wide", "say": "Show me a view that is too wide", "answer": "Here is the wide view." } }
       ],
       "expect_view_text": [
         "This view is 3000 px wide on purpose."
@@ -94,8 +99,9 @@
       "name": "probe_showcase",
       "title": "probe_showcase: what this client lets a view draw and offer, shown as an app shows it",
       "view_picture": "showcase",
+      "conversation_title": "What a view can look like",
       "steps": [
-        { "call": { "tool": "probe_showcase", "arguments": { "label": "the showcase" } } },
+        { "call": { "tool": "probe_showcase", "arguments": { "label": "the showcase" }, "say": "Show me what a view can look like", "answer": "Here is the showcase." } },
         { "await_view_call": { "tool": "probe_echo", "argument": "token" } }
       ],
       "expect_view_text": [

@@ -49,16 +49,15 @@ func (m *Model) chat(w http.ResponseWriter, r *http.Request) {
 			record.Result = asString(last["content"])
 		}
 	}
-	turn.Script = lastScript(userTexts)
 	for _, tool := range list(body["tools"]) {
 		if function, ok := tool["function"].(map[string]any); ok {
 			turn.Tools = append(turn.Tools, Tool{Name: str(function, "name"), Description: str(function, "description")})
 			record.Tools = append(record.Tools, str(function, "name"))
 		}
 	}
-	answer := Decide(m.Server, turn)
+	answer := m.decide(turn, userTexts, &record)
 	stream, _ := body["stream"].(bool)
-	record.Stream, record.Said, record.Call, record.Arguments, record.Text = stream, turn.Said, answer.Call, answer.Arguments, answer.Text
+	record.Stream = stream
 	m.keep(record)
 
 	id := m.id("chatcmpl")
@@ -131,14 +130,13 @@ func (m *Model) messages(w http.ResponseWriter, r *http.Request) {
 			turn.Said = text(last["content"])
 		}
 	}
-	turn.Script = lastScript(userTexts)
 	for _, tool := range list(body["tools"]) {
 		turn.Tools = append(turn.Tools, Tool{Name: str(tool, "name"), Description: str(tool, "description")})
 		record.Tools = append(record.Tools, str(tool, "name"))
 	}
-	answer := Decide(m.Server, turn)
+	answer := m.decide(turn, userTexts, &record)
 	stream, _ := body["stream"].(bool)
-	record.Stream, record.Said, record.Call, record.Arguments, record.Text = stream, turn.Said, answer.Call, answer.Arguments, answer.Text
+	record.Stream = stream
 	m.keep(record)
 
 	model := str(body, "model")
@@ -229,10 +227,13 @@ func (m *Model) responses(w http.ResponseWriter, r *http.Request) {
 			turn.Said = text(last["content"])
 		}
 	}
-	turn.Script = lastScript(userTexts)
-	answer := Decide(m.Server, turn)
+	if format, ok := body["text"].(map[string]any); ok {
+		settings, _ := format["format"].(map[string]any)
+		turn.Structured = strings.HasPrefix(str(settings, "type"), "json")
+	}
+	answer := m.decide(turn, userTexts, &record)
 	stream, _ := body["stream"].(bool)
-	record.Stream, record.CodeMode, record.Said, record.Call, record.Arguments, record.Text = stream, turn.CodeMode, turn.Said, answer.Call, answer.Arguments, answer.Text
+	record.Stream = stream
 	m.keep(record)
 
 	id := m.id("resp")

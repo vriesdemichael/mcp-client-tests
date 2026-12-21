@@ -722,7 +722,7 @@ func answeredRequests(server, tool string, requests []scripted.Request) []script
 		// continues one (after ToolSearch or a group, with nothing said). A
 		// side request that quotes the script, such as a title, is not one.
 		mainThread := r.Said == ""
-		if _, _, ok := scripted.Parse(r.Said); ok {
+		if _, _, ok := scripted.Parse(r.Scripted()); ok {
 			mainThread = true
 		}
 		if mainThread && (scripted.Matches(server, tool, r.Call) || (r.Call == "exec" && calledInCode(server, tool, r.Arguments))) {

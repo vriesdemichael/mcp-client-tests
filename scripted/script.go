@@ -2,7 +2,7 @@
 // endpoint that answers from a script rather than by inference, so a client
 // calls the server's tools exactly as a test says, at no cost and the same way
 // every time. It speaks the three wires the clients use: OpenAI Chat
-// Completions (VS Code, through a development extension), Anthropic Messages
+// Completions (VS Code, through an extension of the harness), Anthropic Messages
 // (Claude Code and Claude Desktop, through their gateway settings) and OpenAI
 // Responses (Codex, through a custom model provider).
 //
@@ -11,10 +11,12 @@
 //	SCRIPT <tool> <json arguments>      (or SCRIPT_<tool>{json}, for typing that drops spaces)
 //
 // The model answers it with a call of that tool, whatever the client puts
-// before the tool's name. A tool's result is answered with the text Done. A
-// request that does not carry a script in its last message from the person,
-// such as a client asking for a title or a suggestion, is answered with text,
-// so a side request never calls a tool.
+// before the tool's name. A scenario may give the message in a person's words
+// instead: the model then finds the script by the words, in the lines it is
+// given (Line). A tool's result is answered with the text Done, or with the
+// answer that the scenario gives. A request whose last message from the
+// person is no script, such as a client asking for a title or a suggestion,
+// is answered with text, so a side request never calls a tool.
 //
 // Each client offers tools its own way, and the script follows it:
 //   - Claude Code may defer MCP tools behind ToolSearch: the model loads the
@@ -46,18 +48,12 @@ const Done = "Done."
 // offer, such as a tool of Claude's own in another client.
 const NotOffered = "no tool offered is "
 
-// EndsTurn reports whether a text answer ends the model's turn of a script:
-// Done after the tool's result, or the answer that no tool offered is the
-// script's. A driver waits for it before the next step.
-func EndsTurn(text string) bool {
-	return text == Done || strings.HasPrefix(text, NotOffered)
-}
-
 // SearchTool is the tool that VS Code offers its model to load a deferred
 // tool's definition with.
 const SearchTool = "tool_search_tool"
 
-// Untitled is the answer to a request that carries no script, such as a title.
+// Untitled is the answer to a request for the title of a conversation whose
+// scenario gives none, and whose message is a script.
 const Untitled = "A scripted conversation"
 
 // Tool is a tool a client offers its model.
@@ -78,6 +74,13 @@ type Turn struct {
 	// Script is the last script the person sent in the conversation, which a
 	// call after an intermediate step (ToolSearch, a group) carries on.
 	Script string
+	// Answer is the text that the scenario gives to end the turn of Script
+	// with, Done when empty.
+	Answer string
+	// Lines are the messages that the scenarios say.
+	Lines []Line
+	// Structured is true when the client asks for JSON in answer.
+	Structured bool
 	// Tools are the tools offered.
 	Tools []Tool
 	// Deferred are the tools that the client says it holds back until the
@@ -94,6 +97,10 @@ type Answer struct {
 	// Call is the tool's name as the client offered it; Arguments its JSON.
 	Call      string
 	Arguments string
+	// Ends is true for a text that ends the model's turn of a script: the one
+	// after the tool's result, or the one that says no tool offered is the
+	// script's. A driver waits for it before the next step.
+	Ends bool
 }
 
 var scriptPattern = regexp.MustCompile(`SCRIPT[ _]([\w.|-]+)`)
@@ -169,15 +176,18 @@ func codeModeTool(name string) string {
 func Decide(server string, turn Turn) Answer {
 	resuming := turn.AfterResult && (turn.LastCall == "ToolSearch" || turn.LastCall == SearchTool || strings.HasPrefix(turn.LastCall, "activate_"))
 	if turn.AfterResult && !resuming {
-		return Answer{Text: Done}
+		if turn.Answer != "" {
+			return Answer{Text: turn.Answer, Ends: true}
+		}
+		return Answer{Text: Done, Ends: true}
 	}
-	text := turn.Said
+	text := scriptOf(turn.Lines, turn.Said)
 	if resuming {
 		text = turn.Script
 	}
 	named, arguments, ok := Parse(text)
 	if !ok {
-		return Answer{Text: Untitled}
+		return Answer{Text: aside(turn.Lines, turn.Said, turn.Structured)}
 	}
 	wanted := alternatives(named)
 	if turn.CodeMode {
@@ -220,7 +230,7 @@ func Decide(server string, turn Turn) Answer {
 	// One short line: a long answer scrolls the conversation, and VS Code
 	// unloads a view that scrolls out of its chat view. The tools offered are
 	// in the model's log.
-	return Answer{Text: NotOffered + named + "."}
+	return Answer{Text: NotOffered + named + ".", Ends: true}
 }
 
 // deferred is the name of the first wanted tool that the client holds back

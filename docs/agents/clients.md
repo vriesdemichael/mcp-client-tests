@@ -6,7 +6,7 @@ Each client runs in the harness's image, on Linux, in a mode that needs no accou
 
 | Client | Client surfaces | How it reaches the scripted model | How the driver uses it | Reads the views' text |
 |---|---|---|---|---|
-| VS Code | `chat` (the chat view), `agents` (the Agents Window) | a development extension that offers VS Code a chat model (`vscode.lm`) | Playwright over the Chrome DevTools Protocol | yes, from the views' frames |
+| VS Code | `chat` (the chat view), `agents` (the Agents Window) | an extension of the harness that offers VS Code a chat model (`vscode.lm`) | Playwright over the Chrome DevTools Protocol | yes, from the views' frames |
 | Codex (the ChatGPT desktop app) | `chat` | a custom model provider with `requires_openai_auth = false` | Playwright, and raw DevTools Protocol for the views | yes, from the view's own webview |
 | Claude Desktop | `chat` (Chat), `code` (the Code tab) | its gateway mode for third-party providers, set in `/etc/claude-desktop/managed-settings.json` | its accessibility tree (AT-SPI), because the app refuses a debugging port | yes, through the accessibility tree |
 | Claude Code's CLI | `cli` | `ANTHROPIC_BASE_URL` and a placeholder key | `claude -p`, then `claude -p --resume` for each later message | no, because a terminal draws no views |
@@ -18,7 +18,8 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 
 - **How tools reach the model.** VS Code offers a server's tools as `<server>-<tool>`. It may hold them back behind its `tool_search_tool`, and then it names them in a reminder among the messages, as tools whose definitions are not loaded. The scripted model searches for the tool by its name first, as the reminder tells a model to, and calls the tool once VS Code offers it. The check "Model is offered the tool" then has the value `<server>-<tool> (after tool_search_tool)`. For a server with many tools, VS Code may group them behind `activate_*` tools instead. The scripted model then opens the group first, and calls the tool after.
 - **Approvals.** VS Code asks before each tool call, and the driver approves each one.
-- **Views draw only when the page was read in time.** VS Code draws a view only if it read the view's page while it listed the conversation's tools. So the driver sends an unscripted message first in each conversation, before the scenario's first script.
+- **Views draw only when the page was read in time.** VS Code draws a view only if it read the view's page while it listed the conversation's tools. So the driver sends an unscripted message first in each conversation, before the scenario's first message. It is the scenario's `conversation_title`, or `Hello` when the scenario gives none, and the model answers it with `OK.`. VS Code names the conversation after it.
+- **The window's title.** The harness's extension is copied into VS Code's extensions folder, so the title does not say `[Extension Development Host]`. It ends with `[Superuser]`, because the driver runs VS Code as the container's root user, and no setting takes that away.
 - **The Agents Window.** It opens a side panel on its own at times, which changes the room a view gets. The driver closes the panel before it measures.
 - **Screen reader mode.** VS Code names its chat input only for a screen reader, so the driver runs VS Code with its screen reader support turned on.
 
@@ -57,7 +58,7 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 - **The views' frames.** Goose's own backend serves a view's frame from a loopback address, with the view in a frame inside it, so the views need no internet access. The driver reads and presses in those frames.
 - **A chat's views stay.** Goose keeps the frames of an earlier chat's views alive, out of sight. The driver tells a scenario's views from them by their frames: the ones that were not there when the scenario started.
 - **Messages.** Goose names a message's button `Edit message: ` and the start of the message, cut short. So the driver takes a message as sent when the conversation shows one more such button, and does not look for the message's text.
-- **No keyring, no names for chats.** The driver starts the app with `GOOSE_DISABLE_KEYRING` set and Chromium's `--password-store=basic`, because the container has no keyring to unlock, and with `GOOSE_DISABLE_SESSION_NAMING` set, so Goose does not ask the model to name each chat. Goose's documentation gives both variables.
+- **No keyring.** The driver starts the app with `GOOSE_DISABLE_KEYRING` set, which Goose's documentation gives, and Chromium's `--password-store=basic`, because the container has no keyring to unlock.
 - **What Goose fetches when it starts.** It downloads a catalog of models from models.dev, and asks GitHub for its newest release. It starts and draws views without either, as a run without a network showed.
 
 ## Layout files

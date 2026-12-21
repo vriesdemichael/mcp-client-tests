@@ -40,7 +40,7 @@ const steps = (scenario) => scenario.steps ?? scenario.messages.flatMap((say, i,
 // Every tool a scenario scripts, as the CLI names it: the server's as
 // mcp__<server>__<tool>, a client's own (mcp__...) as written.
 const allowed = [...new Set(CONFIG.scenarios
-  .flatMap((scenario) => steps(scenario).map((step) => step.say && scripted(step.say)).filter(Boolean))
+  .flatMap((scenario) => steps(scenario).map((step) => step.say && scripted(step.call ? `SCRIPT_${step.call.tool}` : step.say)).filter(Boolean))
   .map((tool) => (tool.startsWith("mcp__") ? tool : `mcp__${SERVER}__${tool}`)))];
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "claude-"));
@@ -125,7 +125,7 @@ async function until(what, check, ms = 30_000) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-const model = spawn(CT, ["model", "-addr", "127.0.0.1:18080", "-server", SERVER, "-log", `${OUT}/model.jsonl`],
+const model = spawn(CT, ["model", "-addr", "127.0.0.1:18080", "-server", SERVER, "-config", "/opt/clienttests/clienttests.json", "-log", `${OUT}/model.jsonl`],
   { stdio: ["ignore", "ignore", fs.openSync(`${OUT}/model.err`, "w")] });
 let exit = 0;
 try {

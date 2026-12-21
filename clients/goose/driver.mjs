@@ -150,7 +150,7 @@ const appLog = fs.openSync("/out/app.log", "w");
 // Goose keeps its secrets in a file and not in a keyring, of which the
 // container has none to unlock, and does not ask the model to name a chat.
 const app = spawn(GOOSE, ["--no-sandbox", "--password-store=basic", `--remote-debugging-port=${PORT}`, "--force-device-scale-factor=2"], {
-  env: { ...process.env, GOOSE_DISABLE_KEYRING: "1", GOOSE_DISABLE_SESSION_NAMING: "true" },
+  env: { ...process.env, GOOSE_DISABLE_KEYRING: "1" },
   stdio: ["ignore", appLog, appLog], detached: true,
 });
 

@@ -75,7 +75,7 @@ The run's folder holds the evidence for each difference: a screenshot of every v
 
 | Client | What runs | How it runs without an account |
 |---|---|---|
-| VS Code | the chat view and the Agents Window | a development extension that offers VS Code a chat model |
+| VS Code | the chat view and the Agents Window | an extension that offers VS Code a chat model |
 | Claude Desktop | Chat and the Code tab | its gateway mode for third-party model providers |
 | Codex (the ChatGPT desktop app) | its chat | a custom model provider that needs no OpenAI sign-in |
 | Claude Code's CLI | a session in the terminal | a model gateway address and a placeholder key |

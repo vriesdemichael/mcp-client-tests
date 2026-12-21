@@ -139,10 +139,15 @@ const vscodeLog = fs.openSync("/out/vscode.log", "w");
 // Two device pixels to a CSS pixel, on a screen twice the size
 // (entrypoint.sh), so the window keeps its size in CSS pixels and a view's
 // image is sharp. The screenshots of the whole window stay at CSS pixels.
+// The extension that offers the scripted model is installed, as a person's
+// extensions are, and not loaded for development, which VS Code says in the
+// window's title.
+const extensions = path.join(home, "data", "extensions");
+const { publisher, name: extension, version: extensionVersion } = JSON.parse(fs.readFileSync("/harness/vscode/scripted-model/package.json", "utf8"));
+fs.cpSync("/harness/vscode/scripted-model", path.join(extensions, `${publisher}.${extension}-${extensionVersion}`), { recursive: true });
 const code = spawn(path.join(VSCODE, "code"), [
   "--no-sandbox", "--disable-gpu", "--password-store=basic", `--remote-debugging-port=${PORT}`, "--force-device-scale-factor=2",
-  "--user-data-dir", path.join(home, "data"), "--extensions-dir", path.join(home, "data", "extensions"),
-  `--extensionDevelopmentPath=/harness/vscode/scripted-model`,
+  "--user-data-dir", path.join(home, "data"), "--extensions-dir", extensions,
   "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", "--new-window", path.join(home, "workspace"),
 ], { env: { ...process.env, SCRIPTED_MODEL_URL: "http://127.0.0.1:18080" }, stdio: ["ignore", vscodeLog, vscodeLog], detached: true });
 
@@ -579,10 +584,10 @@ try {
   // configuration refresh", the night of 2026-12-16). A warm-up measures
   // nothing, so when the model is not asked within a minute and restart is
   // given, the warm-up is made again in a new conversation, three in all.
-  const warmUp = async (surface, p, restart) => {
+  const warmUp = async (surface, p, restart, words = "Hello") => {
     for (let attempt = 1; ; attempt++) {
       const before = modelLines();
-      const sent = await send(p, "Hello", true);
+      const sent = await send(p, words, true);
       try {
         await until(`the warm-up answer in ${surface}`, () => modelLines() >= before + sent, 60_000);
         break;
@@ -609,10 +614,12 @@ try {
   // in the whole run, as one whose tools are all for its views, is asked
   // this way once and not again.
   let toolsSeen = false, toolsNever = false;
-  const warmConversation = async (surface, p, start) => {
+  // The warm-up says the title that the scenario gives its conversation: VS
+  // Code names a conversation after its first message.
+  const warmConversation = async (surface, p, start, title) => {
     for (let conversation = 1; ; conversation++) {
       await start();
-      await warmUp(surface, p, start);
+      await warmUp(surface, p, start, title);
       if (toolsNever) return;
       if (serverTools() > 0) {
         toolsSeen = true;
@@ -642,7 +649,7 @@ try {
       // after it must come later.
       let since = start;
       try {
-        await warmConversation(surface, p, newConversation);
+        await warmConversation(surface, p, newConversation, scenario.conversation_title);
         for (const scripted of scenario.steps) {
           if (scripted.say) {
             const done = doneCount();
