@@ -92,13 +92,9 @@ func echoServer() *exec.Cmd {
 	return cmd
 }
 
-// relay listens on a free port with the stand-in server behind it.
-func relay(t *testing.T, address string) *lockedBuffer {
+// relay listens on listener with the stand-in server behind it.
+func relay(t *testing.T, listener net.Listener) *lockedBuffer {
 	t.Helper()
-	listener, err := net.Listen("tcp", address)
-	if err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() { _ = listener.Close() })
 	log := &lockedBuffer{}
 	go func() { _ = tap.Listen(listener, echoServer, tap.NewLog(log), nil) }()
@@ -110,13 +106,14 @@ func relay(t *testing.T, address string) *lockedBuffer {
 // which the record reads, by the serve process that made the connection.
 func TestTheRelayGivesEachConnectionAServerOfItsOwn(t *testing.T) {
 	t.Parallel()
-	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	// The relay keeps the listener that found the free port: one closed and
+	// opened again can be taken by another test in between.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	address := probe.Addr().String()
-	_ = probe.Close()
-	hostLog := relay(t, address)
+	address := listener.Addr().String()
+	hostLog := relay(t, listener)
 	clientLog := &lockedBuffer{}
 	for i := 1; i <= 2; i++ {
 		line := fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/list"}`, i)
@@ -188,7 +185,11 @@ func TestServeWaitsForTheRelayToListen(t *testing.T) {
 		got <- strings.TrimSpace(out.String())
 	}()
 	time.Sleep(600 * time.Millisecond)
-	relay(t, address)
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay(t, listener)
 	if answer := <-got; answer != `{"id":1}` {
 		t.Errorf("got %q once the relay listened", answer)
 	}
