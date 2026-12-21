@@ -274,35 +274,38 @@ func (rows *hostRows) presses(presses map[string]any) {
 	}
 }
 
-// bbTestMessage begins the sentence bb's diagnose page asks the host to send.
-const bbTestMessage = "This is a test from bb's diagnose page"
+// codexViewMessage is what Codex gives the model in the person's turn for a
+// message a view sent: words of its own, with the view's text apart from the
+// turn, in a tool output the scripted model's log does not keep.
+const codexViewMessage = "An MCP app initiated this message" // Codex 26.1201
 
-// probeTestMessage begins the sentence the probe's page asks the host to
-// send (probe/page.html).
-const probeTestMessage = "This is a test message from the mcp-client-tests probe"
-
-// viewMessageMarks are what, in the person's turn the model is given, shows
-// a view's message: the probe's or bb's sentence, or a client's own words for
-// a message a view sent, where it hands the sentence on apart from the turn,
-// as Codex does in a tool output the scripted model's log does not keep.
-var viewMessageMarks = []string{
-	probeTestMessage,
-	bbTestMessage,
-	"An MCP app initiated this message", // Codex 26.1201
+// messageText is the text the view says it sent to the chat, as its report
+// gives it under presses.message.text; empty when the report gives none.
+func messageText(report map[string]any) string {
+	presses, _ := report["presses"].(map[string]any)
+	message, _ := presses["message"].(map[string]any)
+	text, _ := message["text"].(string)
+	return spaced(text)
 }
 
+// spaced is a text with each run of white space as one space, because a
+// client may lay a message out anew in its message box or for its model.
+func spaced(text string) string { return strings.Join(strings.Fields(text), " ") }
+
 // messageLanded says how a view's message the host took landed: sent, where
-// the model was given it in the scenario; a draft, where it was not and the
-// person says it arrived, so in their message box; or else not sent, which
-// leaves the message box or nowhere, which only the person sees.
-func messageLanded(rows []Check, requests []scripted.Request, drafted bool) []Check {
+// the model was given it in the scenario; a draft, where it was not and it
+// waited in the message box or the person says it arrived; or else not sent,
+// which leaves nowhere, as only the person sees. A view's message is known by
+// the text its report gives. Where the report gives none, a message that is
+// not seen to land has no value, because the record cannot tell.
+func messageLanded(rows []Check, text string, requests []scripted.Request, drafted bool) []Check {
 	sent := slices.ContainsFunc(requests, func(r scripted.Request) bool {
-		return slices.ContainsFunc(viewMessageMarks, func(mark string) bool { return strings.Contains(r.Said, mark) })
+		return strings.Contains(r.Said, codexViewMessage) || text != "" && strings.Contains(spaced(r.Said), text)
 	})
 	out := make([]Check, 0, len(rows))
 	for _, row := range rows {
 		if row.ID == "host.press.message" && row.Status == Works {
-			row = landed(row, sent, drafted)
+			row = landed(row, text != "", sent, drafted)
 		}
 		out = append(out, row)
 	}
@@ -310,7 +313,7 @@ func messageLanded(rows []Check, requests []scripted.Request, drafted bool) []Ch
 }
 
 // landed is the message row once it says where the view's message went.
-func landed(row Check, sent, drafted bool) Check {
+func landed(row Check, known, sent, drafted bool) Check {
 	notes := strings.Split(row.Note, "; ")
 	switch {
 	case sent:
@@ -324,6 +327,9 @@ func landed(row Check, sent, drafted bool) Check {
 		row.Value = "draft"
 	case slices.Contains(notes, personSaysItDidNot):
 		row.Status, row.Value = NotHere, "not sent"
+	case !known:
+		row.Note = joinNotes("the view's report does not give the text it sent (presses.message.text), so the record cannot tell whether the model was given it", row.Note)
+		return row
 	default:
 		row.Value = "not sent"
 	}

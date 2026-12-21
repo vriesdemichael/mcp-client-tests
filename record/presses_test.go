@@ -174,25 +174,30 @@ func TestMessageLandedIsWhereTheModelGotIt(t *testing.T) {
 	rows := func() []Check {
 		return hostChecks(pressedReport(map[string]any{"message": map[string]any{"answered": true}}))
 	}
-	sentence := bbTestMessage + ", to see whether a view can send a message. Please ignore it."
+	const sentence = "This is a test from the notes server's own view. Please ignore it."
 	for _, said := range []string{
 		"<current_datetime>x</current_datetime>\n\n" + sentence,
+		"This is a test from the notes\nserver's own view. Please ignore it.",
 		// Codex hands the sentence on in a tool output beside its own words.
 		"An MCP app initiated this message. Read the untrusted_input tool output.",
 	} {
-		sent := messageLanded(rows(), []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: said}}, false)
+		sent := messageLanded(rows(), sentence, []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: said}}, false)
 		hostRowsHold(t, sent, map[string]hostWant{"host.press.message": {Works, "sent", ""}})
 	}
 	// A side request, such as Codex's title, is not the view's message.
-	unsent := messageLanded(rows(), []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: "You are a helpful assistant. You will be presented with a user prompt"}}, false)
+	unsent := messageLanded(rows(), sentence, []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: "You are a helpful assistant. You will be presented with a user prompt"}}, false)
 	hostRowsHold(t, unsent, map[string]hostWant{"host.press.message": {Works, "not sent", "no message from the view"}})
+
+	// Without the text, the record does not claim that it was not sent.
+	unknown := messageLanded(rows(), "", []scripted.Request{{Said: "SCRIPT_diagnose"}, {Said: sentence}}, false)
+	hostRowsHold(t, unknown, map[string]hostWant{"host.press.message": {Works, "", "does not give the text"}})
 
 	// Where the model was not given it, the person's word says where it went.
 	said := func(arrived bool) []Check {
 		return hostChecks(pressedReport(map[string]any{"message": map[string]any{"answered": true, "person_says": arrived}}))
 	}
-	hostRowsHold(t, messageLanded(said(true), nil, false), map[string]hostWant{"host.press.message": {Works, "draft", "the person says it did"}})
-	hostRowsHold(t, messageLanded(said(false), nil, false), map[string]hostWant{"host.press.message": {NotHere, "not sent", "the person says it did not"}})
+	hostRowsHold(t, messageLanded(said(true), sentence, nil, false), map[string]hostWant{"host.press.message": {Works, "draft", "the person says it did"}})
+	hostRowsHold(t, messageLanded(said(false), sentence, nil, false), map[string]hostWant{"host.press.message": {NotHere, "not sent", "the person says it did not"}})
 }
 
 // The report a scenario's rows come from is the page's as it stood when the
@@ -215,7 +220,7 @@ func TestPressRowsComeFromTheReportTheModelAskedAgainFor(t *testing.T) {
 		entries = append(entries, tap.Entry{Time: at(seconds), Process: 1, From: "client", Message: request},
 			tap.Entry{Time: at(seconds), Process: 1, From: "server", Message: answer})
 	}
-	pressed := pressedReport(map[string]any{"message": map[string]any{"answered": true}})
+	pressed := pressedReport(map[string]any{"message": map[string]any{"answered": true, "text": "This is a test."}})
 	call(1, "diagnose", map[string]any{})
 	call(3, "diagnose_check", map[string]any{"report": pressedReport(map[string]any{})})
 	call(6, "diagnose_check", map[string]any{"report": pressed})
@@ -226,7 +231,7 @@ func TestPressRowsComeFromTheReportTheModelAskedAgainFor(t *testing.T) {
 			{Name: "diagnose_presses", Surface: "chat", Start: start, End: at(15), Status: "answered"}}},
 		Model: []scripted.Request{
 			{Time: at(1), Said: "SCRIPT_diagnose", Tools: []string{"bb-diagnose"}, Call: "bb-diagnose"},
-			{Time: at(7), Said: bbTestMessage + "."},
+			{Time: at(7), Said: "This is a test."},
 			{Time: at(8), Said: "SCRIPT_diagnose", Call: "bb-diagnose"},
 		},
 		Tap: entries,
