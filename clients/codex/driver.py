@@ -400,6 +400,86 @@ def press(step, targets_before):
         raise RuntimeError(f'no button "{button}"' + where) from None
 
 
+def fit_script(name):
+    """One of the functions of clients/fit, without the comment above it."""
+    with open(f"/harness/fit/{name}.js", encoding="utf-8") as f:
+        return "".join(line for line in f if not line.startswith("//")).strip()
+
+
+def view_fit(page, before_views):
+    """Whether the last view's content is in sight to the side: the width of
+    the view's frame, how much of it the app shows, and how far the view's
+    content reaches (clients/fit), read until two readings a moment apart
+    agree. The binary judges them (ADR-009)."""
+    reach, sight = fit_script("reach"), fit_script("sight")
+    conversation = find(page, "conversation").first
+
+    def on_element(session, world, frame):
+        owner = session.call("DOM.getFrameOwner", frameId=frame)["backendNodeId"]
+        holder = session.call("DOM.resolveNode", backendNodeId=owner, executionContextId=world)["object"]["objectId"]
+        def run(body):
+            return session.call("Runtime.callFunctionOn", objectId=holder, returnByValue=True, functionDeclaration=body)["result"]["value"]
+        return run(f"function () {{ return ({sight})(this); }}"), run(CONTENT_BOX)["x"]
+
+    def lowest():
+        """How much the app shows of the lowest webview of the conversation,
+        and how wide that webview is."""
+        room = conversation.bounding_box()
+        held = []
+        for each in page.locator("webview").all():
+            box = each.bounding_box()
+            if room and box and box["width"] > 0 and box["height"] > 0 and room["x"] <= box["x"] + box["width"] / 2 <= room["x"] + room["width"]:
+                held.append((box["y"] + box["height"], each))
+        if not held:
+            raise RuntimeError("no view in the conversation")
+        return max(held, key=lambda h: h[0])[1]
+
+    def measure():
+        webview = lowest()
+        url = webview.get_attribute("src") or webview.evaluate("el => el.getURL ? el.getURL() : ''")
+        width = round(webview.bounding_box()["width"])
+        in_sight = webview.evaluate(sight)
+        found = None
+        for target in webviews():
+            try:
+                session = Target(target)
+            except Exception:  # noqa: BLE001 - a target that went away
+                continue
+            try:
+                session.call("DOM.enable")
+                parents = session.frames()
+                worlds = {frame: session.world(frame) for frame in parents}
+                top = next(frame for frame, parent in parents.items() if parent is None)
+                if session.evaluate(worlds[top], "innerWidth") != width:
+                    continue
+                # The view's own page is the innermost page that draws text.
+                texts = [f for f in parents if (session.evaluate(worlds[f], "document.body ? document.body.innerText : ''") or "").strip()]
+                texts = [f for f in texts if session.evaluate(worlds[f], "document.body.innerText").strip() not in before_views]
+                if not texts:
+                    continue
+                view = texts[-1]
+                at = session.evaluate(worlds[view], f"({reach})()")
+                shown, past, frame = at["frame"], 0, view
+                while parents[frame] is not None:
+                    seen, left = on_element(session, worlds[parents[frame]], frame)
+                    shown, past, frame = min(shown, seen - past), past + left, parents[frame]
+                found = {"frame": at["frame"], "shown": max(0, round(min(shown, in_sight - past))), "reach": at["reach"]}
+            finally:
+                session.close()
+        if found is None:
+            raise RuntimeError(f"no page of a view as wide as the webview in the conversation, {width} px ({url})")
+        return found
+
+    last = [None]
+
+    def settled():
+        now = measure()
+        same = now == last[0]
+        last[0] = now
+        return now if same else None
+    return until("the view's widths to stay the same", settled, 10, 0.2)
+
+
 VIEW_MARGIN = 12
 
 
@@ -898,6 +978,16 @@ default_tools_approval_mode = "approve"
                     view.write("\n----\n".join(drawn))
                 account("add", "-name", scenario["name"], "-surface", "chat", "-start", start, "-status", status, "-note", note)
                 log(scenario["name"], status, note)
+                # Whether the last view fits the width in sight, before its
+                # image makes the page taller.
+                if drawn:
+                    try:
+                        fit = view_fit(page, before_views)
+                    except Exception as error:  # noqa: BLE001 - the record says it was not measured
+                        fit = {"why": str(error).splitlines()[0] if str(error) else type(error).__name__}
+                    with open(f"/out/{scenario['name']}-chat.view-fit.json", "w") as fit_file:
+                        fit_file.write(json.dumps(fit) + "\n")
+                    log(scenario["name"], "view fit:", json.dumps(fit))
                 # The image of the last view, once the scenario has ended, so
                 # nothing that taking it sets off counts in the record. It is
                 # for people: a client that moved what frames it costs the

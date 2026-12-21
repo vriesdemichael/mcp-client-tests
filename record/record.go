@@ -94,6 +94,9 @@ type Run struct {
 	// Drawn is the text the views drew in each scenario, by
 	// "<scenario>-<surface>", where the driver could read it.
 	Drawn map[string]string
+	// Fits is what the driver measured of the last view's width in each
+	// scenario, by "<scenario>-<surface>".
+	Fits map[string]ViewFit
 	// Composer is what a driver found waiting in the client's composer.
 	Composer []ComposerEntry
 }
@@ -121,6 +124,19 @@ func LoadRun(dir string) (Run, error) {
 		if err == nil {
 			run.Drawn[strings.TrimSuffix(filepath.Base(path), ".view.txt")] = string(content)
 		}
+	}
+	run.Fits = map[string]ViewFit{}
+	fits, _ := filepath.Glob(filepath.Join(dir, "*.view-fit.json"))
+	for _, path := range fits {
+		content, err := os.ReadFile(path) //nolint:gosec // the run's own folder
+		if err != nil {
+			continue
+		}
+		var fit ViewFit
+		if err := json.Unmarshal(content, &fit); err != nil {
+			return run, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
+		run.Fits[strings.TrimSuffix(filepath.Base(path), ".view-fit.json")] = fit
 	}
 	if err := readLines(filepath.Join(dir, "composer.jsonl"), &run.Composer); err != nil {
 		return run, err
@@ -514,6 +530,7 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		const none = "the client never read a view's page"
 		add("view_read", "Client reads the view's page", NotHere, uri, none)
 		add("view_drew", "View draws", NotHere, "", none)
+		add("view_fits", viewFitsLabel, NotHere, "", none)
 		add("view_calls", "View's own calls reach the server", NotHere, "", none)
 	}
 	if uri != "" && readsViews {
@@ -545,6 +562,9 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 			status, note := shows(drawn, scenario.ExpectViewText)
 			add("view_drew", "View draws", status, firstLine(strings.TrimSpace(drawn)), note)
 		}
+		fit, measured := run.Fits[scenario.Name+"-"+ran.Surface]
+		fits, widths := fit.judge(measured)
+		add("view_fits", viewFitsLabel, fits, "", widths)
 		// Every tool the scenario scripts is the model's; the rest the view's.
 		modelCalled := map[string]bool{}
 		for _, message := range scenario.Messages {
@@ -628,6 +648,34 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		clientToolChecks(config.Server, clientTool, requests, add)
 	}
 	return checks
+}
+
+const viewFitsLabel = "View fits the width in sight"
+
+// ViewFit is what a driver measured of a scenario's last view, in CSS pixels
+// from the left edge of the view's page.
+type ViewFit struct {
+	Frame int `json:"frame"` // how wide the view's frame is
+	Shown int `json:"shown"` // how much of that width the client shows
+	Reach int `json:"reach"` // how far to the right the view's content reaches
+	// Why is why the driver could not measure it; then the rest is nothing.
+	Why string `json:"why,omitempty"`
+}
+
+// judge is whether the view's content is in sight to the side. The widths are
+// in the note, because a size in pixels moves with the view's text and fonts.
+func (fit ViewFit) judge(measured bool) (Status, string) {
+	switch {
+	case !measured:
+		return Untested, "the driver measured no view"
+	case fit.Why != "":
+		return Untested, fit.Why
+	}
+	note := fmt.Sprintf("%d of the frame's %d px are in sight, and the content reaches %d px", fit.Shown, fit.Frame, fit.Reach)
+	if fit.Reach > fit.Shown+1 {
+		return Fails, fmt.Sprintf("%s, so %d px of it are out of sight", note, fit.Reach-fit.Shown)
+	}
+	return Works, note
 }
 
 // shows is whether the drawn text holds each text the scenario expects of

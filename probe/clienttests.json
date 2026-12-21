@@ -81,6 +81,16 @@
       ]
     },
     {
+      "name": "probe_wide",
+      "title": "probe_wide: a view wider than any client shows, which should not fit",
+      "steps": [
+        { "call": { "tool": "probe_wide" } }
+      ],
+      "expect_view_text": [
+        "This view is 3000 px wide on purpose."
+      ]
+    },
+    {
       "name": "probe_showcase",
       "title": "probe_showcase: what this client lets a view draw and offer, shown as an app shows it",
       "view_picture": "showcase",

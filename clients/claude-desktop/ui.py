@@ -700,6 +700,65 @@ def view_image(path, surface):
             stable()
 
 
+def view_fit():
+    """Whether the last view's content is in sight to the side, in CSS
+    pixels: the width of the view's page, how much of it the app shows, and
+    how far the view's content reaches. The accessibility tree gives no
+    styles, so a part that reaches past what is shown counts only when every
+    box around it in the view does too; a part inside a narrower box may be
+    one that the box scrolls, and then it says that it cannot tell. The
+    widths are read until two readings a moment apart agree. None when no
+    view drew text. The binary judges them (ADR-009)."""
+    drawn = [v for v in views() if view_text(v)]
+    if not drawn:
+        return None
+    view = drawn[-1]
+    css = screen_pixels(view) / SCALE
+    bounds = [Spec.of(within) for within in (layout().get("view-image") or {}).get("within", [])]
+
+    def measure():
+        left, _, width, _ = extents(view)
+        sight = left + width
+        # What cuts a view off: each page that holds it, and what the layout
+        # says bounds the conversation. Another element around it may be
+        # narrower without cutting anything off.
+        parent = view.get_parent()
+        while parent is not None and role_of(parent) not in ("frame", "application", ""):
+            if role_of(parent) in ("document web", "internal frame") or any(b.matches(parent) for b in bounds):
+                x, _, w, _ = extents(parent)
+                if w > 0:
+                    sight = min(sight, x + w)
+            parent = parent.get_parent()
+        reach, boxed = left, left
+
+        def follow(node, edge):
+            nonlocal reach, boxed
+            for child in children(node):
+                try:
+                    x, _, w, h = extents(child)
+                except Exception:  # noqa: BLE001 - gone while it was read
+                    continue
+                below = list(children(child))
+                if not below and w > 1 and h > 1:
+                    boxed = max(boxed, x + w)
+                    reach = max(reach, min(x + w, edge))
+                follow(child, min(edge, x + w) if w > 1 else edge)
+        follow(view, float("inf"))
+        found = {"frame": round(width * css), "shown": max(0, round((sight - left) * css)), "reach": round((reach - left) * css)}
+        if reach <= sight + 1 < boxed - 1:
+            return {"why": f"a part of the view reaches {round((boxed - left) * css)} px, past the {found['shown']} px in sight, in a box that may scroll it"}
+        return found
+
+    last, deadline = measure(), time.time() + 10
+    while time.time() < deadline:
+        time.sleep(0.2)
+        now = measure()
+        if now == last:
+            return now
+        last = now
+    return {"why": "the view's widths kept changing"}
+
+
 def window_shot(path):
     """The app's window at device pixels, as the screen shows it; False when
     there is no window."""
@@ -1032,6 +1091,14 @@ def main(argv):
         except Exception as error:  # noqa: BLE001
             why = "no image: " + (str(error) or type(error).__name__)
         print(why)
+        return 0
+    if command == "view-fit":
+        try:
+            fit = view_fit()
+        except Exception as error:  # noqa: BLE001 - the record says it was not measured
+            fit = {"why": str(error) or type(error).__name__}
+        if fit is not None:
+            print(json.dumps(fit))
         return 0
     if command == "note":
         note(args[0], args[1] if len(args) > 1 else "")

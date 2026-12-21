@@ -76,6 +76,11 @@
       "value": "Example greeting card"
     },
     {
+      "id": "greet.view_fits",
+      "label": "View fits the width in sight",
+      "status": "works"
+    },
+    {
       "id": "greet.view_calls",
       "label": "View's own calls reach the server",
       "status": "untested"
@@ -115,6 +120,11 @@
       "label": "View draws",
       "status": "works",
       "value": "Example greeting card"
+    },
+    {
+      "id": "greet_press.view_fits",
+      "label": "View fits the width in sight",
+      "status": "works"
     },
     {
       "id": "greet_press.view_calls",
@@ -157,6 +167,11 @@
       "label": "View draws",
       "status": "works",
       "value": "Example greeting card"
+    },
+    {
+      "id": "widget_context.view_fits",
+      "label": "View fits the width in sight",
+      "status": "works"
     },
     {
       "id": "widget_context.view_calls",

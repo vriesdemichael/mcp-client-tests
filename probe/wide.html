@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Probe: a view that is too wide</title>
+<style>
+  /* A line that never breaks, in a box wider than any client's conversation:
+     the mistake this view makes on purpose. */
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 13px/1.4 var(--font-sans, system-ui, sans-serif); color: var(--color-text-primary, light-dark(#1f1f1f, #e8e8e8)); }
+  main { width: 3000px; padding: 12px; box-sizing: border-box; }
+  .ends { display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<main>
+  <p>This view is 3000 px wide on purpose.</p>
+  <p class="ends"><span>The start of the line</span><span>The end of the line</span></p>
+</main>
+<script>
+"use strict";
+// The least a view does: it starts with the host, and says how high it is.
+// It does not read the room the host has, which a view that fits would, and
+// it reports its width, so a host that goes by that makes the frame as wide.
+const post = (message) => window.parent.postMessage(Object.assign({ jsonrpc: "2.0" }, message), "*");
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const message = event.data;
+  if (!message || message.jsonrpc !== "2.0") return;
+  if (message.id === 1 && !message.method) {
+    post({ method: "ui/notifications/initialized", params: {} });
+    post({ method: "ui/notifications/size-changed", params: { width: 3000, height: Math.ceil(document.body.getBoundingClientRect().height) } });
+  } else if (message.method && message.id !== undefined && message.id !== null) {
+    if (message.method === "ping" || message.method === "ui/resource-teardown") post({ id: message.id, result: {} });
+    else post({ id: message.id, error: { code: -32601, message: "Method not found" } });
+  }
+});
+post({ id: 1, method: "ui/initialize", params: { protocolVersion: "2026-01-26", appInfo: { name: "mcp-client-tests probe, too wide", version: "1.0.0" }, appCapabilities: { availableDisplayModes: ["inline"] } } });
+</script>
+</body>
+</html>

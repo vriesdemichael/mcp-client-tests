@@ -10,6 +10,7 @@
 // views:
 //
 //   - probe, the model's tool, whose result the probe's page draws;
+//   - probe_wide, the model's tool, whose view is too wide on purpose;
 //   - probe_showcase, the model's tool, whose result the showcase draws;
 //   - probe_report, which takes the page's report (app only);
 //   - probe_echo, which answers with what it was given (app only);
@@ -62,6 +63,9 @@ const (
 	// showcasePictureURI the picture it reads through the host.
 	showcaseURI        = "ui://probe/showcase.html"
 	showcasePictureURI = "ui://probe/picture.png"
+	// wideURI is the page that is too wide on purpose, which probe_wide
+	// names.
+	wideURI = "ui://probe/wide.html"
 	// viewMIMEType marks a page as an MCP Apps view.
 	viewMIMEType = "text/html;profile=mcp-app"
 	// metaKey is where a result carries what the page looks for in _meta.
@@ -89,6 +93,11 @@ var page string
 //
 //go:embed showcase.html
 var showcase string
+
+// wide is a view that is wider than any client shows, on purpose.
+//
+//go:embed wide.html
+var wide string
 
 // pixelPNG is a picture of one pixel, in base64: the picture resource, and
 // the picture the page loads from the listed address.
@@ -120,6 +129,11 @@ type ShowcaseSettings struct {
 	Listed string `json:"listed"`
 	// Picture is the picture as a data: address, its first source.
 	Picture string `json:"picture"`
+}
+
+// WideOutput is probe_wide's structuredContent.
+type WideOutput struct {
+	Width int `json:"width"`
 }
 
 // ShowcaseOutput is probe_showcase's structuredContent, which the showcase
@@ -442,6 +456,16 @@ func newServerLogged(listed string, checks *checkStore, requests *requestLog) *m
 		return text("Reached."), ReachedOutput{Reached: true}, nil
 	})
 
+	// probe_wide opens a view wider than any client shows, so that a run sees
+	// how each client treats one, and that the record says it does not fit.
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "probe_wide",
+		Description: "Open a view that is too wide on purpose, to see what this client does with one.",
+		Meta:        mcp.Meta{"ui": map[string]any{"resourceUri": wideURI}},
+	}, func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, WideOutput, error) {
+		return text("The view is 3000 px wide on purpose."), WideOutput{Width: 3000}, nil
+	})
+
 	// probe_showcase opens the showcase, which shows the label it is given
 	// and the summary it answers with, as an app shows what its tool found.
 	mcp.AddTool(server, &mcp.Tool{
@@ -484,6 +508,15 @@ func newServerLogged(listed string, checks *checkStore, requests *requestLog) *m
 		MIMEType:    "text/plain",
 	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/plain", Text: fixtureText}}}, nil
+	})
+	server.AddResource(&mcp.Resource{
+		URI:         wideURI,
+		Name:        "probe-wide",
+		Title:       "The probe's view that is too wide",
+		Description: "A page that is 3000 px wide on purpose.",
+		MIMEType:    viewMIMEType,
+	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: viewMIMEType, Text: wide}}}, nil
 	})
 	shown := showcaseMeta(listed)
 	server.AddResource(&mcp.Resource{

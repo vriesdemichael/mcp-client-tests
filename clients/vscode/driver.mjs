@@ -282,6 +282,43 @@ try {
   };
   const frameTexts = async (p) => (await framesWithText(p)).map((f) => f.text);
 
+  // viewFit measures whether the last view's content is in sight to the side:
+  // the width of the view's frame, how much of it the client shows, and how
+  // far the view's content reaches (clients/fit). The widths are read until
+  // two readings a moment apart agree. The binary judges them (ADR-009).
+  const viewFit = async (p, drawn) => {
+    const reach = fs.readFileSync("/harness/fit/reach.js", "utf8").replace(/^\/\/.*$/gm, "");
+    const sight = (0, eval)(`(${fs.readFileSync("/harness/fit/sight.js", "utf8").replace(/^\/\/.*$/gm, "")})`);
+    const frame = drawn[drawn.length - 1].frame;
+    // The view's own page is the innermost page that draws text.
+    let view = frame;
+    const depth = (f) => { let n = 0; for (let at = f; at.parentFrame(); at = at.parentFrame()) n++; return n; };
+    const outermost = (f) => { while (f.parentFrame() && f.parentFrame() !== p.mainFrame()) f = f.parentFrame(); return f; };
+    for (const each of p.frames()) {
+      if (each === p.mainFrame() || outermost(each) !== outermost(frame) || depth(each) <= depth(view)) continue;
+      if (await each.evaluate(() => Boolean(document.body && document.body.innerText.trim())).catch(() => false)) view = each;
+    }
+    const measure = async () => {
+      const at = await view.evaluate(`(${reach})()`);
+      let shown = at.frame;
+      // From the view's page outwards: what each page that holds it shows.
+      let past = 0;
+      for (let f = view; f.parentFrame(); f = f.parentFrame()) {
+        const holder = await f.frameElement();
+        shown = Math.min(shown, await holder.evaluate(sight) - past);
+        past += await holder.evaluate((el) => el.getBoundingClientRect().left + el.clientLeft + parseFloat(getComputedStyle(el).paddingLeft));
+      }
+      return JSON.stringify({ frame: at.frame, shown: Math.max(0, Math.round(shown)), reach: at.reach });
+    };
+    let last;
+    return until("the view's widths to stay the same", async () => {
+      const now = await measure();
+      const same = now === last;
+      last = now;
+      return same && now;
+    }, 10_000, 200);
+  };
+
   // viewImage writes the image of the last view drawn since shownBefore as
   // VS Code drew it: from the line of the tool call above the view down to
   // the view's bottom, with a margin, inside the conversation and nothing
@@ -653,6 +690,14 @@ try {
       fs.writeFileSync(`/out/${scenario.name}-${surface}.view.txt`, drawn.join("\n----\n"));
       account("add", "-name", scenario.name, "-surface", surface, "-start", start, "-status", status, "-note", note);
       log(surface, scenario.name, status, note);
+      // Whether the last view fits the width in sight, before its image
+      // makes the page taller.
+      const fresh = (await framesWithText(p)).filter((f) => !shownBefore.has(f.text));
+      if (fresh.length) {
+        const fit = await viewFit(p, fresh).catch((error) => JSON.stringify({ why: error.message.split("\n")[0] }));
+        fs.writeFileSync(`/out/${scenario.name}-${surface}.view-fit.json`, `${fit}\n`);
+        log(surface, scenario.name, "view fit:", fit);
+      }
       // The image of the last view, once the scenario has ended, so nothing
       // that taking it sets off counts in the record. It is for people: a
       // client that moved what frames it costs the image, never the run.
