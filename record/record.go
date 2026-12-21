@@ -615,7 +615,7 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		}
 		switch {
 		case ok:
-			checks = append(checks, messageLanded(hostChecks(report), requests, drafted(run.Composer, ran))...)
+			checks = append(checks, messageLanded(hostChecks(report), messageText(report), requests, drafted(run.Composer, ran, messageText(report)))...)
 		case !readsViews:
 			add("page_report", "View's report reaches the server", NotHere, "", joinNotes("the client never read a view's page", ran.Note))
 		case len(scenario.Messages) > 1:
@@ -981,10 +981,11 @@ type ComposerEntry struct {
 }
 
 // drafted reports whether a view's message waited in the composer, unsent,
-// while the scenario ran.
-func drafted(entries []ComposerEntry, ran RanScenario) bool {
+// while the scenario ran: the text the view's report gives or, where it gives
+// none, any text, because a driver sends each message it types.
+func drafted(entries []ComposerEntry, ran RanScenario, text string) bool {
 	return slices.ContainsFunc(entries, func(e ComposerEntry) bool {
 		return e.Surface == ran.Surface && !e.Time.Before(ran.Start) && !e.Time.After(ran.End) &&
-			slices.ContainsFunc(viewMessageMarks, func(mark string) bool { return strings.Contains(e.Text, mark) })
+			strings.TrimSpace(e.Text) != "" && strings.Contains(spaced(e.Text), text)
 	})
 }

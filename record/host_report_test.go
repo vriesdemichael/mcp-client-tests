@@ -167,12 +167,19 @@ func TestHostReportWithoutPressesHasNoPressRows(t *testing.T) {
 	}
 }
 
-func TestTheProbesMessageIsFoundInTheModelsLog(t *testing.T) {
+func TestAViewsMessageIsFoundByTheTextItsReportGives(t *testing.T) {
 	t.Parallel()
-	rows := hostChecks(hostReport(map[string]any{"presses": map[string]any{"message": map[string]any{"status": "works"}}}))
-	sentence := probeTestMessage + ". Please ignore it."
-	hostRowsHold(t, messageLanded(rows, []scripted.Request{{Said: "SCRIPT_probe"}, {Said: sentence}}, false),
+	const sentence = "This is a test from bb's client check, to see whether a view can send to the chat. Please ignore it."
+	report := hostReport(map[string]any{"presses": map[string]any{"message": map[string]any{"status": "works", "text": sentence}}})
+	rows, text := hostChecks(report), messageText(report)
+	if text != sentence {
+		t.Fatalf("the report's text is %q", text)
+	}
+	ran := RanScenario{Surface: "chat"}
+	hostRowsHold(t, messageLanded(rows, text, nil, drafted([]ComposerEntry{{Surface: "chat", Text: sentence}}, ran, text)),
+		map[string]hostWant{"host.press.message": {Works, "draft", "waited in the person's composer"}})
+	hostRowsHold(t, messageLanded(rows, text, []scripted.Request{{Said: "SCRIPT_probe"}, {Said: sentence}}, false),
 		map[string]hostWant{"host.press.message": {Works, "sent", ""}})
-	hostRowsHold(t, messageLanded(rows, []scripted.Request{{Said: "SCRIPT_probe"}}, false),
+	hostRowsHold(t, messageLanded(rows, text, []scripted.Request{{Said: "SCRIPT_probe"}}, false),
 		map[string]hostWant{"host.press.message": {Works, "not sent", "no message from the view"}})
 }

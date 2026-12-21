@@ -139,7 +139,7 @@ The column "In the shape" says where the host-report shape gives each row: from 
 | `host.sees.fullscreen` | A person sees: full screen | `checks`, by a person |
 | `host.report` | The view's report is read | made by the record |
 
-`host.press.message` says where a message that the view sent ended up: `sent` when the model was given it in the scenario, `draft` when it waited unsent in the person's message box, or `not sent`. The record decides this from the model's log and the client's message box, so the view reports only whether the host answered. The record finds the view's message in the model's log by a sentence it knows: the probe's "This is a test message from the mcp-client-tests probe", bb's "This is a test from bb's diagnose page", or Codex's own words for a message a view sent.
+`host.press.message` says where a message that the view sent ended up: `sent` when the model was given it in the scenario, `draft` when it waited unsent in the person's message box, or `not sent`. The record decides this from the model's log and the client's message box, so the view reports only whether the host answered. The record finds the message by its text, which the view's report gives in `presses.message.text`, whatever its white space. In Codex it goes by Codex's own words for a message a view sent, because Codex gives the model the text apart from the turn. Give a whole sentence that nothing else in the scenario holds. When the report gives no text, any text that waited in the message box counts as the message, and a message found in neither place leaves the row without a value, with a note that says the text is missing.
 
 A link press opens the link through the host (`ui/open-link`). "The server's scheme" is the scheme of the server's own address as the client reaches it, `http` for the probe, and of the site the server works with for bb. The other press tries the other of `http` and `https`. VS Code and Claude Desktop ask the person in a dialog of their own before they open the link, and answer the view only once the person has chosen, so the probe presses its links only in the clients that do not ask ([`probe/README.md`](../../probe/README.md#the-consumer-folder)).
 
@@ -170,6 +170,7 @@ Each entry of `checks` and `presses` is an object:
 | `value` | no | The row's value, a string. It is compared, so it holds only what holds from run to run. |
 | `note` | no | The row's note, a string, such as why a check failed or a size in pixels. It is not compared. |
 | `same_as` | no | The ids of tests in alpic's MCP Apps conformance suite (and ext-apps issue #743) that mean the same or nearly the same. The record does not read it. |
+| `text` | no | For the press `message`, the text the view sent with `ui/message`. The record looks for it to say where the message went. |
 | `error_code` | no | For a press, the JSON-RPC error code the host answered with. The record does not read it. |
 
 The record reads the report this way:
@@ -241,7 +242,7 @@ A full report, as the probe made it in VS Code's Agents Window after its four pr
     "fullscreen": { "status": "works", "value": "fullscreen" },
     "inline": { "status": "works", "value": "inline" },
     "clipboard": { "status": "works" },
-    "message": { "status": "not here", "note": "the host refused it" }
+    "message": { "status": "not here", "note": "the host refused it", "text": "This is a test message from the mcp-client-tests probe. Please ignore it." }
   },
   "policy_violations": [
     { "directive": "connect-src", "blocked": "https://probe-unlisted.invalid/ping", "original_policy": "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:18090; style-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:18090; connect-src 'self' http://127.0.0.1:18090; img-src 'self' data: http://127.0.0.1:18090; font-src 'self' http://127.0.0.1:18090; media-src 'self' data: http://127.0.0.1:18090; frame-src 'none'; object-src 'none'; base-uri 'self';" },

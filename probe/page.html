@@ -81,8 +81,8 @@ const UNLISTED = "https://probe-unlisted.invalid";
 // Addresses reserved for documentation, so a link press opens nothing of
 // anyone's.
 const LINK_PATH = "//example.com/?mcp-client-tests-probe";
-// The record finds this sentence in the model's log (viewMessageMarks in
-// record/host.go), to say whether the message was sent.
+// The report gives this sentence, so that the record finds it in the model's
+// log or the message box, and says where the message went.
 const TEST_MESSAGE = "This is a test message from the mcp-client-tests probe. Please ignore it.";
 const ONE_PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -628,6 +628,8 @@ async function press(item) {
   report.presses[item.name] = row("untested", "", "pressed; the host has not answered yet");
   render();
   report.presses[item.name] = await running;
+  // The record finds the message by its text (docs/agents/records.md).
+  if (item.name === "message") report.presses.message.text = TEST_MESSAGE;
   render();
   await share();
 }

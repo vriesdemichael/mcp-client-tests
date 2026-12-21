@@ -21,10 +21,12 @@ func TestDraftedNeedsTheViewsMessageInTheScenariosTime(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC)
 	ran := RanScenario{Surface: "chat", Start: start, End: start.Add(time.Minute)}
-	message := ComposerEntry{Time: start.Add(30 * time.Second), Surface: "chat",
-		Text: "This is a test from bb's diagnose page, to see whether a view can send a message. Please ignore it."}
-	if !drafted([]ComposerEntry{message}, ran) {
-		t.Error("the view's message waiting in the composer was not a draft")
+	const sentence = "This is a test from the notes server's own view."
+	message := ComposerEntry{Time: start.Add(30 * time.Second), Surface: "chat", Text: sentence + "\n"}
+	for _, text := range []string{sentence, ""} {
+		if !drafted([]ComposerEntry{message}, ran, text) {
+			t.Errorf("with the report's text %q, the view's message waiting in the composer was not a draft", text)
+		}
 	}
 	other := message
 	other.Text = "something the person typed"
@@ -33,7 +35,7 @@ func TestDraftedNeedsTheViewsMessageInTheScenariosTime(t *testing.T) {
 	code := message
 	code.Surface = "code"
 	for name, entry := range map[string]ComposerEntry{"other text": other, "after the scenario": later, "another surface": code} {
-		if drafted([]ComposerEntry{entry}, ran) {
+		if drafted([]ComposerEntry{entry}, ran, sentence) {
 			t.Errorf("%s counted as the view's draft", name)
 		}
 	}
@@ -42,7 +44,7 @@ func TestDraftedNeedsTheViewsMessageInTheScenariosTime(t *testing.T) {
 func TestMessageLandedSaysDraftWhenItWaitedInTheComposer(t *testing.T) {
 	t.Parallel()
 	rows := []Check{{ID: "host.press.message", Status: Works}}
-	got := messageLanded(rows, nil, true)
+	got := messageLanded(rows, "", nil, true)
 	if got[0].Value != "draft" || got[0].Status != Works {
 		t.Errorf("message row %+v", got[0])
 	}

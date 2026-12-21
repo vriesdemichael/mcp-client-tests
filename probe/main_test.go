@@ -143,7 +143,7 @@ func checkPage(t *testing.T, session *mcp.ClientSession) {
 		t.Error("the page is served without its settings")
 	}
 	// What the scenarios wait for and press, the tool the report goes to,
-	// and the sentence the record looks for in the model's log.
+	// and the message it sends, whose text its report gives.
 	for _, want := range []string{
 		"<h1>mcp-client-tests probe</h1>", `"Probe finished: "`, `REPORT_TOOL = "probe_report"`,
 		`"This is a test message from the mcp-client-tests probe. Please ignore it."`,

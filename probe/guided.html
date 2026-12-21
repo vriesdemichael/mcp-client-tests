@@ -519,6 +519,7 @@ async function sendMessage() {
   } catch (error) {
     report.presses.message = row("not here", "", why(error, "ui/message"));
   }
+  report.presses.message.text = MESSAGE;
 }
 
 async function tellModel() {
