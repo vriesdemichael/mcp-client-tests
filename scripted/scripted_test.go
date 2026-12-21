@@ -54,11 +54,11 @@ func TestDecideFollowsEachClientsWayOfOfferingTools(t *testing.T) {
 		},
 		"a result ends the turn": {
 			Turn{AfterResult: true, LastCall: "bb-show", Script: script, Tools: []Tool{{Name: "bb-show"}}},
-			Answer{Text: Done},
+			Answer{Text: Done, Ends: true},
 		},
 		"a side request without a script": {
 			Turn{Said: "Suggest what the person might say next", Script: script, Tools: []Tool{{Name: "bb-show"}}},
-			Answer{Text: Untitled},
+			Answer{Text: OK},
 		},
 		"a deferred tool is loaded first": {
 			Turn{Said: script, Tools: []Tool{{Name: "ToolSearch"}}},
@@ -95,11 +95,11 @@ func TestDecideFollowsEachClientsWayOfOfferingTools(t *testing.T) {
 		},
 		"a search that did not load the tool is not tried again": {
 			Turn{AfterResult: true, LastCall: SearchTool, Script: script, Tools: []Tool{{Name: SearchTool}}, Deferred: []string{"bb-show"}},
-			Answer{Text: NotOffered + "show."},
+			Answer{Text: NotOffered + "show.", Ends: true},
 		},
 		"a tool VS Code does not name as deferred is not searched for": {
 			Turn{Said: script, Tools: []Tool{{Name: SearchTool}}, Deferred: []string{"other-show"}},
-			Answer{Text: NotOffered + "show."},
+			Answer{Text: NotOffered + "show.", Ends: true},
 		},
 		"code mode runs JavaScript": {
 			Turn{Said: script, CodeMode: true, Tools: []Tool{{Name: "exec"}}},

@@ -806,7 +806,7 @@ default_tools_approval_mode = "approve"
 ''')
     env = dict(os.environ, HOME=HOME, SCRIPTED_KEY="placeholder", DISPLAY=":99")
     model_err = open("/out/model.err", "w")
-    subprocess.Popen([CT, "model", "-addr", "127.0.0.1:18080", "-server", SERVER, "-log", "/out/model.jsonl"], stderr=model_err)
+    subprocess.Popen([CT, "model", "-addr", "127.0.0.1:18080", "-server", SERVER, "-config", "/opt/clienttests/clienttests.json", "-log", "/out/model.jsonl"], stderr=model_err)
     # Two device pixels to a CSS pixel, on a screen twice 1400x900, so the
     # window keeps its size in CSS pixels and a view's image is sharp. The
     # screenshots of the whole window stay at CSS pixels.

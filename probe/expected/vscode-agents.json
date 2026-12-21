@@ -26,7 +26,7 @@
       "id": "probe.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "probe-probe (after tool_search_tool)"
+      "value": "probe-probe"
     },
     {
       "id": "probe.called",
@@ -247,7 +247,7 @@
       "id": "probe_presses.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "probe-probe (after tool_search_tool)"
+      "value": "probe-probe"
     },
     {
       "id": "probe_presses.called",
@@ -321,7 +321,7 @@
       "id": "probe_wide.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "probe-probe_wide (after tool_search_tool)"
+      "value": "probe-probe_wide"
     },
     {
       "id": "probe_wide.called",
@@ -361,7 +361,7 @@
       "id": "probe_showcase.offered",
       "label": "Model is offered the tool",
       "status": "works",
-      "value": "probe-probe_showcase (after tool_search_tool)"
+      "value": "probe-probe_showcase"
     },
     {
       "id": "probe_showcase.called",

@@ -112,8 +112,16 @@ func runModel(args []string) error {
 	addr := flags.String("addr", "127.0.0.1:18080", "address to listen on")
 	server := flags.String("server", "", "the name the client was given for the MCP server")
 	logPath := flags.String("log", "", "file to append every request to, as JSON lines")
+	configPath := flags.String("config", "", "the config whose scenarios give messages, answers and titles in a person's words")
 	_ = flags.Parse(args)
 	model := &scripted.Model{Server: *server}
+	if *configPath != "" {
+		config, err := record.LoadConfig(*configPath)
+		if err != nil {
+			return err
+		}
+		model.Lines = config.Lines()
+	}
 	if *logPath != "" {
 		file, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // the run's own log
 		if err != nil {
@@ -144,7 +152,7 @@ func runTap(args []string) int {
 	return tap.Run(rest[0], rest[1:], file)
 }
 
-// runWait waits until the model has ended done turns (scripted.EndsTurn),
+// runWait waits until the model has ended done turns (scripted.Answer.Ends),
 // for drivers that cannot read the page.
 func runWait(args []string) error {
 	flags := flag.NewFlagSet("wait", flag.ExitOnError)
@@ -283,7 +291,7 @@ func countDone(path string) int {
 	scanner.Buffer(make([]byte, 1<<20), 64<<20)
 	for scanner.Scan() {
 		var r scripted.Request
-		if json.Unmarshal(scanner.Bytes(), &r) == nil && scripted.EndsTurn(r.Text) {
+		if json.Unmarshal(scanner.Bytes(), &r) == nil && r.EndsTurn {
 			n++
 		}
 	}

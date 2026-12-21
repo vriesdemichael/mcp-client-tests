@@ -30,6 +30,9 @@ type Request struct {
 	Deferred []string `json:"deferred,omitempty"`
 	CodeMode bool     `json:"code_mode,omitempty"`
 	Said     string   `json:"said,omitempty"`
+	// Script is the script that Said stands for, when it is a scenario's
+	// message in a person's words.
+	Script string `json:"script,omitempty"`
 	// Result is the tool result this request carried back to the model, as
 	// the client put it: text, or the JSON of content blocks.
 	Result string `json:"result,omitempty"`
@@ -37,12 +40,29 @@ type Request struct {
 	Call      string `json:"call,omitempty"`
 	Arguments string `json:"arguments,omitempty"`
 	Text      string `json:"text,omitempty"`
+	// EndsTurn is true when Text ends the model's turn of a script.
+	EndsTurn bool `json:"ends_turn,omitempty"`
+}
+
+// Scripted is the script that the request's last message from the person is,
+// itself or by its words, or "".
+func (r Request) Scripted() string {
+	if r.Script != "" {
+		return r.Script
+	}
+	if _, _, ok := Parse(r.Said); ok {
+		return r.Said
+	}
+	return ""
 }
 
 // Model serves the three wires and keeps every request.
 type Model struct {
 	// Server is the name the client was given for the MCP server under test.
 	Server string
+	// Lines are the messages that the scenarios say, by which the model finds
+	// the script of a message in a person's words.
+	Lines []Line
 	// Log, when set, receives every request as one JSON line.
 	Log io.Writer
 
@@ -132,13 +152,24 @@ func asString(raw any) string {
 	return string(encoded)
 }
 
-func lastScript(texts []string) string {
+// decide answers a turn, whose person has said texts so far, and writes in
+// the record what was said and answered.
+func (m *Model) decide(turn Turn, texts []string, record *Request) Answer {
+	turn.Lines = m.Lines
 	for i := len(texts) - 1; i >= 0; i-- {
-		if _, _, ok := Parse(texts[i]); ok {
-			return texts[i]
+		if script := scriptOf(m.Lines, texts[i]); script != "" {
+			said, _ := line(m.Lines, texts[i])
+			turn.Script, turn.Answer = script, said.Answer
+			break
 		}
 	}
-	return ""
+	answer := Decide(m.Server, turn)
+	record.Said, record.CodeMode = turn.Said, turn.CodeMode
+	if script := scriptOf(m.Lines, turn.Said); script != turn.Said {
+		record.Script = script
+	}
+	record.Call, record.Arguments, record.Text, record.EndsTurn = answer.Call, answer.Arguments, answer.Text, answer.Ends
+	return answer
 }
 
 func writeJSON(w http.ResponseWriter, value any) {

@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/vriesdemichael/mcp-client-tests/scripted"
 )
@@ -71,14 +72,19 @@ type Scenario struct {
 	// of the client's window when it ends.
 	ViewPicture   string `json:"view_picture,omitempty"`
 	WindowPicture string `json:"window_picture,omitempty"`
+	// ConversationTitle, when given, is the title that the scripted model
+	// gives the scenario's conversation when the client asks for one.
+	ConversationTitle string `json:"conversation_title,omitempty"`
 }
 
 // Step is one thing the person does: have the model call a tool, say a
 // message, press a button in a view, or wait for a call the view makes.
 // Exactly one is set.
 type Step struct {
-	// Call has the scripted model call a tool. LoadConfig writes it as the
-	// script a say step would give, which is what the driver types.
+	// Call has the scripted model call a tool. LoadConfig writes what the
+	// driver types for it in Say: the call's own say, or else the script a
+	// say step would give. It keeps a call that gives a say or an answer,
+	// because the scripted model reads them from it.
 	Call *Call `json:"call,omitempty"`
 	// Say is a message, a script, answered before the next step.
 	Say string `json:"say,omitempty"`
@@ -95,6 +101,51 @@ type Call struct {
 	Tool string `json:"tool"`
 	// Arguments are the call's arguments, a JSON object; none gives {}.
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+	// Say, when given, is what the driver types in place of the script: the
+	// scripted model finds the call by it.
+	Say string `json:"say,omitempty"`
+	// Answer, when given, is what the model answers after the tool's result,
+	// in place of Done.
+	Answer string `json:"answer,omitempty"`
+}
+
+// worded reports whether the call gives words of its own.
+func (c Call) worded() bool { return c.Say != "" || c.Answer != "" }
+
+// filled reports whether s is a call that LoadConfig has written the say of,
+// as the driver's config has it.
+func (s Step) filled() bool {
+	if s.Call == nil || s.Say == "" || !s.Call.worded() {
+		return false
+	}
+	if s.Call.Say != "" {
+		return s.Say == s.Call.Say
+	}
+	tool, _, ok := scripted.Parse(s.Say)
+	return ok && tool == s.Call.Tool
+}
+
+// Lines are the messages that the scenarios say, for the scripted model. It
+// expects a config that LoadConfig read.
+func (c Config) Lines() []scripted.Line {
+	var out []scripted.Line
+	for _, scenario := range c.Scenarios {
+		for _, step := range scenario.Steps {
+			if step.Say == "" {
+				continue
+			}
+			line := scripted.Line{Words: step.Say, Script: step.Say, Title: scenario.ConversationTitle}
+			if step.Call != nil {
+				line.Answer = step.Call.Answer
+				if step.Call.Say != "" {
+					// A call that problems found nothing wrong with has a script.
+					line.Script, _ = step.Call.script()
+				}
+			}
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // script is the message that makes the scripted model make the call. It is
@@ -182,7 +233,16 @@ func (s *Scenario) normalize() error {
 		if err != nil {
 			return fmt.Errorf("scenario %s, step %d: %w", s.Name, i+1, err)
 		}
+		if step.filled() {
+			continue
+		}
 		s.Steps[i] = Step{Say: script}
+		if step.Call.worded() {
+			s.Steps[i].Call = step.Call
+			if step.Call.Say != "" {
+				s.Steps[i].Say = step.Call.Say
+			}
+		}
 	}
 	switch {
 	case len(s.Steps) == 0:
@@ -195,7 +255,14 @@ func (s *Scenario) normalize() error {
 	case len(s.Messages) == 0:
 		for _, step := range s.Steps {
 			if step.Say != "" {
-				s.Messages = append(s.Messages, step.Say)
+				script := step.Say
+				if step.Call != nil {
+					var err error
+					if script, err = step.Call.script(); err != nil {
+						return fmt.Errorf("scenario %s: %w", s.Name, err)
+					}
+				}
+				s.Messages = append(s.Messages, script)
 			}
 			if step.AwaitViewCall != nil && s.AwaitViewCall == nil {
 				s.AwaitViewCall = step.AwaitViewCall
@@ -322,6 +389,7 @@ func (c Config) problems() []string {
 			}
 		}
 	}
+	out = append(out, c.wordsProblems()...)
 	if c.PageReport != "" && !calls[c.PageReport] {
 		out = append(out, fmt.Sprintf("page_report: no scenario calls %s, so no view reports on its host and the record has no host rows.", c.PageReport))
 	}
@@ -348,14 +416,20 @@ func (s Scenario) problems(where string) []string {
 		add("no steps. Give steps, such as a call step, or messages.")
 	case len(s.Steps) > 0 && len(s.Messages) > 0:
 		// A config that LoadConfig filled in, as a run writes it for the
-		// driver, gives both, with the messages the steps' says.
-		var says []string
+		// driver, gives both, with the messages the steps' scripts.
+		var says []Step
 		for _, step := range s.Steps {
 			if step.Say != "" {
-				says = append(says, step.Say)
+				says = append(says, step)
 			}
 		}
-		if !slices.Equal(says, s.Messages) {
+		if !slices.EqualFunc(says, s.Messages, func(step Step, message string) bool {
+			if step.Call == nil {
+				return step.Say == message
+			}
+			tool, _, ok := scripted.Parse(message)
+			return ok && tool == step.Call.Tool
+		}) {
 			add("gives both steps and messages. Give one of the two.")
 		}
 	}
@@ -371,7 +445,7 @@ func (s Scenario) problems(where string) []string {
 		if step.Call != nil {
 			given = append(given, "call")
 		}
-		if step.Say != "" {
+		if step.Say != "" && !step.filled() {
 			given = append(given, "say")
 		}
 		if step.Press != nil {
@@ -412,6 +486,9 @@ func (s Scenario) problems(where string) []string {
 	}
 	if len(s.Steps) > 0 && says == 0 {
 		add("no call or say step, so the model is never asked to call a tool.")
+	}
+	if problem := wordsProblem(s.ConversationTitle); problem != "" {
+		add("conversation_title: %s", problem)
 	}
 	if s.AwaitViewCall != nil && s.AwaitViewCall.Tool == "" {
 		add("await_view_call: tool missing. Give the tool that the view calls.")
@@ -510,6 +587,12 @@ func (c Call) problem() string {
 	if !toolName.MatchString(c.Tool) {
 		return fmt.Sprintf("tool %q holds characters a tool's name does not have. Give the name without a client's prefix, or alternatives as a|b.", c.Tool)
 	}
+	if problem := wordsProblem(c.Say); problem != "" {
+		return "say: " + problem
+	}
+	if problem := wordsProblem(c.Answer); problem != "" {
+		return "answer: " + problem
+	}
 	if len(c.Arguments) == 0 {
 		return ""
 	}
@@ -521,6 +604,70 @@ func (c Call) problem() string {
 		return "arguments are not a JSON object. Give them as an object, such as {\"id\": 1}."
 	}
 	return ""
+}
+
+// wordsProblem is what is wrong in words that a scenario gives a person or
+// the model to say, or "".
+func wordsProblem(words string) string {
+	switch {
+	case words == "":
+		return ""
+	case strings.TrimSpace(words) != words:
+		return fmt.Sprintf("%q starts or ends with white space.", words)
+	case strings.ContainsFunc(words, unicode.IsControl):
+		return fmt.Sprintf("%q holds a line break or another control character, which some clients take as the end of the message. Write it on one line.", words)
+	case strings.HasPrefix(words, "SCRIPT"):
+		return fmt.Sprintf("%q starts with SCRIPT, which the scripted model reads as a script. Give the words that a person would use.", words)
+	case strings.HasPrefix(words, "<"):
+		return fmt.Sprintf("%q starts with <, which the scripted model reads as context that a client adds. Start with a word.", words)
+	}
+	return ""
+}
+
+// wordsProblems are the messages that the scripted model could not tell
+// apart: the same words for another call, answer or title, and a
+// conversation's title that is also a message, because VS Code's driver opens
+// the conversation with the title. White space is not compared, as the model
+// does not compare it.
+func (c Config) wordsProblems() []string {
+	squeeze := func(words string) string { return strings.Join(strings.Fields(words), "") }
+	type said struct {
+		script, answer, title, where string
+	}
+	var out []string
+	seen := map[string]said{}
+	for i, s := range c.Scenarios {
+		for j, step := range s.Steps {
+			words, now := step.Say, said{script: step.Say, title: s.ConversationTitle, where: fmt.Sprintf("scenario %d (%s), step %d", i+1, s.Name, j+1)}
+			if step.Call != nil {
+				script, err := step.Call.script()
+				if err != nil {
+					continue // the call's own problem
+				}
+				words, now.script, now.answer = script, script, step.Call.Answer
+				if step.Call.Say != "" {
+					words = step.Call.Say
+				}
+			}
+			if words == "" {
+				continue
+			}
+			first, ok := seen[squeeze(words)]
+			if !ok {
+				seen[squeeze(words)] = now
+				continue
+			}
+			if first.script != now.script || first.answer != now.answer || first.title != now.title {
+				out = append(out, fmt.Sprintf("%s: says %q, as %s does, with another call, answer or conversation_title. The scripted model tells messages apart by their words, so give one of them other words.", now.where, words, first.where))
+			}
+		}
+	}
+	for i, s := range c.Scenarios {
+		if first, ok := seen[squeeze(s.ConversationTitle)]; ok && s.ConversationTitle != "" {
+			out = append(out, fmt.Sprintf("scenario %d (%s): conversation_title: %q is also the message of %s. Give the title other words.", i+1, s.Name, s.ConversationTitle, first.where))
+		}
+	}
+	return out
 }
 
 // scriptProblem is what is wrong in a message that should be a script, or "".

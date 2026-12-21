@@ -39,7 +39,7 @@ if [ ! -f "$LAYOUT" ]; then
 fi
 export LAYOUT
 
-$CT model -addr 127.0.0.1:18080 -server "$SERVER" -log /out/model.jsonl 2>/out/model.err &
+$CT model -addr 127.0.0.1:18080 -server "$SERVER" -config /opt/clienttests/clienttests.json -log /out/model.jsonl 2>/out/model.err &
 Xvfb :99 -screen 0 $((1400 * SCALE))x$((2400 * SCALE))x24 -nolisten tcp >/dev/null 2>&1 &
 i=0; while [ ! -e /tmp/.X11-unix/X99 ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done
 openbox >/dev/null 2>&1 &
