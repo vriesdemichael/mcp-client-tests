@@ -26,6 +26,7 @@ var proofPictures = map[string]string{
 	"probe.result_form": "",
 	"probe.view_read":   "",
 	"probe.view_drew":   "",
+	"probe.view_fits":   "",
 	"probe.view_calls":  "",
 	"probe.page_report": "",
 

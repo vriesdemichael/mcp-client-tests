@@ -51,6 +51,11 @@
       "status": "not here"
     },
     {
+      "id": "probe.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
       "id": "probe.view_calls",
       "label": "View's own calls reach the server",
       "status": "not here"
@@ -112,6 +117,11 @@
       "status": "not here"
     },
     {
+      "id": "probe_presses.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
       "id": "probe_presses.view_calls",
       "label": "View's own calls reach the server",
       "status": "not here"
@@ -163,6 +173,11 @@
       "status": "not here"
     },
     {
+      "id": "probe_links.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
       "id": "probe_links.view_calls",
       "label": "View's own calls reach the server",
       "status": "not here"
@@ -176,6 +191,45 @@
     {
       "id": "probe_links.page_report",
       "label": "View's report reaches the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_wide.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe_wide"
+    },
+    {
+      "id": "probe_wide.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_wide.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe_wide.view_read",
+      "label": "Client reads the view's page",
+      "status": "not here",
+      "value": "ui://probe/wide.html"
+    },
+    {
+      "id": "probe_wide.view_drew",
+      "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe_wide.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
+      "id": "probe_wide.view_calls",
+      "label": "View's own calls reach the server",
       "status": "not here"
     },
     {
@@ -205,6 +259,11 @@
     {
       "id": "probe_showcase.view_drew",
       "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe_showcase.view_fits",
+      "label": "View fits the width in sight",
       "status": "not here"
     },
     {

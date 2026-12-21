@@ -75,6 +75,11 @@
       "status": "not here"
     },
     {
+      "id": "greet.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
       "id": "greet.view_calls",
       "label": "View's own calls reach the server",
       "status": "not here"
@@ -121,6 +126,11 @@
       "status": "not here"
     },
     {
+      "id": "greet_press.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
       "id": "greet_press.view_calls",
       "label": "View's own calls reach the server",
       "status": "not here"
@@ -164,6 +174,11 @@
     {
       "id": "widget_context.view_drew",
       "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "widget_context.view_fits",
+      "label": "View fits the width in sight",
       "status": "not here"
     },
     {

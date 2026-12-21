@@ -37,7 +37,7 @@ Claude Code and Claude Desktop give the model the structured result and not the 
 
 ## Lay out a view for a narrow column
 
-Make a view that works at about 250 px wide, and let it use more room where it gets more. Read the room from the host's `containerDimensions` and do not assume a width.
+Make a view that works at about 250 px wide, and let it use more room where it gets more. Read the room from the host's `containerDimensions` and do not assume a width. Keep the content within it: a client cuts off what is wider, and the check "View fits the width in sight" (`<scenario>.view_fits`) of a run then fails ([records.md](agents/records.md)).
 
 The room differs most between two surfaces of one client: VS Code's chat view gave the probe's view a width of 249 px, and its Agents Window 902 px. Claude Desktop gave 736 px in Chat and 472 px in its Code tab. Codex gave no width, only a maximum of 736 px, and Goose gave 581 px. These are the widths at the window sizes the harness uses, so read them as how much the surfaces differ, not as fixed sizes.
 

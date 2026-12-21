@@ -190,6 +190,7 @@ func (s showScenario) checks() []wantCheck {
 		{id: id("result_form"), status: Works, value: s.form, note: s.formNote, bug: s.formBug},
 		{id: id("view_read"), status: Works, value: "ui://bb/view", note: s.readNote},
 		{id: id("view_drew"), status: s.drew, value: s.drewValue, note: s.drewNote},
+		{id: id("view_fits"), status: Untested, note: "the driver measured no view"},
 		{id: id("view_calls"), status: Untested, note: noViewCall},
 		{id: id("expect.shown"), status: Works, value: "true"},
 	}
@@ -231,6 +232,7 @@ func TestRecordsOfCodex(t *testing.T) {
 			{id: "diagnose.result_form", status: Works, value: "whole result", note: wholeWithBoth},
 			{id: "diagnose.view_read", status: Works, value: "ui://bb/diagnose"},
 			{id: "diagnose.view_drew", status: Works, value: "What this client can do with bb's views"},
+			{id: "diagnose.view_fits", status: Untested, note: "the driver measured no view"},
 			{id: "diagnose.view_calls", status: Works, value: "diagnose_check", note: "7 calls"},
 		},
 		diagnoseHost{
@@ -279,6 +281,7 @@ func TestRecordsOfClaudeDesktop(t *testing.T) {
 				{id: "diagnose.result_form", status: Works, value: "structuredContent"},
 				{id: "diagnose.view_read", status: Works, value: "ui://bb/diagnose"},
 				{id: "diagnose.view_drew", status: Untested, note: notReadable},
+				{id: "diagnose.view_fits", status: Untested, note: "the driver measured no view"},
 				// Seven calls a page, two pages; in Chat, the first call's answer
 				// was logged before the call and still pairs with it.
 				{id: "diagnose.view_calls", status: Works, value: "diagnose_check", note: "14 calls"},

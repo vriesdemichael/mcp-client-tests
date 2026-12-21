@@ -132,6 +132,11 @@ finish() {
   ui note "$surface $scenario: done" "$status $note"
   $CT account add -name "$scenario" -surface "$surface" -start "$started" -status "$status" -note "$note"
   echo "$scenario $surface" >> /tmp/ran
+  # Whether the last view fits the width in sight, before its image makes the
+  # window taller.
+  fit=$(ui view-fit)
+  [ -z "$fit" ] || echo "$fit" > "/out/$scenario-$surface.view-fit.json"
+  echo "$surface $scenario view fit: $fit" >&2
   # The image of the last view, with its tool call, as the app drew it: once
   # the scenario has ended, so nothing that taking it sets off counts in the
   # record. ui.py writes no image, and says why, when it cannot find the area.

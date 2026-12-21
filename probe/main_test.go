@@ -76,6 +76,7 @@ func checkTools(t *testing.T, session *mcp.ClientSession) {
 		"probe_echo":       app,
 		"probe_meta":       app,
 		"probe_model_only": map[string]any{"visibility": []any{"model"}},
+		"probe_wide":       map[string]any{"resourceUri": wideURI},
 		"probe_showcase":   map[string]any{"resourceUri": showcaseURI},
 	}
 	if got, wanted := asJSON(t, ui), asJSON(t, want); got != wanted {

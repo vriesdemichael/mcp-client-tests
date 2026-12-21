@@ -52,6 +52,11 @@
       "value": "mcp-client-tests probe"
     },
     {
+      "id": "probe.view_fits",
+      "label": "View fits the width in sight",
+      "status": "works"
+    },
+    {
       "id": "probe.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
@@ -164,7 +169,7 @@
       "id": "host.resources_list",
       "label": "A view's resources/list is answered",
       "status": "works",
-      "value": "ui://probe/fixture.png, ui://probe/fixture.txt, ui://probe/page.html, ui://probe/picture.png, ui://probe/showcase.html"
+      "value": "ui://probe/fixture.png, ui://probe/fixture.txt, ui://probe/page.html, ui://probe/picture.png, ui://probe/showcase.html, ui://probe/wide.html"
     },
     {
       "id": "host.resources_read",
@@ -270,6 +275,11 @@
       "value": "mcp-client-tests probe"
     },
     {
+      "id": "probe_presses.view_fits",
+      "label": "View fits the width in sight",
+      "status": "works"
+    },
+    {
       "id": "probe_presses.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
@@ -310,6 +320,46 @@
       "status": "untested"
     },
     {
+      "id": "probe_wide.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe_wide"
+    },
+    {
+      "id": "probe_wide.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_wide.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe_wide.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://probe/wide.html"
+    },
+    {
+      "id": "probe_wide.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "This view is 3000 px wide on purpose."
+    },
+    {
+      "id": "probe_wide.view_fits",
+      "label": "View fits the width in sight",
+      "status": "fails"
+    },
+    {
+      "id": "probe_wide.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "untested"
+    },
+    {
       "id": "probe_showcase.offered",
       "label": "Model is offered the tool",
       "status": "works",
@@ -338,6 +388,11 @@
       "label": "View draws",
       "status": "works",
       "value": "Probe showcase"
+    },
+    {
+      "id": "probe_showcase.view_fits",
+      "label": "View fits the width in sight",
+      "status": "works"
     },
     {
       "id": "probe_showcase.view_calls",

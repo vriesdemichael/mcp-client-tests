@@ -47,6 +47,10 @@
       "description": "Answer that this tool was reached. It is for the model alone; the probe's view calls it to see whether the client refuses it."
     },
     {
+      "name": "probe_wide",
+      "description": "Open a view that is too wide on purpose, to see what this client does with one."
+    },
+    {
       "name": "probe_showcase",
       "description": "Open the probe's showcase, a small view that shows what this client lets a view draw and offer."
     },

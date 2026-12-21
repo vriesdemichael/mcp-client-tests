@@ -29,6 +29,7 @@ has no backend, and it answers the same in every run.
 | Tool | What it does | Seen by |
 |---|---|---|
 | `probe` | opens the view; gives back its arguments and the server's build | the model |
+| `probe_wide` | opens a view that is 3000 px wide on purpose, `ui://probe/wide.html`, from `wide.html` | the model |
 | `probe_showcase` | opens the showcase; gives back its `label` and a `summary`, which the showcase shows | the model |
 | `probe_report` | takes the view's report, under the argument `report` | the view alone (`"visibility": ["app"]`) |
 | `probe_echo` | gives back the token it is given, so the view sees its call arrive; the showcase asks it for its line from the server | the view alone |
@@ -548,6 +549,7 @@ a loopback address without a person's permission.
 | `app_only` | whether the client offers the model `probe_report`, a tool for the view alone: `app_only.offered` is `not here` where the client hides it |
 | `probe_presses` | the checks again, and then each press that a host answers without a person: full screen, back inline, the clipboard and a message, with the view's report after each. It ends with the model calling `probe_model_only`, a tool without a view, so that a message Claude Desktop left in the message box is found when the driver types |
 | `probe_links` | the same presses and the two links, in the clients that `compose.yaml` gives the need `unattended-links`: Codex, Claude Code and Goose |
+| `probe_wide` | that the record sees a view that does not fit: `probe_wide.view_fits` is `fails` in every client that shows less of the view than it draws |
 | `probe_showcase` | nothing about the host: it opens the showcase, whose picture, its `view_picture` `showcase`, shows what the client lets a view draw and offer. It runs last, after every scenario whose report the host rows can come from |
 
 The record of a client surface takes its host rows from the last scenario whose

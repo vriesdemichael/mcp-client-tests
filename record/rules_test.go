@@ -145,3 +145,23 @@ func TestCalledInCodeReadsBothForms(t *testing.T) {
 		t.Error("a tool with a hyphen in its name is not seen as called")
 	}
 }
+
+func TestAViewFitsWhenItsContentIsInSight(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		fit      ViewFit
+		measured bool
+		want     Status
+	}{
+		"in sight":                              {ViewFit{Frame: 736, Shown: 736, Reach: 700}, true, Works},
+		"a wider frame whose content is not":    {ViewFit{Frame: 800, Shown: 736, Reach: 736}, true, Works},
+		"cut off by the client":                 {ViewFit{Frame: 800, Shown: 736, Reach: 790}, true, Fails},
+		"wider than its own frame":              {ViewFit{Frame: 736, Shown: 736, Reach: 3000}, true, Fails},
+		"a driver that could not measure it":    {ViewFit{Why: "it kept moving"}, true, Untested},
+		"a scenario whose view no driver found": {ViewFit{}, false, Untested},
+	} {
+		if got, note := c.fit.judge(c.measured); got != c.want || note == "" {
+			t.Errorf("%s: %s (%s), want %s", name, got, note, c.want)
+		}
+	}
+}
