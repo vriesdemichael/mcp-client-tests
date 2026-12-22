@@ -35,9 +35,19 @@ export async function followLink({ file, step, time, before, choice, dialog, cho
   if (picture) await picture();
   if (seen.asked) {
     try {
-      await choices[choice].click({ timeout: 10_000 });
+      // VS Code can lose a click made as its question appears: the question
+      // then stays, and the driver presses again (docs/assumptions.md).
+      let gone = false;
+      for (let presses = 0; presses < 3 && !gone; presses++) {
+        try {
+          await choices[choice].click({ timeout: 5_000 });
+        } catch (error) {
+          if (await asks()) throw error;
+        }
+        gone = await until(async () => !(await asks()), 4_000);
+      }
       seen.chose = choice;
-      if (!(await until(async () => !(await asks()), 10_000))) seen.why = `the client's question stayed after ${choice}`;
+      if (!gone) seen.why = `the client's question stayed after ${choice}, pressed three times`;
       if (choice === "open") await until(() => openedCount() > before, 10_000);
     } catch (error) {
       seen.why = `the driver could not choose ${choice}: ${error.message.split("\n")[0]}`;
