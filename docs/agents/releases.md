@@ -85,7 +85,7 @@ To try a version that is not the newest, move the copy with `go run . pins set -
 
 ## How a release is made
 
-A person makes a release in three steps: a pull request with the note, the tag, and a pull request that has the daily run and the README use the new release. Listing the release on the GitHub Marketplace is a fourth, by hand ([The listing on the GitHub Marketplace](#the-listing-on-the-github-marketplace)).
+A person makes a release in three steps: a pull request with the note, the tag, and a pull request that has the daily run and the README use the new release. The GitHub Marketplace lists the release without a step of its own ([The listing on the GitHub Marketplace](#the-listing-on-the-github-marketplace)).
 
 1. **Write the note.** Add `docs/releases/vX.Y.Z.md` to `main` by pull request. CI's step "Release notes" runs `go run . release check`, which checks the form of every note in `docs/releases/`, so a note in the wrong form fails its pull request and not the release.
 2. **Push the tag** on the commit on `main` that the release is made from, usually the merge of the note's pull request:
@@ -178,7 +178,9 @@ The same workflow has a second job, `bundle`, which also runs when the probe's G
 
 ### The listing on the GitHub Marketplace
 
-The Action is listed on the GitHub Marketplace release by release, and listing a release is a step by hand that only the maintainer can take. The release workflow makes the release with `gh release create`, and GitHub's documentation describes no way to list a release but the box "Publish this Action to the GitHub Marketplace" on the release's page. So after a release is made: open the release on GitHub, choose to edit it, tick that box, and update the release. The box is there once the account has accepted the GitHub Marketplace Developer Agreement and uses two-factor authentication.
+The Action is listed on the GitHub Marketplace, and its page shows the newest release by itself, within minutes of the release workflow making it. GitHub does not document this, so look at the [page](https://github.com/marketplace/actions/mcp-client-tests) after a release. When the release is not there, the maintainer can list it by hand: open the release on GitHub, choose to edit it, tick the box "Publish this Action to the GitHub Marketplace", and update the release. The box is there once the account has accepted the GitHub Marketplace Developer Agreement and uses two-factor authentication.
+
+On other actions' pages, a release that nobody listed by hand is gone from the page's list of versions once a newer one is out. A workflow that names it still works, because `uses:` reads the git tag, and so do Dependabot and Renovate.
 
 The listing shows `action.yml`'s `name`, `description` and `branding`, and README.md. The name must stay one that no other listed action has. The description must have fewer than 125 characters, or the release's page refuses to list it, and it must hold no apostrophe, because the listing shows a space in its place. A test fails on either.
 
