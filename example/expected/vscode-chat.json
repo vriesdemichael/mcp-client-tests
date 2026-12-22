@@ -189,6 +189,30 @@
       "value": "text + structuredContent"
     },
     {
+      "id": "sign_one_field.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "example-sign (after tool_search_tool)"
+    },
+    {
+      "id": "sign_one_field.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "2 call(s)"
+    },
+    {
+      "id": "sign_one_field.question.1",
+      "label": "Question answered: accept",
+      "status": "works",
+      "value": "asks the person, answers accept"
+    },
+    {
+      "id": "sign_one_field.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "text + structuredContent"
+    },
+    {
       "id": "sign_decline.offered",
       "label": "Model is offered the tool",
       "status": "works",
