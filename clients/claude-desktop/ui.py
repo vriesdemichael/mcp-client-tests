@@ -897,8 +897,11 @@ def asked_question(since):
 
 
 def windows():
-    """The windows of the app in sight."""
-    return subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "claude"], capture_output=True, text=True, check=False).stdout.split()
+    """The windows of the app in sight that the window manager keeps, which
+    are the ones a person can close. A tooltip or a menu is a window too, and
+    the window manager puts it on no desktop."""
+    found = subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "claude"], capture_output=True, text=True, check=False).stdout.split()
+    return [w for w in found if subprocess.run(["xdotool", "get_desktop_for_window", w], capture_output=True, check=False).returncode == 0]
 
 
 def follow_question(path, step, sent_at, question, before, windows_before):
@@ -945,11 +948,9 @@ def follow_question(path, step, sent_at, question, before, windows_before):
             # the window stays (docs/assumptions.md).
             closed = False
             for _ in range(5):
-                if not opened():
-                    closed = True
-                    break
-                xdotool("windowactivate", opened()[-1])
-                xdotool("key", "alt+F4")  # the window manager's own way to close a window
+                for window in opened():
+                    xdotool("windowactivate", window)
+                    xdotool("key", "alt+F4")  # the window manager's own way to close a window
                 closed = bool(wait(lambda: not opened(), 3))
                 if closed:
                     break
