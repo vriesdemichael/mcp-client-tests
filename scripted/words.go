@@ -19,6 +19,9 @@ type Line struct {
 	// Prompt is true for a message that a prompt of the server's gives. Words
 	// are how it starts, and it stands for no script: the model answers it.
 	Prompt bool
+	// Attached is true for a message that has a resource of the server's before
+	// its words. Words are how it ends, and it stands for no script.
+	Attached bool
 	// Title is the title that the scenario gives its conversation, or empty.
 	Title string
 }
@@ -34,7 +37,7 @@ func line(lines []Line, text string) (Line, bool) {
 	said := squeezed(withoutContext(text))
 	for _, l := range lines {
 		words := squeezed(l.Words)
-		if words == "" || l.Prompt {
+		if words == "" || l.Prompt || l.Attached {
 			continue
 		}
 		if rest, ok := strings.CutPrefix(said, words); ok && (rest == "" || strings.HasPrefix(rest, "<")) {
@@ -44,13 +47,19 @@ func line(lines []Line, text string) (Line, bool) {
 	return Line{}, false
 }
 
-// prompted is the prompt's message that text is, and whether it is one: a
-// message that starts as a prompt of a scenario does. A client's request for a
-// title starts with words of its own, so one that quotes a prompt is none.
-func prompted(lines []Line, text string) (Line, bool) {
+// answered is the message that text is of those that the model answers without
+// a call, and whether it is one: a message that starts as a prompt of a
+// scenario does, or that ends as one with a resource attached does. A client's
+// request for a title has words of its own around the message it quotes, so it
+// is none.
+func answered(lines []Line, text string) (Line, bool) {
 	said := squeezed(withoutContext(text))
 	for _, l := range lines {
-		if words := squeezed(l.Words); l.Prompt && words != "" && strings.HasPrefix(said, words) {
+		words := squeezed(l.Words)
+		if words == "" {
+			continue
+		}
+		if l.Prompt && strings.HasPrefix(said, words) || l.Attached && strings.HasSuffix(said, words) {
 			return l, true
 		}
 	}

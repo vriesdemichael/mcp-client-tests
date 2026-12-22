@@ -138,6 +138,8 @@ func runScenarios(_ []string) error {
 				fmt.Printf("%s\x1fsay\x1f%s\x1f%s\n", scenario.Name, step.Say, question)
 			case step.Prompt != nil:
 				fmt.Printf("%s\x1fprompt\x1f%s\n", scenario.Name, step.Prompt.Name)
+			case step.Attach != nil:
+				fmt.Printf("%s\x1fattach\x1f%s\n", scenario.Name, step.Attach.Resource+step.Attach.Template)
 			case step.Press != nil:
 				fmt.Printf("%s\x1fpress\x1f%s\x1f%s\x1f%s\x1f%s\n", scenario.Name, step.Press.Button, step.Press.ViewText, step.Press.Picture, step.Press.Link)
 			case step.AwaitViewCall != nil:

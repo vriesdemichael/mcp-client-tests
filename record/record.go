@@ -107,7 +107,10 @@ type Run struct {
 	// Prompts are what the driver did for each prompt step, by
 	// "<scenario>-<surface>".
 	Prompts map[string][]PromptSeen
-	Opened  []Opened
+	// Attached are what the driver did for each attach step, by
+	// <scenario>-<surface>.
+	Attached map[string][]AttachSeen
+	Opened   []Opened
 	// Composer is what a driver found waiting in the client's composer.
 	Composer []ComposerEntry
 }
@@ -150,6 +153,9 @@ func LoadRun(dir string) (Run, error) {
 		run.Fits[strings.TrimSuffix(filepath.Base(path), ".view-fit.json")] = fit
 	}
 	if run.Questions, err = readQuestions(dir); err != nil {
+		return Run{}, err
+	}
+	if run.Attached, err = readAttached(dir); err != nil {
 		return Run{}, err
 	}
 	if run.Prompts, err = readPrompts(dir); err != nil {
@@ -293,7 +299,7 @@ func Records(config Config, run Run) []Record {
 				}
 			}
 		}
-		record.Checks = runsPrompts(lastOfEach(record.Checks))
+		record.Checks = personRows(lastOfEach(record.Checks))
 		records = append(records, record)
 	}
 	return records
@@ -462,27 +468,40 @@ func connectionChecks(inSurface []exchange, prompts []span) []Check {
 	return checks
 }
 
-// runsPrompts adds the connection's row of prompts when a scenario ran one:
-// whether the client has a way for a person to run a server's prompt, and the
-// model gets it. It is the row of the last prompt that worked, or else of the
-// last one.
-func runsPrompts(checks []Check) []Check {
-	var ran *Check
-	for i, check := range checks {
-		_, name, _ := strings.Cut(check.ID, ".")
-		if check.Scenario != "" && strings.HasPrefix(name, "prompt.") && (ran == nil || check.Status == Works || ran.Status != Works) {
-			ran = &checks[i]
+// personRows adds the connection's rows of what a person does with the
+// server's prompts and resources, each when a scenario did it: whether the
+// client has a way to, and what came of it. Each is the row of the last step
+// of its kind that worked, or else of the last one.
+func personRows(checks []Check) []Check {
+	rows := []struct {
+		prefix string
+		row    Check
+	}{
+		{"prompt.", Check{ID: "connection.runs_prompts", Label: "Runs a prompt of the server's for a person"}},
+		{"attach.", Check{ID: "connection.attaches_resources", Label: "Attaches a resource of the server's for a person"}},
+		{"template.", Check{ID: "connection.attaches_template_resources", Label: "Attaches a resource of a template's for a person"}},
+		{"completion.", Check{ID: "connection.completes_arguments", Label: "Offers a person the server's values for an argument"}},
+	}
+	var add []Check
+	for _, kind := range rows {
+		var ran *Check
+		for i, check := range checks {
+			_, name, _ := strings.Cut(check.ID, ".")
+			if check.Scenario != "" && strings.HasPrefix(name, kind.prefix) && (ran == nil || check.Status == Works || ran.Status != Works) {
+				ran = &checks[i]
+			}
 		}
+		if ran == nil {
+			continue
+		}
+		kind.row.Group, kind.row.Status, kind.row.Value, kind.row.Note = ConnectionGroup, ran.Status, ran.Value, ran.Note
+		add = append(add, kind.row)
 	}
-	if ran == nil {
-		return checks
-	}
-	row := Check{ID: "connection.runs_prompts", Label: "Runs a prompt of the server's for a person", Group: ConnectionGroup, Status: ran.Status, Value: ran.Value, Note: ran.Note}
 	at := 0
 	for at < len(checks) && checks[at].Group == ConnectionGroup {
 		at++
 	}
-	return slices.Insert(checks, at, row)
+	return slices.Insert(checks, at, add...)
 }
 
 // connections is what the connections in order are: server processes, an
@@ -549,8 +568,26 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		status, value, note := promptRow(i+1, *step.Prompt, run.Prompts[scenario.Name+"-"+ran.Surface], exchanged, requests, all)
 		add("prompt."+strconv.Itoa(prompt), "Prompt runs: "+step.Prompt.Name, status, value, note)
 	}
-	if tool == "" && prompt > 0 {
-		// A scenario of prompts alone has the model call nothing.
+	// Each resource of the server's that the person attaches.
+	attached, templates := 0, 0
+	for i, step := range scenario.Steps {
+		if step.Attach == nil {
+			continue
+		}
+		seen := run.Attached[scenario.Name+"-"+ran.Surface]
+		status, value, note := attachRow(i+1, *step.Attach, seen, exchanged, requests)
+		if step.Attach.Template == "" {
+			attached++
+			add("attach."+strconv.Itoa(attached), "Resource attached: "+step.Attach.Resource, status, value, note)
+			continue
+		}
+		templates++
+		add("template."+strconv.Itoa(templates), "Template's resource attached: "+step.Attach.address(), status, value, note)
+		status, value, note = completionRow(i+1, *step.Attach, seen, exchanged)
+		add("completion."+strconv.Itoa(templates), "Arguments completed: "+step.Attach.Template, status, value, note)
+	}
+	if tool == "" && prompt+attached+templates > 0 {
+		// A scenario of prompts and resources alone has the model call nothing.
 		if ran.Status != "answered" {
 			add("answered", "Conversation finishes", Fails, ran.Status, ran.Note)
 		}

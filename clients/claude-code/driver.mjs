@@ -176,6 +176,11 @@ try {
           notes.push(`claude -p exited ${ran.code}: ${firstLine(ran.result?.result ?? ran.stderr)}`);
           break;
         }
+      } else if (step.attach) {
+        // claude -p leaves a mention of a resource as the text it is.
+        const place = steps(scenario).indexOf(step) + 1;
+        fs.writeFileSync(path.join(OUT, `${scenario.name}-${SURFACE}.attach-${place}.json`),
+          `${JSON.stringify({ step: place, time: new Date().toISOString(), ran: false })}\n`);
       } else if (step.await_view_call) {
         const awaited = `did not wait for the view's ${step.await_view_call.tool} call: ${NO_VIEW}`;
         if (!notes.includes(awaited)) notes.push(awaited);

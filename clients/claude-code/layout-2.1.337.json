@@ -1,6 +1,6 @@
 {
   "release": "2.1.337",
-  "about": "What terminal.mjs finds on the screen of Claude Code's terminal in this release, in its screen reader mode, which writes flat text. Each value is a regular expression. screens are the first-run questions, in any order, each with what a person types to go on. ready is the line that shows when the message box takes a message, box the message box. question is the line above a question of the server's, focus the mark in front of what the keyboard is on, and the choices are the names of its buttons. A step that does not find its target stops the run with layout drift at that step and the screen's text (/out/drift-*).",
+  "about": "What terminal.mjs finds on the screen of Claude Code's terminal in this release, in its screen reader mode, which writes flat text. Each value is a regular expression. screens are the first-run questions, in any order, each with what a person types to go on. ready is the line that shows when the message box takes a message, box the message box. question is the line above a question of the server's, focus the mark in front of what the keyboard is on, and the choices are the names of its buttons. suggestion is a line that the terminal suggests for the word that is being typed, with what it stands for. A step that does not find its target stops the run with layout drift at that step and the screen's text (/out/drift-*).",
   "screens": [
     { "name": "theme", "text": "Choose the text style", "type": "1" },
     { "name": "API key", "text": "Do you want to use this API key\\?", "type": "y" },
@@ -11,6 +11,7 @@
     "ready": "^(auto|manual|plan) mode on|^effort: ",
     "box": "^\\$",
     "question": "^MCP server “.*” (requests your input|wants to open a URL)$",
+    "suggestion": "^◇ (\\S+)",
     "focus": "❯",
     "accept": "^Accept$",
     "decline": "^Decline$",

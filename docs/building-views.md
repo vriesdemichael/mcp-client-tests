@@ -125,6 +125,17 @@ So let a prompt be a shortcut to something the model can also do with your tools
 - Rows: [Runs a prompt of the server's for a person](https://vriesdemichael.github.io/mcp-client-tests/compatibility/connection-runs-prompts/), [Asks for the server's prompts](https://vriesdemichael.github.io/mcp-client-tests/compatibility/connection-lists-prompts/).
 - Holds for: VS Code, Codex and Claude Desktop, in Chat and in the Code tab.
 
+## Offer a tool for what a resource holds
+
+A person can attach a server's resource to a message in few clients. Of the surfaces measured, only Claude Code's terminal has a way, and it gives the model the text of a resource that the server lists.
+
+It treats a resource template differently. The terminal suggests the server's values for each variable as the person types, and the address looks complete, but it never reads the resource. The model gets the address and nothing of what it stands for.
+
+So give the model a tool that reads what a resource holds, and let that tool take the resource's address as it stands. A model that is handed an address alone can then still open it.
+
+- Rows: [Attaches a resource of the server's for a person](https://vriesdemichael.github.io/mcp-client-tests/compatibility/connection-attaches-resources/), [Attaches a resource of a template's for a person](https://vriesdemichael.github.io/mcp-client-tests/compatibility/connection-attaches-template-resources/), [Offers a person the server's values for an argument](https://vriesdemichael.github.io/mcp-client-tests/compatibility/connection-completes-arguments/).
+- Holds for: every client surface, for a template, and every one but Claude Code's terminal, for a resource that the server lists.
+
 ## Measure your own server
 
 These rows are what the probe's view met. A view that is built another way can meet the same host differently, and your server has views and tools that the probe does not. [Getting started](getting-started.md) sets up a run of your own server in the same clients, and a view of yours that reports in the [host-report shape](agents/records.md#the-host-report-shape) gets these rows for itself.

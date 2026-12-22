@@ -91,3 +91,35 @@ func TestAPromptOfTheServersEndsTheTurnAndCallsNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestAMessageWithAResourceEndsTheTurnAndCallsNothing(t *testing.T) {
+	t.Parallel()
+	lines := append([]Line{{Words: "What does it say?", Attached: true, Answer: "It is short."}}, wordedLines...)
+	for name, c := range map[string]struct {
+		said, want string
+		ends       bool
+	}{
+		"after the resource's address": {"@notes:note://17  What does it say?", "It is short.", true},
+		"quoted for a title":           {"<session> @notes:note://17 What does it say? </session> Write the title.", Untitled, false},
+	} {
+		model := &Model{Server: "notes", Lines: lines}
+		var kept Request
+		got := model.decide(Turn{Said: c.said}, []string{c.said}, &kept)
+		if got.Text != c.want && c.ends || got.Call != "" || kept.EndsTurn != c.ends {
+			t.Errorf("%s: answered %+v, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestTheLogKeepsWhatAClientSaysAfterTheMessage(t *testing.T) {
+	t.Parallel()
+	model := &Model{Server: "notes"}
+	post(t, model, "/v1/messages", map[string]any{"model": "m", "messages": []any{
+		map[string]any{"role": "system", "content": "before"},
+		map[string]any{"role": "user", "content": "@notes:note://17 What does it say?"},
+		map[string]any{"role": "system", "content": "Full contents of resource: seven"},
+	}})
+	if got := model.Requests(); len(got) != 1 || got[0].Context != "Full contents of resource: seven" {
+		t.Errorf("the log holds %+v", got)
+	}
+}
