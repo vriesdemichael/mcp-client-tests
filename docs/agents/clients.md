@@ -137,6 +137,24 @@ VS Code runs with `window.dialogStyle` set to `custom`, so that it draws its que
 
 The driver writes `<scenario>-<surface>.picture-<name>.json` beside it, and prints a line `picture <name>: written`, `picture <name>: written; <note>` or `picture <name>: no picture: <why>`. The report shows the pictures under the view's image, each named by its button and its picture's name.
 
+## Questions from the server
+
+A call with a `question` ([scenarios.md](scenarios.md#a-question-during-a-call)) waits until the server asks the person something, and up to 30 seconds more for the client to show it. The buttons are the layout targets `question-accept`, `question-decline` and `question-cancel`.
+
+| Client | A form | A question without fields | An address |
+|---|---|---|---|
+| VS Code | above the message box, one value at a time, with `Next` and `Submit`; a choice made on the last page submits the form. `Skip all questions` cancels. No button declines | in the conversation, with `Accept` and `Decline` | in the conversation, with `Open <host>` and `Cancel`; then VS Code asks what it asks for any link |
+| Codex | in place of the message box, with `Accept`, `Deny` and `Cancel` | the same | in the conversation, with `Open link` and `Not now`; once the page is open beside the conversation, `Continue` answers the server |
+| Claude Desktop | not declared | not declared | in a window of the system's, with `Open` and `Cancel` |
+| Goose | in the conversation, with `Submit` alone | in the conversation, with `Accept` alone | not declared; it cancels without asking |
+| Claude Code | `claude -p` cancels without asking, because it runs without a person | the same | the same |
+
+When a client shows a question with no way to give the scenario's answer, the call never ends, and the driver goes on to the next scenario at once.
+
+Codex runs with an `approval_policy` that lets it ask for a server's question and for nothing else. With `never`, it declines each question without showing it.
+
+The window in which Claude Desktop asks about an address is not in the accessibility tree, so the driver cannot press its buttons. It closes the window, which the app answers with `decline`, and the check of another answer is `untested`. Without an answer, the app declines after two minutes, and while the window is open it declines every other question without showing it.
+
 ## What the clients download at run time
 
 A pinned client still fetches some things while it runs, such as vendor flags, and Claude Desktop's Claude Code engine. `runtime.json` names what the client got, where the driver can see it. These downloads are why a run needs internet access, and why a client can change a little between two runs of the same pinned version ([assumptions.md](../assumptions.md)).

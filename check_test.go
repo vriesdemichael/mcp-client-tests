@@ -15,7 +15,7 @@ func TestCheckTheExample(t *testing.T) {
 	if problems := checkFolder("example", &out); len(problems) > 0 {
 		t.Fatalf("problems %q", problems)
 	}
-	for _, want := range []string{"clienttests.json: server example, 4 scenario(s)", "mcp.json: example, started with /usr/local/bin/example-server", "expected/: claude-code-cli, "} {
+	for _, want := range []string{"clienttests.json: server example, 10 scenario(s)", "mcp.json: example, started with /usr/local/bin/example-server", "expected/: claude-code-cli, "} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the check said %q, want %q", out.String(), want)
 		}

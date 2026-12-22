@@ -1,6 +1,7 @@
 package record
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,6 +20,19 @@ func declaresElicitation(capabilities map[string]any, mode string) bool {
 	}
 	_, ok = declared[mode]
 	return ok
+}
+
+// declaresQuestions says whether the client declared, in any of its requests,
+// that it can ask the person a question in mode.
+func declaresQuestions(all []exchange, mode string) bool {
+	return slices.ContainsFunc(all, func(e exchange) bool {
+		capabilities, _ := e.request.Params["capabilities"].(map[string]any)
+		if e.request.Method != "initialize" {
+			meta, _ := e.request.Params["_meta"].(map[string]any)
+			capabilities, _ = meta["io.modelcontextprotocol/clientCapabilities"].(map[string]any)
+		}
+		return declaresElicitation(capabilities, mode)
+	})
 }
 
 // served is what the server said it serves, by the capability's name, in its

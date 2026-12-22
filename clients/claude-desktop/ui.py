@@ -873,6 +873,69 @@ def follow_link(path, step, pressed_at, before, choice, pictured):
     return seen
 
 
+def asked_question(since):
+    """The first question that the server asked since a time, with the
+    app's answer once it gave one, or None: the binary reads the traffic."""
+    return json.loads(subprocess.run(["clienttests", "question", "-since", since], capture_output=True, text=True, check=True).stdout)
+
+
+def windows():
+    """The windows of the app in sight."""
+    return subprocess.run(["xdotool", "search", "--onlyvisible", "--class", "claude"], capture_output=True, text=True, check=False).stdout.split()
+
+
+def follow_question(path, step, sent_at, question, before, windows_before):
+    """After the message that has the model call: when the server asks the
+    person a question, whether the app shows it. The app asks in a window of
+    the system's, which is not in the accessibility tree, so the driver finds
+    no button in it (ADR-007). It can only close the window, as a person
+    does with the window's own close button, which the app answers with
+    decline. For another answer it says that it could not give it, and closes
+    the window all the same, because the app waits two minutes for an answer.
+    Keeps what it saw in path, for the record, and a picture beside it."""
+    def ended():
+        return subprocess.run(["clienttests", "wait", "-log", os.path.join(OUT, "model.jsonl"), "-done", str(before + 1), "-timeout", "0s"],
+                              capture_output=True, check=False).returncode == 0
+
+    def wait(check, seconds):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            found = check()
+            if found:
+                return found
+            time.sleep(0.3)
+        return None
+
+    def asks_or_ends():
+        # The Code tab asks before a tool's first call: Always allow.
+        approve = find(Spec.of(layout()["approve"]))
+        if approve is not None:
+            act(approve)
+        return asked_question(sent_at) or ended()
+
+    def opened():
+        return [w for w in windows() if w not in windows_before]
+
+    seen = {"step": step, "time": sent_at, "shown": False}
+    wait(asks_or_ends, 90)
+    if asked_question(sent_at):
+        wait(lambda: opened() or asked_question(sent_at)["answer"] or ended(), 30)
+        asking = opened()
+        if asking:
+            seen["shown"] = True
+            screenshot(path.removesuffix(".json") + ".png")
+            xdotool("windowactivate", "--sync", asking[-1])
+            xdotool("key", "alt+F4")  # the window manager's own way to close a window
+            if question["answer"] == "decline":
+                seen["chose"] = "decline"
+            else:
+                seen["why"] = "the app asks in a window of the system's, whose buttons are not in the accessibility tree, so the driver closed it"
+            wait(lambda: asked_question(sent_at)["answer"] or ended(), 15)
+    with open(path, "w", encoding="utf-8") as out:
+        out.write(json.dumps(seen) + "\n")
+    return seen
+
+
 def evidence(stem):
     screenshot(stem + ".png")
     try:
@@ -1162,6 +1225,13 @@ def main(argv):
         path, step, pressed_at, before, choice, button, name, stem = args
         pictured = (stem, button, name, int(step)) if name else None
         print(json.dumps(follow_link(path, int(step), pressed_at, int(before), choice, pictured)))
+        return 0
+    if command == "question":
+        path, step, sent_at, wanted, before, windows_before = args
+        print(json.dumps(follow_question(path, int(step), sent_at, json.loads(wanted), int(before), set(windows_before.split()))))
+        return 0
+    if command == "windows":
+        print(*windows())
         return 0
     if command == "hold":
         hold(args[0])

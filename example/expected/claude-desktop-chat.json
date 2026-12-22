@@ -164,6 +164,146 @@
       "value": "Hello, Grace!"
     },
     {
+      "id": "sign.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__sign"
+    },
+    {
+      "id": "sign.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "sign.question.1",
+      "label": "Question answered: accept",
+      "status": "not here"
+    },
+    {
+      "id": "sign.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "other"
+    },
+    {
+      "id": "sign_decline.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__sign"
+    },
+    {
+      "id": "sign_decline.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "sign_decline.question.1",
+      "label": "Question answered: decline",
+      "status": "not here"
+    },
+    {
+      "id": "sign_decline.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "other"
+    },
+    {
+      "id": "sign_cancel.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__sign"
+    },
+    {
+      "id": "sign_cancel.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "sign_cancel.question.1",
+      "label": "Question answered: cancel",
+      "status": "not here"
+    },
+    {
+      "id": "sign_cancel.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "other"
+    },
+    {
+      "id": "sign_confirm.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__sign"
+    },
+    {
+      "id": "sign_confirm.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "sign_confirm.question.1",
+      "label": "Question answered: accept",
+      "status": "not here"
+    },
+    {
+      "id": "sign_confirm.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "other"
+    },
+    {
+      "id": "sign_url.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__sign"
+    },
+    {
+      "id": "sign_url.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "sign_url.question.1",
+      "label": "Question answered: accept",
+      "status": "untested",
+      "value": "asks the person"
+    },
+    {
+      "id": "sign_url.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "sign_url_decline.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__example__sign"
+    },
+    {
+      "id": "sign_url_decline.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "sign_url_decline.question.1",
+      "label": "Question answered: decline",
+      "status": "works",
+      "value": "asks the person, answers decline"
+    },
+    {
+      "id": "sign_url_decline.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
       "id": "widget_context.offered",
       "label": "Model is offered the tool",
       "status": "works",

@@ -145,6 +145,11 @@ try {
     for (const step of steps(scenario)) {
       if (step.say) {
         said++;
+        if (step.call?.question) {
+          const place = steps(scenario).indexOf(step) + 1;
+          fs.writeFileSync(path.join(OUT, `${scenario.name}-${SURFACE}.question-${place}.json`),
+            `${JSON.stringify({ step: place, time: new Date().toISOString(), shown: false, nobody: "claude -p runs without a person" })}\n`);
+        }
         const ran = await claude(step.say, sessions.at(-1), path.join(OUT, `${scenario.name}-${said}.jsonl`));
         if (ran.session && !sessions.includes(ran.session)) {
           if (sessions.length) notes.push(`--resume went on in a new session ${ran.session}`);

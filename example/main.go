@@ -127,6 +127,12 @@ func newServer() *mcp.Server {
 		return text(out.Greeting), out, nil
 	})
 
+	// sign asks the person first (sign.go).
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "sign",
+		Description: "Sign the guest book, once the person has said that they want to.",
+	}, sign)
+
 	server.AddResource(&mcp.Resource{
 		URI:         cardURI,
 		Name:        "greeting-card",

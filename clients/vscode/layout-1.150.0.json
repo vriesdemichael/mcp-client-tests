@@ -22,6 +22,12 @@
     "link-question": {"role": "dialog", "name": "~Do you want Code to open the external website"},
     "link-open": {"role": "button", "name": "Open", "within": "link-question"},
     "link-cancel": {"role": "button", "name": "Cancel", "within": "link-question"},
-    "turn": {"role": "listitem", "level": 2, "within": "conversation"}
+    "turn": {"role": "listitem", "level": 2, "within": "conversation"},
+    "question-form": {"role": "region", "name": "~^Chat question \\d+ of \\d+: "},
+    "question-page": {"role": "region", "name": "~^Chat question \\d+ of \\d+: {}$"},
+    "question-next": {"role": "button", "name": "Next", "within": "question-form"},
+    "question-accept": {"role": "button", "name": "~^(Submit|Accept|Open [^ ]+\\.[^ ]+)( \\(|$)"},
+    "question-decline": {"role": "button", "name": "Decline"},
+    "question-cancel": {"role": "button", "name": "~^(Skip all questions|Cancel)$"}
   }
 }

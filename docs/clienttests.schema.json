@@ -164,6 +164,23 @@
           "minLength": 1,
           "not": { "pattern": "^(SCRIPT|<|\\s)" },
           "description": "What the model answers after the tool's result, in place of Done."
+        },
+        "question": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["answer"],
+          "description": "What the person answers when the server asks a question during the call (an elicitation). The driver answers in the client's own form, and the record has a row for it.",
+          "properties": {
+            "answer": {
+              "enum": ["accept", "decline", "cancel"],
+              "description": "The answer that the driver gives."
+            },
+            "values": {
+              "type": "object",
+              "additionalProperties": { "type": ["string", "number", "boolean"] },
+              "description": "What the driver fills in before it accepts, by the name of the form's property."
+            }
+          }
         }
       }
     },

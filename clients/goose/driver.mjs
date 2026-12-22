@@ -8,6 +8,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { followQuestion } from "../ask/question.mjs";
 import { followLink, openedCount } from "../open/link.mjs";
 
 const CT = "/usr/local/bin/clienttests";
@@ -462,6 +463,25 @@ try {
           const done = doneCount();
           since = new Date().toISOString();
           await send(page, scripted.say);
+          const question = scripted.call?.question;
+          if (question) {
+            const place = scenario.steps.indexOf(scripted);
+            await followQuestion({
+              file: `/out/${scenario.name}-${SURFACE}.question-${place + 1}.json`, step: place + 1, time: since, question,
+              ended: () => doneCount() > done,
+              // Goose's form has no button that declines or cancels.
+              choices: { accept: find(page, "question-accept").filter({ visible: true }).last() },
+              // Goose names a value by its property, and marks one that must be given.
+              fill: async (fields) => {
+                for (const field of fields) {
+                  const named = new RegExp(`^${field.name}\\*?$`);
+                  if (field.type === "boolean") await page.getByRole("checkbox", { name: named }).last().setChecked(field.value);
+                  else await page.getByRole("textbox", { name: named }).last().fill(String(field.value));
+                }
+              },
+              picture: () => page.screenshot({ path: `/out/${scenario.name}-${SURFACE}.question-${place + 1}.png`, scale: "css" }),
+            });
+          }
           try {
             await waitFor(["-log", "/out/model.jsonl", "-done", String(done + 1), "-timeout", "90s"]);
           } catch {

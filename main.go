@@ -77,6 +77,8 @@ func main() {
 		err = runScenarios(os.Args[2:])
 	case "check":
 		err = runCheck(os.Args[2:])
+	case "question":
+		err = runQuestion(os.Args[2:])
 	case "opened":
 		err = runOpened(os.Args[2:])
 	case "account":

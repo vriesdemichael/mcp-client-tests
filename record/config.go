@@ -84,7 +84,8 @@ type Step struct {
 	// Call has the scripted model call a tool. LoadConfig writes what the
 	// driver types for it in Say: the call's own say, or else the script a
 	// say step would give. It keeps a call that gives a say or an answer,
-	// because the scripted model reads them from it.
+	// because the scripted model reads them from it, and one that gives a
+	// question, because the drivers do.
 	Call *Call `json:"call,omitempty"`
 	// Say is a message, a script, answered before the next step.
 	Say string `json:"say,omitempty"`
@@ -107,10 +108,14 @@ type Call struct {
 	// Answer, when given, is what the model answers after the tool's result,
 	// in place of Done.
 	Answer string `json:"answer,omitempty"`
+	// Question, when given, is what the person answers when the server asks a
+	// question during the call.
+	Question *Question `json:"question,omitempty"`
 }
 
-// worded reports whether the call gives words of its own.
-func (c Call) worded() bool { return c.Say != "" || c.Answer != "" }
+// worded reports whether the call gives more than its script: words of its
+// own, or the answer to a question.
+func (c Call) worded() bool { return c.Say != "" || c.Answer != "" || c.Question != nil }
 
 // filled reports whether s is a call that LoadConfig has written the say of,
 // as the driver's config has it.
@@ -599,6 +604,11 @@ func (c Call) problem() string {
 	}
 	if problem := wordsProblem(c.Answer); problem != "" {
 		return "answer: " + problem
+	}
+	if c.Question != nil {
+		if problem := c.Question.problem(); problem != "" {
+			return "question: " + problem
+		}
 	}
 	if len(c.Arguments) == 0 {
 		return ""
