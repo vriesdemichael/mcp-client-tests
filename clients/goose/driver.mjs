@@ -8,6 +8,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { followLink, openedCount } from "../open/link.mjs";
 
 const CT = "/usr/local/bin/clienttests";
 const config = JSON.parse(fs.readFileSync("/opt/clienttests/clienttests.json", "utf8"));
@@ -469,14 +470,25 @@ try {
         } else if (scripted.press) {
           since = new Date().toISOString();
           const windowsBefore = new Set(windows());
+          const openedBefore = openedCount();
           try {
             await press(page, scripted.press, framesBefore);
           } catch (error) {
             status = "failed";
             throw error;
           }
-          if (scripted.press.picture) {
-            await pressPicture(page, windowsBefore, scripted.press, `/out/${scenario.name}-${SURFACE}.picture-${scripted.press.picture}`, scenario.steps.indexOf(scripted));
+          const place = scenario.steps.indexOf(scripted);
+          const picture = scripted.press.picture && (() =>
+            pressPicture(page, windowsBefore, scripted.press, `/out/${scenario.name}-${SURFACE}.picture-${scripted.press.picture}`, place));
+          if (scripted.press.link) {
+            // Goose does not ask before it opens a link.
+            const seen = await followLink({
+              file: `/out/${scenario.name}-${SURFACE}.link-${place + 1}.json`, step: place + 1, time: since,
+              before: openedBefore, choice: scripted.press.link, picture,
+            });
+            log(`link ${scripted.press.button}: ${JSON.stringify(seen)}`);
+          } else if (picture) {
+            await picture();
           }
         } else if (scripted.await_view_call) {
           const awaited = scripted.await_view_call;

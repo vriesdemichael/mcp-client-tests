@@ -72,6 +72,11 @@ RUN useradd -m tester && mkdir -p /home/tester/work && chown tester /home/tester
 COPY .github/tool-versions.env /harness/tool-versions.env
 COPY --from=harness /clienttests /usr/local/bin/clienttests
 COPY clients /harness
+# The system's browser, which keeps the address a client hands it (clients/open):
+# by xdg-open, and as the default application for clients that ask the desktop.
+RUN install -m 755 /harness/open/xdg-open /usr/local/bin/xdg-open \
+ && install -m 755 /harness/open/xdg-open /usr/bin/xdg-open \
+ && install -m 644 /harness/open/clienttests-open.desktop /harness/open/mimeapps.list /usr/share/applications/
 WORKDIR /harness
 VOLUME /cache
 ENTRYPOINT ["clienttests", "fetch", "-drive"]

@@ -99,8 +99,9 @@ func madeChecks(t *testing.T) []string {
 			if name, ok := literal(node.Args[0]); ok {
 				keep(documentedID(name, true))
 			} else if sum, ok := node.Args[0].(*ast.BinaryExpr); ok {
-				if prefix, ok := literal(sum.X); ok && prefix == "expect." {
-					keep(documentedID("expect.<path>", true))
+				prefix, _ := literal(sum.X)
+				if rest, ok := map[string]string{"expect.": "<path>", "link.": "<n>"}[prefix]; ok {
+					keep(documentedID(prefix+rest, true))
 				}
 			}
 		case *ast.CompositeLit:

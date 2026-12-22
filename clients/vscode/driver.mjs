@@ -7,6 +7,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { followLink, openedCount } from "../open/link.mjs";
 
 const CT = "/usr/local/bin/clienttests";
 const config = JSON.parse(fs.readFileSync("/opt/clienttests/clienttests.json", "utf8"));
@@ -126,6 +127,10 @@ fs.writeFileSync(path.join(user, "settings.json"), JSON.stringify({
   // Screen reader optimized mode: without it an editor, the chat's input
   // too, tells the accessibility tree only that it is not accessible.
   "editor.accessibilitySupport": "on",
+  // VS Code draws its questions, such as whether to open a link, in its own
+  // window, where the driver can answer them. Left to the system, as it is
+  // on a desktop, a question is a window of the system's.
+  "window.dialogStyle": "custom",
   "chat.mcp.discovery.enabled": { "claude-desktop": false, "copilot": false, "windsurf": false, "cursor-global": false, "cursor-workspace": false },
 }));
 // The server under test: `clienttests serve` for a stdio server, or the
@@ -666,14 +671,25 @@ try {
           } else if (scripted.press) {
             since = new Date().toISOString();
             const windowsBefore = new Set(browser.contexts().flatMap((c) => c.pages()));
+            const openedBefore = openedCount();
             try {
               await press(p, scripted.press, framesBefore);
             } catch (error) {
               status = "failed";
               throw error;
             }
-            if (scripted.press.picture) {
-              await pressPicture(p, windowsBefore, scripted.press, `/out/${scenario.name}-${surface}.picture-${scripted.press.picture}`, scenario.steps.indexOf(scripted));
+            const place = scenario.steps.indexOf(scripted);
+            const picture = scripted.press.picture && (() =>
+              pressPicture(p, windowsBefore, scripted.press, `/out/${scenario.name}-${surface}.picture-${scripted.press.picture}`, place));
+            if (scripted.press.link) {
+              const seen = await followLink({
+                file: `/out/${scenario.name}-${surface}.link-${place + 1}.json`, step: place + 1, time: since, before: openedBefore,
+                choice: scripted.press.link, dialog: find(p, "link-question").first(),
+                choices: { open: find(p, "link-open").first(), cancel: find(p, "link-cancel").first() }, picture,
+              });
+              log(`link ${scripted.press.button}: ${JSON.stringify(seen)}`);
+            } else if (picture) {
+              await picture();
             }
           } else if (scripted.await_view_call) {
             const awaited = scripted.await_view_call;

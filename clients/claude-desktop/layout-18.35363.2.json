@@ -8,6 +8,9 @@
   },
   "approve": {"role": "push button", "name": "~^Always allow"},
   "view-image": {"turn": {"role": "article", "name": "~"}, "within": [{"role": "panel", "name": "Chat messages"}, {"role": "landmark", "name": "Primary pane"}]},
+  "link-question": {"role": "alert", "name": "Open external link"},
+  "link-open": {"role": "push button", "name": "Open link"},
+  "link-cancel": {"role": "push button", "name": "Cancel"},
   "sequences": {
     "start": [
       {"name": "get past the welcome",

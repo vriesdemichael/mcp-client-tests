@@ -172,6 +172,10 @@ type Press struct {
 	// the driver takes once the press has had its effect:
 	// <scenario>-<surface>.picture-<name>.png.
 	Picture string `json:"picture,omitempty"`
+	// Link, when given, says that the press opens a link, and what the
+	// driver chooses when the client asks the person about it first: LinkOpen
+	// or LinkCancel.
+	Link string `json:"link,omitempty"`
 }
 
 // ViewCall is a tool a view calls, with an argument that marks the call.
@@ -476,6 +480,9 @@ func (s Scenario) problems(where string) []string {
 		case step.Press != nil:
 			if step.Press.Button == "" {
 				add("step %d, press: button missing. Give the button's name, as a screen reader reads it.", i+1)
+			}
+			if link := step.Press.Link; link != "" && link != LinkOpen && link != LinkCancel {
+				add("step %d, press: link: %q is neither open nor cancel. Give what the driver chooses when the client asks before it opens the link.", i+1, link)
 			}
 			if problem := pictureProblem(step.Press.Picture, pictures, i); problem != "" {
 				add("step %d, press: picture: %s", i+1, problem)

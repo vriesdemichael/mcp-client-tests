@@ -27,6 +27,7 @@
 //	clienttests serve                            (the server under test, under the tap, as the config says; or the client's end of the relay)
 //	clienttests scenarios                        (the scenarios' messages, one a line, for shell drivers)
 //	clienttests account init|add ...             (the driver's account of what ran when)
+//	clienttests opened ADDRESS                   (what a client opens outside its window, in place of the system's opener)
 //
 // It imports nothing of the server it tests: a repository gives it a config
 // (clienttests.json) with the server's name, how to start it, and the
@@ -51,7 +52,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: clienttests check|client|fetch|host|serve|verify|stability|matrix|report|pins|drift|compat|images|release|run|record|model|tap|wait|scenarios|account ...")
+		fmt.Fprintln(os.Stderr, "usage: clienttests check|client|fetch|host|serve|verify|stability|matrix|report|pins|drift|compat|images|release|run|record|model|tap|wait|scenarios|account|opened ...")
 		os.Exit(2)
 	}
 	var err error
@@ -76,6 +77,8 @@ func main() {
 		err = runScenarios(os.Args[2:])
 	case "check":
 		err = runCheck(os.Args[2:])
+	case "opened":
+		err = runOpened(os.Args[2:])
 	case "account":
 		err = runAccount(os.Args[2:])
 	case "run":

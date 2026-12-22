@@ -68,6 +68,8 @@ const META_KEY = "mcp-client-tests/probe";
 const PROTOCOL_VERSION = "2026-01-26";
 const CONNECT_TIMEOUT_MS = 10000;
 const CHECK_TIMEOUT_MS = 8000;
+// A host may ask the person before it opens a link, and answers once they chose.
+const LINK_TIMEOUT_MS = 60000;
 const LADDER_TIMEOUT_MS = 20000;
 const RESULT_WAIT_MS = 8000;
 const SETTLE_MS = 800;
@@ -582,7 +584,7 @@ async function displayMode(mode) {
 
 async function openLink(scheme) {
   try {
-    const answer = await tried("ui/open-link", { url: scheme + ":" + LINK_PATH });
+    const answer = await tried("ui/open-link", { url: scheme + ":" + LINK_PATH }, LINK_TIMEOUT_MS);
     return answer.isError ? row("not here", scheme, "the host refused it") : row("works", scheme, "", ["links/open-external"]);
   } catch (error) {
     return Object.assign(row("not here", scheme, why(error, "ui/open-link")), error.code !== undefined ? { error_code: error.code } : {});

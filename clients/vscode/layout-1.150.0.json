@@ -19,6 +19,9 @@
     "side-panel": {"role": "button", "name": "~^Toggle Side Panel\\b"},
     "conversation": {"role": "list", "name": "Chat"},
     "view-call": {"role": "button", "name": "~ – {} \\(MCP Server\\)$", "within": "conversation"},
+    "link-question": {"role": "dialog", "name": "~Do you want Code to open the external website"},
+    "link-open": {"role": "button", "name": "Open", "within": "link-question"},
+    "link-cancel": {"role": "button", "name": "Cancel", "within": "link-question"},
     "turn": {"role": "listitem", "level": 2, "within": "conversation"}
   }
 }

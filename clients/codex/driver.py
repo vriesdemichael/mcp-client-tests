@@ -694,6 +694,40 @@ def external_opens():
         return 0
 
 
+def opened_count():
+    """How many addresses the app has handed the system to open: the
+    container's stand-in for a browser keeps them (clients/open)."""
+    try:
+        with open("/out/opened.jsonl", encoding="utf-8") as opened:
+            return sum(1 for line in opened if line.strip())
+    except OSError:
+        return 0
+
+
+def follow_link(path, step, pressed_at, before, targets_before, picture):
+    """After the press of a link: waits until the app has handed the system
+    the address or opened it in its own browser, a panel beside the
+    conversation, takes the press's picture, and keeps what it saw in path,
+    for the record. This app does not ask the person before it opens a
+    link, so there is nothing to choose."""
+    def panel():
+        targets = json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))
+        return next((t["url"] for t in targets if t["id"] not in targets_before and t["url"].startswith("http")), "")
+
+    seen = {"step": step, "time": pressed_at, "asked": False}
+    deadline = time.time() + 15
+    while time.time() < deadline and opened_count() <= before:
+        shown = panel()
+        if shown:
+            seen["shown"] = shown
+            break
+        time.sleep(0.1)
+    if picture:
+        picture()
+    with open(path, "w", encoding="utf-8") as out:
+        out.write(json.dumps(seen) + "\n")
+
+
 def press_picture(page, windows_before, targets_before, externals_before, windows, pressed, stem, step):
     """Keeps a picture of the app's window once a press has had its effect:
     stem.png, the whole window at device pixels, and stem.json, the press's
@@ -732,10 +766,9 @@ def press_picture(page, windows_before, targets_before, externals_before, window
                 if said.startswith("written"):
                     said += "; the conversation scrolled to its end"
         if handed and said.startswith("written"):
-            # The app's log says it gave a link to the system's own browser,
-            # which shows outside the app's window, and which the container
-            # does not have.
-            said += "; the app handed the link to the system's browser, outside its window"
+            # The app's log says it opened a link outside its window, where
+            # this picture does not reach.
+            said += "; the app's log says it opened the link outside its window"
     except Exception as error:  # noqa: BLE001 - the picture is for people
         said = "no picture: " + (str(error).splitlines()[0] if str(error) else type(error).__name__)
     with open(stem + ".json", "w") as out:
@@ -939,15 +972,22 @@ default_tools_approval_mode = "approve"
                             windows_before = set(windows())
                             pages_before = {t["id"] for t in json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))}
                             externals_before = external_opens()
+                            opened_before = opened_count()
                             try:
                                 press(scripted["press"], targets_before)
                             except RuntimeError:
                                 status = "failed"
                                 raise
-                            if scripted["press"].get("picture"):
-                                press_picture(page, windows_before, pages_before, externals_before, windows, scripted["press"],
-                                              f"/out/{scenario['name']}-chat.picture-{scripted['press']['picture']}",
-                                              scenario["steps"].index(scripted))
+                            place = scenario["steps"].index(scripted)
+
+                            def picture(pressed=scripted["press"], place=place, before=(windows_before, pages_before, externals_before)):
+                                press_picture(page, *before, windows, pressed,
+                                              f"/out/{scenario['name']}-chat.picture-{pressed['picture']}", place)
+                            pictured = picture if scripted["press"].get("picture") else None
+                            if scripted["press"].get("link"):
+                                follow_link(f"/out/{scenario['name']}-chat.link-{place + 1}.json", place + 1, since, opened_before, pages_before, pictured)
+                            elif pictured:
+                                pictured()
                         elif scripted.get("await_view_call"):
                             awaited = scripted["await_view_call"]
                             waited = subprocess.run([CT, "wait", "-view-call", awaited["tool"], "-argument", awaited.get("argument", ""),

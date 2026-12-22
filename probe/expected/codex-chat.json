@@ -317,6 +317,59 @@
       "value": "sent"
     },
     {
+      "id": "probe_link_cancel.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "exec (code mode)"
+    },
+    {
+      "id": "probe_link_cancel.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_link_cancel.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "whole result"
+    },
+    {
+      "id": "probe_link_cancel.view_read",
+      "label": "Client reads the view's page",
+      "status": "works",
+      "value": "ui://probe/page.html"
+    },
+    {
+      "id": "probe_link_cancel.view_drew",
+      "label": "View draws",
+      "status": "works",
+      "value": "mcp-client-tests probe"
+    },
+    {
+      "id": "probe_link_cancel.view_fits",
+      "label": "View fits the width in sight",
+      "status": "works"
+    },
+    {
+      "id": "probe_link_cancel.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "works",
+      "value": "probe_echo, probe_meta, probe_model_only, probe_report"
+    },
+    {
+      "id": "probe_link_cancel.link.1",
+      "label": "Link opens: Open a link, the server's scheme",
+      "status": "fails",
+      "value": "does not ask, opens nothing"
+    },
+    {
+      "id": "host.press.link_own_scheme",
+      "label": "A view's link opens, the server's scheme",
+      "status": "works",
+      "value": "http"
+    },
+    {
       "id": "probe_links.offered",
       "label": "Model is offered the tool",
       "status": "works",
@@ -358,16 +411,22 @@
       "value": "probe_echo, probe_meta, probe_report"
     },
     {
+      "id": "probe_links.link.1",
+      "label": "Link opens: Open a link, the server's scheme",
+      "status": "fails",
+      "value": "does not ask, opens nothing"
+    },
+    {
+      "id": "probe_links.link.2",
+      "label": "Link opens: Open a link, the other scheme",
+      "status": "works",
+      "value": "does not ask, opens https://example.com/?mcp-client-tests-probe in the client itself"
+    },
+    {
       "id": "probe_links.expect.arguments.label",
       "label": "probe gives back its arguments",
       "status": "works",
       "value": "links"
-    },
-    {
-      "id": "host.press.link_own_scheme",
-      "label": "A view's link opens, the server's scheme",
-      "status": "works",
-      "value": "http"
     },
     {
       "id": "host.press.link_other_scheme",
