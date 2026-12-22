@@ -15,6 +15,7 @@ const CT = "/usr/local/bin/clienttests";
 const HERE = "/harness/claude-code";
 const OUT = "/out";
 const SURFACE = "terminal";
+const PIECE = 200; // characters of a message typed at once
 const NO_VIEW = "the terminal draws no view";
 // What a person types for a yes-or-no field, and what the form then shows.
 const BOOLEAN = { true: { key: "y", shown: "Yes" }, false: { key: "n", shown: "No" } };
@@ -78,6 +79,14 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
     return new LayoutDrift(`layout drift at: ${what} in ${SURFACE}: the screen is in drift-${SURFACE}.txt`);
   };
 
+  // keep is calibrate mode's: the screen's text at each step.
+  let kept = 0;
+  const keep = (step) => {
+    if (process.env.DRIVE !== "calibrate") return;
+    fs.mkdirSync(`${OUT}/calibrate`, { recursive: true });
+    fs.writeFileSync(`${OUT}/calibrate/${String(++kept).padStart(3, "0")}-${step}.txt`, `${screen().join("\n")}\n`);
+  };
+
   // answer types what a first-run question is answered with, and sends it once
   // the question's line holds it. A question that was given a key as it came up
   // takes no letter after it, until Enter has it ask again.
@@ -101,19 +110,31 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
       const now = (await until(() => ready() || asked(), 30_000)) || undefined;
       if (now === true) break;
       if (!now || i === 20) throw drift(now ? `the question of the ${now.name}` : "the message box");
+      keep(now.name.replaceAll(" ", "-"));
       await answer(now);
       await until(() => asked()?.name !== now.name, 2_000);
     }
+    keep("ready");
     // The CLI takes a message before it has the server's tools.
     await waitFor("-method", "tools/list", "-since", since, "-timeout", "60s");
     await waitFor("-quiet", "1s", "-timeout", "30s");
   }
 
-  // send types a message and sends it once the message box holds its end.
+  // box is what the message box and the lines below it hold, without white
+  // space, because the CLI breaks a long message over lines.
+  const box = () => {
+    const lines = screen();
+    return lines.slice(lines.findLastIndex((line) => targets.box.test(line))).join("").replace(/\s/g, "");
+  };
+  // send types a message in pieces, each once the box holds the one before it,
+  // because the CLI takes a long text that comes at once as a pasted file.
   async function send(text) {
-    const end = text.slice(-20);
-    type(text);
-    if (!(await until(() => screen().at(-1)?.includes(end), 10_000))) throw drift("the typed message");
+    for (let at = 0; at < text.length; at += PIECE) {
+      type(text.slice(at, at + PIECE));
+      const typed = text.slice(0, at + PIECE).replace(/\s/g, "");
+      if (!(await until(() => box().includes(typed), 10_000))) throw drift("the typed message");
+    }
+    keep("typed");
     key("Enter");
   }
 
@@ -194,7 +215,10 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
               choices: { accept: url, decline: button("decline"), cancel: escape },
               after: { accept: [button("opened")] },
               fill,
-              picture: async () => fs.writeFileSync(`${file}.txt`, `${screen().join("\n")}\n`),
+              picture: async () => {
+                fs.writeFileSync(`${file}.txt`, `${screen().join("\n")}\n`);
+                keep("question");
+              },
             });
           }
           try {
@@ -218,6 +242,7 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
       status = "timeout";
       notes.push(error.message.split("\n")[0].slice(0, 300));
     } finally {
+      keep("end");
       fs.writeFileSync(`${OUT}/${scenario.name}-${SURFACE}.screen.txt`, `${screen().join("\n")}\n`);
       try {
         tmux("kill-session", "-t", SURFACE);
