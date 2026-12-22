@@ -15,7 +15,16 @@ Each [release](https://github.com/vriesdemichael/mcp-client-tests/releases/lates
 | Linux, Intel or AMD | [`mcp-client-tests-probe-linux-amd64.mcpb`](https://github.com/vriesdemichael/mcp-client-tests/releases/latest/download/mcp-client-tests-probe-linux-amd64.mcpb) |
 | Linux, ARM | [`mcp-client-tests-probe-linux-arm64.mcpb`](https://github.com/vriesdemichael/mcp-client-tests/releases/latest/download/mcp-client-tests-probe-linux-arm64.mcpb) |
 
-In Claude Desktop, open the file, or drag it into Settings > Extensions. Claude Desktop shows what the bundle is and asks for one setting, the **Reports folder**: the folder where the client check saves its report. The probe starts once that folder is chosen.
+In Claude Desktop:
+
+1. Go to **Settings > Desktop app** and click **Manage** next to **Extensions**. In an older version, go to **Settings > Extensions**.
+2. Click **Advanced settings**, and under **Extension Developer** click **Install Extension…**.
+3. Choose the `.mcpb` file.
+4. Choose a **Reports folder**, the folder where the client check saves its report. The probe starts once that folder is chosen.
+
+The page **Plugins**, which takes `.zip`, `.plugin`, `.skill` and `.md` files, does not install bundles. On a Team or Enterprise plan an administrator can limit which extensions you install. [Anthropic's article on local MCP servers](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop) has the same steps.
+
+On Windows, the dialog that asks you to save the folder can show small boxes with `FSI`, `LRI` and `PDI` around the names. Claude Desktop puts those invisible characters there itself, and they change nothing.
 
 The bundles are not signed. To check a download, compare it with `mcp-client-tests-probe.sha256`, which the release holds too:
 
