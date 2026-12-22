@@ -138,6 +138,61 @@
       "status": "not here"
     },
     {
+      "id": "probe_link_cancel.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe"
+    },
+    {
+      "id": "probe_link_cancel.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_link_cancel.answered",
+      "label": "Conversation finishes",
+      "status": "not here",
+      "value": "failed"
+    },
+    {
+      "id": "probe_link_cancel.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe_link_cancel.view_read",
+      "label": "Client reads the view's page",
+      "status": "not here",
+      "value": "ui://probe/page.html"
+    },
+    {
+      "id": "probe_link_cancel.view_drew",
+      "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.link.1",
+      "label": "Link opens: Open a link, the server's scheme",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.page_report",
+      "label": "View's report reaches the server",
+      "status": "not here"
+    },
+    {
       "id": "probe_links.offered",
       "label": "Model is offered the tool",
       "status": "works",
@@ -180,6 +235,16 @@
     {
       "id": "probe_links.view_calls",
       "label": "View's own calls reach the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.link.1",
+      "label": "Link opens: Open a link, the server's scheme",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.link.2",
+      "label": "Link opens: Open a link, the other scheme",
       "status": "not here"
     },
     {

@@ -824,6 +824,55 @@ def picture(stem, button, name, step):
     return said
 
 
+def opened_count():
+    """How many addresses the app has handed the system to open: the
+    container's xdg-open keeps them (clients/open)."""
+    try:
+        with open(os.path.join(OUT, "opened.jsonl"), encoding="utf-8") as f:
+            return sum(1 for line in f if line.strip())
+    except OSError:
+        return 0
+
+
+def follow_link(path, step, pressed_at, before, choice, pictured):
+    """After the press of a link: whether the app asks the person first, the
+    picture of the press once it has asked or opened the link (pictured is
+    picture's arguments, or none), and the choice, open or cancel, made in
+    the app's question. Keeps what it saw in path, for the record."""
+    question = Spec.of(layout()["link-question"])
+
+    def wait(check, seconds):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if check():
+                return True
+            time.sleep(0.2)
+        return False
+
+    wait(lambda: find(question) is not None or opened_count() > before, 15)
+    asked = find(question)
+    seen = {"step": step, "time": pressed_at, "asked": asked is not None}
+    if pictured:
+        print("picture", pictured[2] + ":", picture(*pictured), file=sys.stderr)
+    if asked is not None:
+        spec = Spec.of(layout()["link-" + choice])
+        try:
+            button = find(spec, asked)
+            if button is None:
+                raise RuntimeError(f"{spec} not found")
+            act(button)
+            seen["chose"] = choice
+            if not wait(lambda: find(question) is None, 10):
+                seen["why"] = f"the app's question stayed after {choice}"
+            if choice == "open":
+                wait(lambda: opened_count() > before, 10)
+        except Exception as error:  # noqa: BLE001 - the record says it was not chosen
+            seen["why"] = f"the driver could not choose {choice}: {error}"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(json.dumps(seen) + "\n")
+    return seen
+
+
 def evidence(stem):
     screenshot(stem + ".png")
     try:
@@ -1105,6 +1154,14 @@ def main(argv):
         return 0
     if command == "picture":
         print(picture(args[0], args[1], args[2], int(args[3])))
+        return 0
+    if command == "opened":
+        print(opened_count())
+        return 0
+    if command == "link":
+        path, step, pressed_at, before, choice, button, name, stem = args
+        pictured = (stem, button, name, int(step)) if name else None
+        print(json.dumps(follow_link(path, int(step), pressed_at, int(before), choice, pictured)))
         return 0
     if command == "hold":
         hold(args[0])

@@ -97,6 +97,11 @@ type Run struct {
 	// Fits is what the driver measured of the last view's width in each
 	// scenario, by "<scenario>-<surface>".
 	Fits map[string]ViewFit
+	// Links are the presses of links in each scenario, by
+	// "<scenario>-<surface>", and Opened the addresses that the client handed
+	// the system to open.
+	Links  map[string][]LinkPress
+	Opened []Opened
 	// Composer is what a driver found waiting in the client's composer.
 	Composer []ComposerEntry
 }
@@ -137,6 +142,12 @@ func LoadRun(dir string) (Run, error) {
 			return run, fmt.Errorf("%s: %w", filepath.Base(path), err)
 		}
 		run.Fits[strings.TrimSuffix(filepath.Base(path), ".view-fit.json")] = fit
+	}
+	if run.Links, err = readLinks(dir); err != nil {
+		return run, err
+	}
+	if err := readLines(filepath.Join(dir, OpenedFile), &run.Opened); err != nil {
+		return run, err
 	}
 	if err := readLines(filepath.Join(dir, "composer.jsonl"), &run.Composer); err != nil {
 		return run, err
@@ -595,6 +606,20 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		default:
 			add("view_calls", "View's own calls reach the server", Works, toolNames(viewCalls), callCount(viewCalls))
 		}
+	}
+
+	// Each press of a link.
+	link := 0
+	for i, step := range scenario.Steps {
+		if step.Press == nil || step.Press.Link == "" {
+			continue
+		}
+		link++
+		status, value, note := NotHere, "", "the client never read a view's page"
+		if readsViews {
+			status, value, note = linkRow(scenario.Name+"-"+ran.Surface, i+1, step.Press.Link, run.Links, run.Opened)
+		}
+		add("link."+strconv.Itoa(link), "Link opens: "+step.Press.Button, status, value, note)
 	}
 
 	// What the scenario expects of the result.

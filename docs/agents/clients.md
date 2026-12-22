@@ -118,11 +118,22 @@ The driver takes it inside the scenario, right after the press and before the ne
 
 Codex shows what a press adds to the conversation, such as a view's message, below the view, and draws a button to scroll down instead of scrolling to it. So when the conversation holds more below what is in sight, Codex's driver scrolls it to its end, as a person who presses that button, waits again until the window stops changing, and says `the conversation scrolled to its end`.
 
-Codex opens an `https` link in a browser beside the conversation, which the picture shows. It hands an `http` link to the system's own browser instead, and its log says `openExternal`; that browser shows outside the app's window, and the container has none. The picture then shows the window without the link, and the driver says `the app handed the link to the system's browser, outside its window`.
-
-Goose hands an `http` or `https` link to the system's own browser without asking. The container has none, so the picture shows the window without the link.
+A link that a client hands the system's browser shows outside the client's window, so the picture shows the window without it. The picture of a press with a `link` is taken once the client has asked the person, and shows the question, or once it has opened the link.
 
 When the window is still changing after 15 seconds, the driver keeps the last screenshot and says so. The next step, such as an `await_view_call` for what the press made the view call, then waits as it always does, so the record does not depend on the picture. A picture that cannot be taken costs only the picture.
+
+## Links
+
+A press step with a `link` ([scenarios.md](scenarios.md#press)) opens a link through the host. The driver waits up to 15 seconds for the client to ask the person, or to open the link, and answers the question as the step says. The container has no browser: a stand-in takes the browser's place, as `xdg-open` and as the desktop's default application, and keeps each address a client hands it in `opened.jsonl`.
+
+| Client | Asks first | Opens the link in |
+|---|---|---|
+| VS Code | yes, in a dialog: `Do you want Code to open the external website?`, with `Open`, `Copy`, `Configure Trusted Domains` and `Cancel` | the system's browser |
+| Codex | no | a browser of its own beside the conversation for `https`; for `http`, nothing the container sees: it answers the view that the link opened, and its log says `openExternal`, but no address reaches the system |
+| Claude Desktop | yes, in a dialog: `Open external link`, with `Open link` and `Cancel` | the system's browser. The Code tab asks only about an `https` link; it refuses an `http` one, and tells the view so |
+| Goose | no | the system's browser |
+
+VS Code runs with `window.dialogStyle` set to `custom`, so that it draws its questions in its own window, where the driver can answer them. On a desktop its questions are windows of the system's, unless a person changes that setting.
 
 The driver writes `<scenario>-<surface>.picture-<name>.json` beside it, and prints a line `picture <name>: written`, `picture <name>: written; <note>` or `picture <name>: no picture: <why>`. The report shows the pictures under the view's image, each named by its button and its picture's name.
 

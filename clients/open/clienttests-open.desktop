@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=mcp-client-tests
+Comment=Keeps the address of a link that a client opens in the system's browser
+Exec=/usr/local/bin/clienttests opened %u
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
+Terminal=false

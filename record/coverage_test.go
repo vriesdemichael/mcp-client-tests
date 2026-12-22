@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -15,6 +16,7 @@ import (
 // change to how the record makes a check is measured in a real client. A
 // check that no client run can make is listed here instead, with the reason.
 var notInAnyExpectedFile = map[string]string{
+	"<scenario>.ran":                "made only when a scenario has a need that the run does not have, and no scenario of the two folders has one",
 	"<scenario>.client_tool.called": "made only when the model is offered the client's tool and does not call it, and the scripted model always calls it",
 	"host.press.window_open":        "only a person sees whether a page opened: window.open gives back a window where nothing opened, and a window that opens takes the focus from the client the driver drives",
 	"host.press.plain_link":         "only a person sees whether a plain link opened a page",
@@ -57,7 +59,7 @@ func expectedIDs(t *testing.T) []string {
 
 // holds is whether an expected check's id is the documented id: for a
 // scenario's check, <scenario>.<name>, any scenario's name, which holds no
-// dot, in front of the name, and any path for <path>.
+// dot, in front of the name, any path for <path>, and any number for <n>.
 func holds(documented, id string) bool {
 	rest, inScenario := strings.CutPrefix(documented, "<scenario>.")
 	if !inScenario {
@@ -69,6 +71,11 @@ func holds(documented, id string) bool {
 	}
 	if prefix, ok := strings.CutSuffix(rest, "<path>"); ok {
 		return strings.HasPrefix(name, prefix) && len(name) > len(prefix)
+	}
+	if prefix, ok := strings.CutSuffix(rest, "<n>"); ok {
+		number, ok := strings.CutPrefix(name, prefix)
+		_, err := strconv.Atoi(number)
+		return ok && err == nil
 	}
 	return name == rest
 }
@@ -105,6 +112,8 @@ func TestHoldsMatchesAScenariosCheckByItsName(t *testing.T) {
 		{"<scenario>.client_tool.offered", "add.offered", false},
 		{"<scenario>.expect.<path>", "add.expect.sum", true},
 		{"<scenario>.expect.<path>", "add.offered", false},
+		{"<scenario>.link.<n>", "probe_links.link.2", true},
+		{"<scenario>.link.<n>", "probe_links.link.two", false},
 		{"<scenario>.report", "host.report", false},
 		{"host.report", "host.report", true},
 		{"host.press.message", "host.press.message_draft", false},

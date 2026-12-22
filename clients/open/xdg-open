@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for the system's opener, which the container does not have: a
+# client hands it the address of a link that it opens outside its own window.
+# The address goes in the run's folder, for the record.
+exec /usr/local/bin/clienttests opened "$@"

@@ -26,7 +26,8 @@ SERVER=$(node -e 'console.log(require("/opt/clienttests/clienttests.json").serve
 # The app, where clienttests fetch unpacked its .deb, and the version fetched.
 APP=$CLIENTTESTS_CLIENT_DIR/usr/lib/claude-desktop/claude-desktop
 VERSION=$CLIENTTESTS_CLIENT_VERSION
-TAB=$(printf '\t')
+# What divides a step's fields: no white space, so that read keeps an empty one.
+SEPARATOR=$(printf '\037')
 # SCALE device pixels to a CSS pixel, on a screen SCALE times 1400x2400, so
 # the window keeps its size in CSS pixels and a view's image is sharp. The
 # screen is taller than the window, so that the window can grow for the image
@@ -152,7 +153,7 @@ run_surface() {
   shot "02-$surface-ready"
   scenario=""
   step=0
-  while IFS="$TAB" read -r name kind first second third; do
+  while IFS="$SEPARATOR" read -r name kind first second third fourth; do
     if [ "$name" != "$scenario" ]; then
       if [ -n "$scenario" ]; then
         finish
@@ -169,11 +170,14 @@ run_surface() {
         ui note "$surface $scenario: say" "$first"
         ;;
       press)
-        since=$(now)
+        since=$(now); opened=$(ui opened)
         if pressed=$(ui press-in-view "$first" "$second"); then
           echo "pressed $first: $pressed" >&2
           # A picture of the window once the press has had its effect.
-          if [ -n "$third" ]; then
+          if [ -n "$fourth" ]; then
+            followed=$(ui link "/out/$scenario-$surface.link-$step.json" "$step" "$since" "$opened" "$fourth" "$first" "$third" "/out/$scenario-$surface.picture-$third")
+            echo "link $first: $followed" >&2
+          elif [ -n "$third" ]; then
             pictured=$(ui picture "/out/$scenario-$surface.picture-$third" "$first" "$third" "$step")
             echo "picture $third: $pictured" >&2
           fi

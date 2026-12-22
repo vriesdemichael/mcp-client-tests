@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -110,10 +111,10 @@ func mountedServerStarts(configPath, binary, envPath string, limit time.Duration
 }
 
 // runScenarios prints the scenarios' steps for a shell driver, one a line,
-// tab-separated:
+// its fields divided by the unit separator, 0x1f:
 //
 //	<scenario>	say	<message>
-//	<scenario>	press	<button>	<text of the view it is in, or empty>	<picture's name, or empty>
+//	<scenario>	press	<button>	<text of the view it is in, or empty>	<picture's name, or empty>	<open or cancel for a link, or empty>
 //	<scenario>	await	<tool the view calls>	<argument the call carries>
 func runScenarios(_ []string) error {
 	config, err := record.LoadConfig(configFile)
@@ -124,15 +125,37 @@ func runScenarios(_ []string) error {
 		for _, step := range scenario.Steps {
 			switch {
 			case step.Say != "":
-				fmt.Printf("%s\tsay\t%s\t\n", scenario.Name, step.Say)
+				fmt.Printf("%s\x1fsay\x1f%s\x1f\n", scenario.Name, step.Say)
 			case step.Press != nil:
-				fmt.Printf("%s\tpress\t%s\t%s\t%s\n", scenario.Name, step.Press.Button, step.Press.ViewText, step.Press.Picture)
+				fmt.Printf("%s\x1fpress\x1f%s\x1f%s\x1f%s\x1f%s\n", scenario.Name, step.Press.Button, step.Press.ViewText, step.Press.Picture, step.Press.Link)
 			case step.AwaitViewCall != nil:
-				fmt.Printf("%s\tawait\t%s\t%s\n", scenario.Name, step.AwaitViewCall.Tool, step.AwaitViewCall.Argument)
+				fmt.Printf("%s\x1fawait\x1f%s\x1f%s\n", scenario.Name, step.AwaitViewCall.Tool, step.AwaitViewCall.Argument)
 			}
 		}
 	}
 	return nil
+}
+
+// runOpened keeps an address that a client hands the system to open: the
+// container's xdg-open (clients/open) runs it in place of a browser.
+func runOpened(args []string) error {
+	return appendOpened(filepath.Join(outDir, record.OpenedFile), args, time.Now())
+}
+
+func appendOpened(path string, args []string, at time.Time) error {
+	if len(args) == 0 {
+		return errors.New("usage: clienttests opened ADDRESS")
+	}
+	line, err := json.Marshal(record.Opened{Time: at.UTC(), Address: args[len(args)-1]})
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // the run's own log
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(append(line, '\n'))
+	return errors.Join(err, file.Close())
 }
 
 // runAccount keeps the driver's account: "init" names the client, "add" a

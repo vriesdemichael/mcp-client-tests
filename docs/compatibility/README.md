@@ -31,7 +31,7 @@ The card is the view's own account of its host. The record decides some rows fro
 - It shows the results that were accepted, not the latest run. A run that measures something else fails the harness's CI, and the table changes only when a pull request accepts the new results.
 - Rows that only a person can decide, such as what a person sees, or whether a plain link opens a page, are not measured, because the runs have no person.
 - A row is `untested` where the run could not tell. The run's record says why, in the row's note, which the expected file does not keep.
-- VS Code and Claude Desktop open a view's link only after a person agrees in a dialog, so the probe presses its links only in the other clients, and the link rows are dashes in their columns.
+- The link rows say what the host answered the view. VS Code and Claude Desktop ask the person before they open a view's link, and the harness's driver chose to open it, so a person who cancels gets another answer.
 - Some values are bounded by what the probe tries. The largest `_meta` it sends is 4 MiB, so `4096 KiB` means at least that much.
 - The probe is served over HTTP without sessions, because Goose is given none of the tools of a server with sessions. Claude Code, Claude Desktop, Goose and VS Code speak the protocol of 2026-07-28 with such a server, and an older one with a server that has sessions.
 - Every client runs on Linux. Its Windows and macOS builds can differ.

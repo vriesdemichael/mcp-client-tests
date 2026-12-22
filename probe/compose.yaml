@@ -20,17 +20,3 @@ services:
     image: clienttests-probe-server
     platform: linux/amd64
     command: ["-http", ":8080", "-no-sessions", "-listed", "http://127.0.0.1:18090"]
-
-  # The scenario probe_links needs unattended-links. VS Code and Claude
-  # Desktop ask the person before they open a view's link, in a dialog of
-  # their own that no press in a view can answer and that stays over the app,
-  # so the scenario runs only in the clients that do not ask.
-  codex:
-    environment:
-      CLIENTTESTS_HAVE: unattended-links
-  claude-code:
-    environment:
-      CLIENTTESTS_HAVE: unattended-links
-  goose:
-    environment:
-      CLIENTTESTS_HAVE: unattended-links

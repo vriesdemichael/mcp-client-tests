@@ -1,0 +1,4 @@
+[Default Applications]
+x-scheme-handler/http=clienttests-open.desktop
+x-scheme-handler/https=clienttests-open.desktop
+text/html=clienttests-open.desktop

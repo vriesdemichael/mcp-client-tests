@@ -182,6 +182,10 @@
           "type": "string",
           "description": "When several views are drawn, the driver presses in the one that shows this text."
         },
+        "link": {
+          "enum": ["open", "cancel"],
+          "description": "The press opens a link: what the driver chooses when the client asks the person before it opens it. The record then has a row for the link."
+        },
         "picture": {
           "type": "string",
           "pattern": "^[a-z0-9_]+$",
