@@ -44,6 +44,13 @@
       ]
     },
     {
+      "name": "sign_one_field",
+      "title": "sign: a form with one field",
+      "steps": [
+        { "call": { "tool": "sign", "arguments": { "ask": "one" }, "question": { "answer": "accept", "values": { "agree": true } } } }
+      ]
+    },
+    {
       "name": "sign_decline",
       "title": "sign: the person declines",
       "steps": [
