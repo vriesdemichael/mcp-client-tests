@@ -126,6 +126,12 @@
         },
         {
           "type": "object",
+          "required": ["prompt"],
+          "additionalProperties": false,
+          "properties": { "prompt": { "$ref": "#/$defs/prompt" } }
+        },
+        {
+          "type": "object",
           "required": ["press"],
           "additionalProperties": false,
           "properties": { "press": { "$ref": "#/$defs/press" } }
@@ -181,6 +187,36 @@
               "description": "What the driver fills in before it accepts, by the name of the form's property."
             }
           }
+        }
+      }
+    },
+    "prompt": {
+      "type": "object",
+      "required": ["name", "text"],
+      "additionalProperties": false,
+      "description": "The person runs a prompt of your server, as they do in the client. The step ends when the model has answered it. The record has a row for it.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The prompt's name, such as summarize."
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 },
+          "description": "What the person gives, by the argument's name, in the order in which the prompt declares its arguments."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^(SCRIPT|<)" },
+          "description": "How the prompt's message starts. The scripted model knows the message by it, so give a start that holds no argument."
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^(SCRIPT|<|\\s)" },
+          "description": "What the model answers, in place of Done."
         }
       }
     },

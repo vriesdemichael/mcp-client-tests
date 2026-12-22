@@ -26,6 +26,7 @@ var proofPictures = map[string]string{
 	"connection.lists_resources":           "",
 	"connection.lists_resource_templates":  "",
 	"connection.lists_prompts":             "",
+	"connection.runs_prompts":              "",
 
 	"probe.offered":     "",
 	"probe.called":      "",

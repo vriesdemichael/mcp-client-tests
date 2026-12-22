@@ -48,6 +48,12 @@
       "status": "not here"
     },
     {
+      "id": "connection.runs_prompts",
+      "label": "Runs a prompt of the server's for a person",
+      "status": "works",
+      "value": "gives the model the prompt's text"
+    },
+    {
       "id": "probe.offered",
       "label": "Model is offered the tool",
       "status": "works",
@@ -535,6 +541,12 @@
       "label": "View's own calls reach the server",
       "status": "works",
       "value": "probe_echo"
+    },
+    {
+      "id": "probe_prompt.prompt.1",
+      "label": "Prompt runs: probe_prompt",
+      "status": "works",
+      "value": "gives the model the prompt's text"
     }
   ]
 }

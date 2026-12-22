@@ -114,6 +114,7 @@ func mountedServerStarts(configPath, binary, envPath string, limit time.Duration
 // its fields divided by the unit separator, 0x1f:
 //
 //	<scenario>	say	<message>	<the call's question as JSON, or empty>
+//	<scenario>	prompt	<the prompt's name>
 //	<scenario>	press	<button>	<text of the view it is in, or empty>	<picture's name, or empty>	<open or cancel for a link, or empty>
 //	<scenario>	await	<tool the view calls>	<argument the call carries>
 func runScenarios(_ []string) error {
@@ -134,6 +135,8 @@ func runScenarios(_ []string) error {
 					question = string(encoded)
 				}
 				fmt.Printf("%s\x1fsay\x1f%s\x1f%s\n", scenario.Name, step.Say, question)
+			case step.Prompt != nil:
+				fmt.Printf("%s\x1fprompt\x1f%s\n", scenario.Name, step.Prompt.Name)
 			case step.Press != nil:
 				fmt.Printf("%s\x1fpress\x1f%s\x1f%s\x1f%s\x1f%s\n", scenario.Name, step.Press.Button, step.Press.ViewText, step.Press.Picture, step.Press.Link)
 			case step.AwaitViewCall != nil:

@@ -104,7 +104,10 @@ type Run struct {
 	// Questions are what the driver saw of the questions that the server
 	// asked, by "<scenario>-<surface>".
 	Questions map[string][]QuestionSeen
-	Opened    []Opened
+	// Prompts are what the driver did for each prompt step, by
+	// "<scenario>-<surface>".
+	Prompts map[string][]PromptSeen
+	Opened  []Opened
 	// Composer is what a driver found waiting in the client's composer.
 	Composer []ComposerEntry
 }
@@ -147,6 +150,9 @@ func LoadRun(dir string) (Run, error) {
 		run.Fits[strings.TrimSuffix(filepath.Base(path), ".view-fit.json")] = fit
 	}
 	if run.Questions, err = readQuestions(dir); err != nil {
+		return Run{}, err
+	}
+	if run.Prompts, err = readPrompts(dir); err != nil {
 		return Run{}, err
 	}
 	if run.Links, err = readLinks(dir); err != nil {
@@ -272,7 +278,7 @@ func Records(config Config, run Run) []Record {
 				end = r.End
 			}
 		}
-		record.Checks = append(record.Checks, connectionChecks(surfaceExchanges(all, previousEnd, end))...)
+		record.Checks = append(record.Checks, connectionChecks(surfaceExchanges(all, previousEnd, end), promptTimes(run, ran))...)
 		previousEnd = end
 		for _, scenario := range config.Scenarios {
 			for _, r := range ran {
@@ -287,7 +293,7 @@ func Records(config Config, run Run) []Record {
 				}
 			}
 		}
-		record.Checks = lastOfEach(record.Checks)
+		record.Checks = runsPrompts(lastOfEach(record.Checks))
 		records = append(records, record)
 	}
 	return records
@@ -346,7 +352,9 @@ const ConnectionGroup = "Connection"
 // connectionChecks are what the client told the server about itself: in
 // initialize, or, in the stateless protocol (2026-07-28), in the _meta of
 // each request. A client may connect more than once; the last word counts.
-func connectionChecks(inSurface []exchange) []Check {
+//
+// prompts are the times in which a person ran a prompt.
+func connectionChecks(inSurface []exchange, prompts []span) []Check {
 	const group = ConnectionGroup
 	// What each connection was told, the last word of each; a client may
 	// start a server process for work of its own that declares less, such as
@@ -449,9 +457,32 @@ func connectionChecks(inSurface []exchange) []Check {
 	checks = append(checks, Check{ID: "connection.lists_resources", Label: "Asks for the server's resources", Group: group, Status: status, Note: note})
 	status, note = asked(inSurface, "resources/templates/list", "resources")
 	checks = append(checks, Check{ID: "connection.lists_resource_templates", Label: "Asks for the server's resource templates", Group: group, Status: status, Note: note})
-	status, note = asked(inSurface, "prompts/list", "prompts")
+	status, note = askedForPrompts(inSurface, prompts)
 	checks = append(checks, Check{ID: "connection.lists_prompts", Label: "Asks for the server's prompts", Group: group, Status: status, Note: note})
 	return checks
+}
+
+// runsPrompts adds the connection's row of prompts when a scenario ran one:
+// whether the client has a way for a person to run a server's prompt, and the
+// model gets it. It is the row of the last prompt that worked, or else of the
+// last one.
+func runsPrompts(checks []Check) []Check {
+	var ran *Check
+	for i, check := range checks {
+		_, name, _ := strings.Cut(check.ID, ".")
+		if check.Scenario != "" && strings.HasPrefix(name, "prompt.") && (ran == nil || check.Status == Works || ran.Status != Works) {
+			ran = &checks[i]
+		}
+	}
+	if ran == nil {
+		return checks
+	}
+	row := Check{ID: "connection.runs_prompts", Label: "Runs a prompt of the server's for a person", Group: ConnectionGroup, Status: ran.Status, Value: ran.Value, Note: ran.Note}
+	at := 0
+	for at < len(checks) && checks[at].Group == ConnectionGroup {
+		at++
+	}
+	return slices.Insert(checks, at, row)
 }
 
 // connections is what the connections in order are: server processes, an
@@ -507,6 +538,24 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		uri, _ := e.request.Params["uri"].(string)
 		return e.request.Method == "resources/read" && strings.HasPrefix(uri, "ui://")
 	})
+
+	// Each prompt of the server's that the person runs.
+	prompt := 0
+	for i, step := range scenario.Steps {
+		if step.Prompt == nil {
+			continue
+		}
+		prompt++
+		status, value, note := promptRow(i+1, *step.Prompt, run.Prompts[scenario.Name+"-"+ran.Surface], exchanged, requests, all)
+		add("prompt."+strconv.Itoa(prompt), "Prompt runs: "+step.Prompt.Name, status, value, note)
+	}
+	if tool == "" && prompt > 0 {
+		// A scenario of prompts alone has the model call nothing.
+		if ran.Status != "answered" {
+			add("answered", "Conversation finishes", Fails, ran.Status, ran.Note)
+		}
+		return checks
+	}
 
 	// The model is offered the tool, and calls it.
 	offered, called := modelUse(config.Server, tool, requests)

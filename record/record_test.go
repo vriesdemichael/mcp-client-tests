@@ -775,11 +775,11 @@ func TestViewsDeclaredByAnyProcessOfTheSurface(t *testing.T) {
 		}
 		return out
 	}
-	views := byID(connectionChecks([]exchange{told(1, true), told(2, true), told(3, false)}))["connection.declares_views"]
+	views := byID(connectionChecks([]exchange{told(1, true), told(2, true), told(3, false)}, nil))["connection.declares_views"]
 	if views.Status != Works || views.Value != `{"mimeTypes":["text/html;profile=mcp-app"]}` || views.Note != "2 of 3 server processes were told of them" {
 		t.Errorf("one process told less, last: %+v", views)
 	}
-	views = byID(connectionChecks([]exchange{told(1, false), told(2, false)}))["connection.declares_views"]
+	views = byID(connectionChecks([]exchange{told(1, false), told(2, false)}, nil))["connection.declares_views"]
 	if views.Status != NotHere {
 		t.Errorf("no process told of views: %+v", views)
 	}
@@ -794,11 +794,11 @@ func TestViewsDeclaredByAnyProcessOfTheSurface(t *testing.T) {
 		return exchange{conn: "http", request: message{Method: "initialize", Params: map[string]any{
 			"clientInfo": map[string]any{"name": "codex-mcp-client", "version": "0.176.0"}, "capabilities": capabilities, "protocolVersion": "2025-11-25"}}}
 	}
-	views = byID(connectionChecks([]exchange{initializes(false), initializes(true), initializes(true), initializes(false)}))["connection.declares_views"]
+	views = byID(connectionChecks([]exchange{initializes(false), initializes(true), initializes(true), initializes(false)}, nil))["connection.declares_views"]
 	if views.Status != Works || views.Note != "2 of 4 connections were told of them" {
 		t.Errorf("a server without sessions, the last initialize told less: %+v", views)
 	}
-	initialize := byID(connectionChecks([]exchange{{conn: "process 1", request: message{Method: "initialize", Params: map[string]any{}}}}))["connection.initialize"]
+	initialize := byID(connectionChecks([]exchange{{conn: "process 1", request: message{Method: "initialize", Params: map[string]any{}}}}, nil))["connection.initialize"]
 	if initialize.Status != Untested {
 		t.Errorf("an initialize that names no client: %+v", initialize)
 	}
@@ -896,12 +896,12 @@ func TestServerDiscoverIsNotTheVersionTheClientSpeaks(t *testing.T) {
 	initialize := exchange{conn: "http", request: message{Method: "initialize", Params: map[string]any{
 		"clientInfo": map[string]any{"name": "claude-code", "version": "2.1.337"}, "protocolVersion": "2025-11-25",
 	}}}
-	for _, check := range connectionChecks([]exchange{discover, initialize, discover}) {
+	for _, check := range connectionChecks([]exchange{discover, initialize, discover}, nil) {
 		if check.ID == "connection.protocol" && check.Value != "2025-11-25" {
 			t.Errorf("the protocol is %q, want the one initialize spoke, 2025-11-25", check.Value)
 		}
 	}
-	if checks := connectionChecks([]exchange{discover}); checks[0].Status != Untested {
+	if checks := connectionChecks([]exchange{discover}, nil); checks[0].Status != Untested {
 		t.Errorf("a client that only asked server/discover: %+v", checks)
 	}
 }

@@ -79,7 +79,7 @@ A scenario gives `steps` or `messages`, not both.
 
 ## Steps
 
-A step is exactly one of four things: `call`, `say`, `press` or `await_view_call`. The driver finishes each step before it starts the next.
+A step is exactly one of five things: `call`, `say`, `prompt`, `press` or `await_view_call`. The driver finishes each step before it starts the next.
 
 ### call
 
@@ -93,7 +93,6 @@ The scripted model calls the tool with the arguments. The step ends when the mod
 |---|---|---|
 | `tool` | yes | The server's tool name, without the client's prefix, such as `show`. A name may hold a hyphen, such as `get-time`. Alternatives are written `a\|b`: the model calls the first that the client offers ([The script syntax](#the-script-syntax)). |
 | `arguments` | no | The tool's arguments, as a JSON object. Leave it out for a tool without arguments. |
-
 | `say` | no | What the driver types, in a person's words, in place of a script ([A person's words](#a-persons-words)). |
 | `answer` | no | What the model answers after the tool's result, in place of `Done.`. |
 | `question` | no | What the person answers when the server asks a question during the call ([A question during a call](#a-question-during-a-call)). |
@@ -124,6 +123,25 @@ The record has a row for the question, `<scenario>.question.<n>` ([records.md](r
 The driver types the message into the client and sends it. The step ends when the model ends its turn: when the client has passed the tool's result back to the model and the model has answered it, or when the client does not offer the script's tool and the model has said so (see [The script syntax](#the-script-syntax)). The driver waits for the views once, after the scenario's last step, and before that only where a `press` or an `await_view_call` step needs a view.
 
 The message must start with a script that calls a tool. The scripted model answers any other message with text and calls nothing, so no tool's result comes back, and the step would time out. The harness therefore refuses a `say` that is not a script before the run starts ([Checking the file](#checking-the-file)).
+
+### prompt
+
+```json
+{ "prompt": { "name": "summarize", "arguments": { "id": "17", "style": "short" }, "text": "Summarize the note" } }
+```
+
+The person runs one of the server's prompts, the way they do in that client, such as with a slash command ([clients.md](clients.md#prompts)). The client asks the server for the prompt with the arguments, and gives the model what the server answers. The scripted model answers it with text and calls no tool, and the step then ends.
+
+| Field | Required | What it is |
+|---|---|---|
+| `name` | yes | The prompt's name, as the server lists it. |
+| `arguments` | no | What the person gives, by the argument's name. Each value is a text on one line. Give them in the order in which the prompt declares its arguments, and leave none out before one that you give, because Claude Code takes them by their place. |
+| `text` | yes | How the prompt's message to the model starts. The scripted model knows the message by it. Give a start that holds none of the arguments, so that the model knows the message also when a client changes them. |
+| `answer` | no | What the model answers, in place of `Done.`. |
+
+The record has a row for the prompt, `<scenario>.prompt.<n>` ([records.md](records.md#scenario-checks)), and one for the client, `connection.runs_prompts`. In a client that has no way to run a server's prompt, the step does nothing, the row is `not here`, and the scenario goes on.
+
+A scenario may hold prompts alone. Its record then has no rows for a tool.
 
 ### press
 
@@ -273,7 +291,8 @@ The harness checks `clienttests.json` when it reads it, so a mistake stops a run
 - two scenarios with the same name, because their checks and files would mix;
 - a press's `picture` that holds other characters than lower case letters, digits and `_`, that is `view` or `card`, or that another press of the scenario has, because the picture's file would be named wrong, taken twice, or kept in place of the card;
 - a `view_picture` or `window_picture` that holds other characters, that is `view` or `card`, or that a press's picture or another scenario's `view_picture` or `window_picture` has, because the kept picture's file would be named wrong or written twice;
-- a step that is empty, or that gives more than one of `call`, `say`, `press` and `await_view_call`;
+- a step that is empty, or that gives more than one of `call`, `say`, `prompt`, `press` and `await_view_call`;
+- a `prompt` without a `name` or a `text`, a `text` that starts with `SCRIPT` or `<`, and arguments that are not a JSON object of texts, or that are empty or hold more than one line;
 - a `say` or a message that is not a script, a script whose arguments are not a JSON object, and text after the arguments, because the model would call nothing, or call the tool with `{}`;
 - an empty `expect_view_text`, which any view shows;
 - a `page_report` tool that no scenario calls.

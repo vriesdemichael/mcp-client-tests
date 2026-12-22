@@ -1041,6 +1041,11 @@ default_tools_approval_mode = "approve"
                                                       capture_output=True)
                             if answered.returncode != 0:
                                 raise TimeoutError(f"timed out waiting for the answer to {message}")
+                        elif scripted.get("prompt"):
+                            # Codex has no way to run a server's prompt.
+                            place = scenario["steps"].index(scripted) + 1
+                            with open(f"/out/{scenario['name']}-chat.prompt-{place}.json", "w") as kept:
+                                kept.write(json.dumps({"step": place, "time": now(), "ran": False}) + "\n")
                         elif scripted.get("press"):
                             since = now()
                             windows_before = set(windows())
