@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RELEASE: v0.3.0
+  RELEASE: v0.4.0
 
 jobs:
   example:
@@ -58,6 +58,6 @@ jobs:
           ref: ${{ env.RELEASE }}
 
       - name: Run the clients
-        uses: vriesdemichael/mcp-client-tests@v0.3.0
+        uses: vriesdemichael/mcp-client-tests@v0.4.0
         with:
           folder: example
