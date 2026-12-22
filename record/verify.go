@@ -34,6 +34,9 @@ type ExpectedCheck struct {
 	// Match is "status" when only the status is compared, because the value
 	// is not the same from one run to the next (stability says which).
 	Match string `json:"match,omitempty"`
+	// Note is what the record said of the check when it was accepted, such as
+	// why it fails. It is for the reader and is never compared.
+	Note string `json:"note,omitempty"`
 }
 
 // Difference is one way a run differs from what is expected.
@@ -154,21 +157,25 @@ func notePart(note string) string {
 }
 
 // Accept makes the expectations of a record, keeping which checks an earlier
-// expectation compared by status alone.
+// expectation compared by status alone. A check that measures what the earlier
+// expectation holds keeps its note too, so that accepting a run changes only
+// the rows that measured something else.
 func Accept(got Record, earlier *Expected) Expected {
-	statusOnly := map[string]bool{}
+	before := map[string]ExpectedCheck{}
 	if earlier != nil {
 		for _, check := range earlier.Checks {
-			if check.Match == "status" {
-				statusOnly[check.ID] = true
-			}
+			before[check.ID] = check
 		}
 	}
 	expected := Expected{Client: got.Client, Version: got.Version, Surface: got.Surface, Mode: got.Mode}
 	for _, check := range got.Checks {
-		want := ExpectedCheck{ID: check.ID, Label: check.Label, Status: check.Status, Value: check.Value}
-		if statusOnly[check.ID] {
+		want := ExpectedCheck{ID: check.ID, Label: check.Label, Status: check.Status, Value: check.Value, Note: check.Note}
+		was := before[check.ID]
+		if was.Match == "status" {
 			want.Value, want.Match = "", "status"
+		}
+		if was.Note != "" && was.Status == want.Status && was.Value == want.Value {
+			want.Note = was.Note
 		}
 		expected.Checks = append(expected.Checks, want)
 	}

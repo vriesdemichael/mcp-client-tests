@@ -56,17 +56,20 @@
     {
       "id": "connection.attaches_resources",
       "label": "Attaches a resource of the server's for a person",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
     },
     {
       "id": "connection.attaches_template_resources",
       "label": "Attaches a resource of a template's for a person",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
     },
     {
       "id": "connection.completes_arguments",
       "label": "Offers a person the server's values for an argument",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
     },
     {
       "id": "probe.offered",
@@ -96,18 +99,21 @@
       "id": "probe.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "mcp-client-tests probe"
+      "value": "mcp-client-tests probe",
+      "note": "shows \"Probe finished\""
     },
     {
       "id": "probe.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 564 px"
     },
     {
       "id": "probe.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "probe_echo, probe_meta, probe_report"
+      "value": "probe_echo, probe_meta, probe_report",
+      "note": "6 calls"
     },
     {
       "id": "probe.expect.arguments.label",
@@ -119,7 +125,8 @@
       "id": "host.info",
       "label": "Host, as the view meets it",
       "status": "works",
-      "value": "MCP-UI Host 1.0.0"
+      "value": "MCP-UI Host 1.0.0",
+      "note": "protocol 2026-01-26"
     },
     {
       "id": "host.declares.serverTools",
@@ -204,7 +211,8 @@
       "id": "host.model_only_call",
       "label": "A view's call of a model-only tool is refused",
       "status": "works",
-      "value": "refused"
+      "value": "refused",
+      "note": "refused (-32602): Invalid params"
     },
     {
       "id": "host.tools_list",
@@ -222,13 +230,15 @@
       "id": "host.resources_read",
       "label": "A view's resource reads are answered",
       "status": "partly",
-      "value": "2 of 3"
+      "value": "2 of 3",
+      "note": "ui://probe/fixture.png: not what the server serves"
     },
     {
       "id": "host.meta_kib",
       "label": "Largest _meta a view's call carries",
       "status": "works",
-      "value": "4096 KiB"
+      "value": "4096 KiB",
+      "note": "the largest size tried"
     },
     {
       "id": "host.model_context",
@@ -265,12 +275,14 @@
     {
       "id": "host.policy",
       "label": "The policy matches what the host approved",
-      "status": "not here"
+      "status": "not here",
+      "note": "the host says nothing of the policy it approved"
     },
     {
       "id": "host.size",
       "label": "The frame follows the view's height",
-      "status": "works"
+      "status": "works",
+      "note": "536 px, grown 936 px, shrunk 536 px"
     },
     {
       "id": "host.report",
@@ -286,7 +298,8 @@
     {
       "id": "app_only.called",
       "label": "Model's call reaches the server",
-      "status": "fails"
+      "status": "fails",
+      "note": "the model never called it"
     },
     {
       "id": "probe_presses.offered",
@@ -316,18 +329,21 @@
       "id": "probe_presses.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "mcp-client-tests probe"
+      "value": "mcp-client-tests probe",
+      "note": "shows \"Probe finished\", \"Pressed: message\""
     },
     {
       "id": "probe_presses.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 564 px"
     },
     {
       "id": "probe_presses.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "probe_echo, probe_meta, probe_report"
+      "value": "probe_echo, probe_meta, probe_report",
+      "note": "10 calls"
     },
     {
       "id": "probe_presses.expect.arguments.label",
@@ -339,18 +355,21 @@
       "id": "host.press.fullscreen",
       "label": "Full screen on request",
       "status": "not here",
-      "value": "inline"
+      "value": "inline",
+      "note": "the host answered with another mode"
     },
     {
       "id": "host.press.inline",
       "label": "Back inline",
       "status": "not here",
-      "value": "fullscreen"
+      "value": "fullscreen",
+      "note": "the host answered with another mode"
     },
     {
       "id": "host.press.clipboard",
       "label": "A view writes the clipboard",
-      "status": "not here"
+      "status": "not here",
+      "note": "NotAllowedError"
     },
     {
       "id": "host.press.message",
@@ -386,24 +405,28 @@
       "id": "probe_link_cancel.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "mcp-client-tests probe"
+      "value": "mcp-client-tests probe",
+      "note": "shows \"Pressed: link, server's scheme\""
     },
     {
       "id": "probe_link_cancel.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 564 px"
     },
     {
       "id": "probe_link_cancel.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "probe_echo, probe_meta, probe_report"
+      "value": "probe_echo, probe_meta, probe_report",
+      "note": "7 calls"
     },
     {
       "id": "probe_link_cancel.link.1",
       "label": "Link opens: Open a link, the server's scheme",
       "status": "not here",
-      "value": "does not ask, opens http://example.com/?mcp-client-tests-probe"
+      "value": "does not ask, opens http://example.com/?mcp-client-tests-probe",
+      "note": "there was no question to cancel"
     },
     {
       "id": "host.press.link_own_scheme",
@@ -439,18 +462,21 @@
       "id": "probe_links.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "mcp-client-tests probe"
+      "value": "mcp-client-tests probe",
+      "note": "shows \"Probe finished\", \"Pressed: link, other scheme\""
     },
     {
       "id": "probe_links.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 564 px"
     },
     {
       "id": "probe_links.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "probe_echo, probe_meta, probe_report"
+      "value": "probe_echo, probe_meta, probe_report",
+      "note": "12 calls"
     },
     {
       "id": "probe_links.link.1",
@@ -504,17 +530,20 @@
       "id": "probe_wide.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "This view is 3000 px wide on purpose."
+      "value": "This view is 3000 px wide on purpose.",
+      "note": "shows \"This view is 3000 px wide on purpose.\""
     },
     {
       "id": "probe_wide.view_fits",
       "label": "View fits the width in sight",
-      "status": "fails"
+      "status": "fails",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 2988 px, so 2407 px of it are out of sight"
     },
     {
       "id": "probe_wide.view_calls",
       "label": "View's own calls reach the server",
-      "status": "untested"
+      "status": "untested",
+      "note": "the view made no call of its own"
     },
     {
       "id": "probe_showcase.offered",
@@ -544,18 +573,21 @@
       "id": "probe_showcase.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Probe showcase"
+      "value": "Probe showcase",
+      "note": "shows \"Probe showcase\""
     },
     {
       "id": "probe_showcase.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 462 px"
     },
     {
       "id": "probe_showcase.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "probe_echo"
+      "value": "probe_echo",
+      "note": "1 call"
     },
     {
       "id": "probe_prompt.prompt.1",
@@ -566,17 +598,20 @@
     {
       "id": "probe_resource.attach.1",
       "label": "Resource attached: probe://welcome",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
     },
     {
       "id": "probe_template.template.1",
       "label": "Template's resource attached: probe://topics/links/notes/second",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
     },
     {
       "id": "probe_template.completion.1",
       "label": "Arguments completed: probe://topics/{topic}/notes/{note}",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
     }
   ]
 }

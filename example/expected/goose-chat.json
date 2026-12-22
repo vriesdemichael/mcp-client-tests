@@ -45,7 +45,8 @@
     {
       "id": "connection.lists_prompts",
       "label": "Asks for the server's prompts",
-      "status": "untested"
+      "status": "untested",
+      "note": "the server does not say that it serves prompts"
     },
     {
       "id": "add.offered",
@@ -99,17 +100,20 @@
       "id": "greet.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello, Ada!\""
     },
     {
       "id": "greet.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 220 px"
     },
     {
       "id": "greet.view_calls",
       "label": "View's own calls reach the server",
-      "status": "untested"
+      "status": "untested",
+      "note": "the view made no call of its own"
     },
     {
       "id": "greet.expect.greeting",
@@ -145,18 +149,21 @@
       "id": "greet_press.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello again, Grace!\""
     },
     {
       "id": "greet_press.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 220 px"
     },
     {
       "id": "greet_press.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "greet_again"
+      "value": "greet_again",
+      "note": "1 call"
     },
     {
       "id": "greet_press.expect.greeting",
@@ -228,7 +235,8 @@
       "id": "sign_decline.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "timeout"
+      "value": "timeout",
+      "note": "the client's question has no way to decline"
     },
     {
       "id": "sign_decline.question.1",
@@ -239,7 +247,8 @@
     {
       "id": "sign_decline.result_form",
       "label": "What the model gets back",
-      "status": "untested"
+      "status": "untested",
+      "note": "no tool result reached the model"
     },
     {
       "id": "sign_cancel.offered",
@@ -257,7 +266,8 @@
       "id": "sign_cancel.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "timeout"
+      "value": "timeout",
+      "note": "the client's question has no way to cancel"
     },
     {
       "id": "sign_cancel.question.1",
@@ -268,7 +278,8 @@
     {
       "id": "sign_cancel.result_form",
       "label": "What the model gets back",
-      "status": "untested"
+      "status": "untested",
+      "note": "no tool result reached the model"
     },
     {
       "id": "sign_confirm.offered",
@@ -310,7 +321,8 @@
       "id": "sign_url.question.1",
       "label": "Question answered: accept",
       "status": "not here",
-      "value": "answers cancel without asking"
+      "value": "answers cancel without asking",
+      "note": "the client does not declare questions of mode url"
     },
     {
       "id": "sign_url.result_form",
@@ -334,7 +346,8 @@
       "id": "sign_url_decline.question.1",
       "label": "Question answered: decline",
       "status": "not here",
-      "value": "answers cancel without asking"
+      "value": "answers cancel without asking",
+      "note": "the client does not declare questions of mode url"
     },
     {
       "id": "sign_url_decline.result_form",
@@ -370,23 +383,27 @@
       "id": "widget_context.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello again, Lin!\""
     },
     {
       "id": "widget_context.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "581 of the frame's 581 px are in sight, and the content reaches 220 px"
     },
     {
       "id": "widget_context.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "greet_again"
+      "value": "greet_again",
+      "note": "1 call"
     },
     {
       "id": "widget_context.client_tool.offered",
       "label": "Model is offered the client's tool",
-      "status": "not here"
+      "status": "not here",
+      "note": "mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context"
     }
   ]
 }
