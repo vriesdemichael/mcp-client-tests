@@ -143,7 +143,7 @@ A call with a `question` ([scenarios.md](scenarios.md#a-question-during-a-call))
 
 | Client | A form | A question without fields | An address |
 |---|---|---|---|
-| VS Code | above the message box, one value at a time, with `Next` and `Submit`; a choice made on the last page submits the form. `Skip all questions` cancels. No button declines | in the conversation, with `Accept` and `Decline` | in the conversation, with `Open <host>` and `Cancel`; then VS Code asks what it asks for any link |
+| VS Code | above the message box, one value at a time, with `Next` and `Submit`; a choice made on the last page submits the form, and so on the only page of a form with one field. `Skip all questions` cancels. No button declines | in the conversation, with `Accept` and `Decline` | in the conversation, with `Open <host>` and `Cancel`; then VS Code asks what it asks for any link |
 | Codex | in place of the message box, with `Accept`, `Deny` and `Cancel` | the same | in the conversation, with `Open link` and `Not now`; once the page is open beside the conversation, `Continue` answers the server |
 | Claude Desktop | not declared | not declared | in a window of the system's, with `Open` and `Cancel` |
 | Goose | in the conversation, with `Submit` alone | in the conversation, with `Accept` alone | not declared; it cancels without asking |

@@ -26,7 +26,7 @@
 //	clienttests wait -quiet D | -method M        (until the server's traffic pauses for D; until it answers M)
 //	clienttests serve                            (the server under test, under the tap, as the config says; or the client's end of the relay)
 //	clienttests scenarios                        (the scenarios' messages, one a line, for shell drivers)
-//	clienttests account init|add ...             (the driver's account of what ran when)
+//	clienttests account init|add|rest ...        (the driver's account of what ran when)
 //	clienttests opened ADDRESS                   (what a client opens outside its window, in place of the system's opener)
 //
 // It imports nothing of the server it tests: a repository gives it a config

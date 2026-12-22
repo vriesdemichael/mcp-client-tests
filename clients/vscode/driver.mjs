@@ -508,6 +508,43 @@ try {
     }
   };
 
+  // uncover brings a button in a view's frame to where a click reaches it. The
+  // view's own page scrolls it to its middle. The conversation can still have
+  // that part of the view above its top, or under the person's message, which
+  // it keeps pinned there. Its list keeps a scroll position of its own, which
+  // scrolling an element into view does not move, so the driver turns the
+  // mouse wheel over the conversation, as a person does, until the view itself
+  // is what lies at the button's middle. Where that does not come, the click
+  // says what covers the button.
+  const uncover = async (p, frame, button) => {
+    await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    let outermost = frame;
+    while (outermost.parentFrame() !== p.mainFrame()) outermost = outermost.parentFrame();
+    const holder = await outermost.frameElement();
+    // The button's box, once two measures a moment apart agree.
+    const settled = async () => {
+      let last;
+      return until("the button to stay in place", async () => {
+        const now = JSON.stringify(await button.boundingBox());
+        const same = now === last;
+        last = now;
+        return same && JSON.parse(now);
+      }, 10_000, 100);
+    };
+    for (let turn = 0; turn < 40; turn++) {
+      const box = await settled().catch(() => null);
+      if (!box) return;
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      if (await holder.evaluate((el, [x, y]) => document.elementFromPoint(x, y) === el, [x, y])) return;
+      const room = await find(p, "conversation").first().boundingBox({ timeout: 2_000 }).catch(() => null);
+      const view = await holder.boundingBox();
+      if (!room || !view) return;
+      // Left of the view, so the wheel turns the list and not the view.
+      await p.mouse.move(room.x + Math.max(4, (view.x - room.x) / 2), room.y + room.height / 2);
+      await p.mouse.wheel(0, y < room.y + room.height / 2 ? -100 : 100);
+    }
+  };
+
   // press presses a button inside a view as a person would, with a real click
   // at the button: the button or link whose accessible name is exactly
   // button (ADR-007), in a frame that
@@ -527,13 +564,14 @@ try {
             if (!text.includes(viewText)) continue;
           }
           const buttons = frame.getByRole("button", { name: exactly }).or(frame.getByRole("link", { name: exactly })).filter({ visible: true });
-          if (await buttons.count().catch(() => 0)) candidates.push({ button: buttons.last(), fresh: !framesBefore.has(frame) });
+          if (await buttons.count().catch(() => 0)) candidates.push({ frame, button: buttons.last(), fresh: !framesBefore.has(frame) });
         }
         return candidates.filter((c) => c.fresh).pop() || candidates.pop();
       }, 30_000);
     } catch {
       throw new Error(`no button "${button}"${viewText ? ` in a view showing "${viewText}"` : ""}`);
     }
+    await uncover(p, found.frame, found.button);
     await found.button.click({ timeout: 30_000 });
   };
 

@@ -59,7 +59,6 @@ export ACCESSIBILITY_ENABLED=1
 
 $CT account init -client claude-desktop -version "$VERSION" -mode "3P gateway mode, scripted Anthropic Messages"
 $CT scenarios > /tmp/scenarios.tsv
-: > /tmp/ran
 
 ui() { python3 -W ignore $HERE/ui.py "$@" </dev/null; }
 shot() { ui shot "/out/$1.png"; }
@@ -86,13 +85,8 @@ ended() { [ -s /out/app.exit ] && cat /out/app.exit; }
 abandon() {
   echo "$2" >&2
   started=$(now)
-  case $1 in chat) left="chat code" ;; *) left=$1 ;; esac
-  for surface in $left; do
-    for name in $(cut -f1 /tmp/scenarios.tsv | uniq); do
-      grep -qx "$name $surface" /tmp/ran && continue
-      $CT account add -name "$name" -surface "$surface" -start "$started" -status failed -note "$2"
-    done
-  done
+  case $1 in chat) left=chat,code ;; *) left=$1 ;; esac
+  $CT account rest -surface "$left" -start "$started" -status failed -note "$2"
   runtime
   exit 1
 }
@@ -138,7 +132,6 @@ finish() {
   shot "$scenario-$surface"
   ui note "$surface $scenario: done" "$status $note"
   $CT account add -name "$scenario" -surface "$surface" -start "$started" -status "$status" -note "$note"
-  echo "$scenario $surface" >> /tmp/ran
   # Whether the last view fits the width in sight, before its image makes the
   # window taller.
   fit=$(ui view-fit)

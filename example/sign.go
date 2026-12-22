@@ -9,7 +9,7 @@ import (
 
 // SignInput is what sign takes.
 type SignInput struct {
-	Ask string `json:"ask,omitempty" jsonschema:"how to ask the person: form (the default), confirm (a form without fields) or url (open a page)"`
+	Ask string `json:"ask,omitempty" jsonschema:"how to ask the person: form (the default), one (a form with one field), confirm (a form without fields) or url (open a page)"`
 }
 
 // SignOutput is sign's structuredContent: what the person answered.
@@ -42,6 +42,12 @@ func sign(_ context.Context, req *mcp.CallToolRequest, in SignInput) (*mcp.CallT
 		"required": ["name", "agree"]
 	}`)}
 	switch in.Ask {
+	case "one":
+		question.RequestedSchema = json.RawMessage(`{
+			"type": "object",
+			"properties": {"agree": {"type": "boolean", "title": "Write it down"}},
+			"required": ["agree"]
+		}`)
 	case "confirm":
 		question.RequestedSchema = json.RawMessage(`{"type": "object", "properties": {}}`)
 	case "url":
