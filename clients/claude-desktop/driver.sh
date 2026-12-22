@@ -179,6 +179,12 @@ run_surface() {
         ui note "$surface $scenario: attach $first" "no way to attach it"
         ;;
       press)
+        # The app draws no view of a call that the server answered with an error.
+        none=$($CT no-view -since "$started")
+        if [ -n "$none" ]; then
+          status=failed; note="${note:+$note; }cannot press $first: $none"
+          continue
+        fi
         since=$(now); opened=$(ui opened)
         if pressed=$(ui press-in-view "$first" "$second"); then
           echo "pressed $first: $pressed" >&2
@@ -196,6 +202,11 @@ run_surface() {
         ui note "$surface $scenario: press $first" "$status"
         ;;
       await)
+        none=$($CT no-view -since "$started")
+        if [ -n "$none" ]; then
+          note="${note:+$note; }did not wait for the view's $first call: $none"
+          continue
+        fi
         said=$($CT wait -view-call "$first" -argument "$second" -since "$since" -timeout 90s 2>&1 >/dev/null) \
           || { status=timeout; note=${said#clienttests: }; }
         ;;

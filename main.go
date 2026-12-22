@@ -79,6 +79,8 @@ func main() {
 		err = runCheck(os.Args[2:])
 	case "question":
 		err = runQuestion(os.Args[2:])
+	case "no-view":
+		err = runNoView(os.Args[2:])
 	case "opened":
 		err = runOpened(os.Args[2:])
 	case "account":

@@ -425,11 +425,7 @@ func connectionChecks(inSurface []exchange, prompts []span) []Check {
 		return []Check{{ID: "connection.initialize", Label: "Client starts the server", Group: group, Status: Untested,
 			Note: "the client never said who it is"}}
 	}
-	viewsOf := func(d declaration) (any, bool) {
-		extensions, _ := d.capabilities["extensions"].(map[string]any)
-		declared, ok := extensions["io.modelcontextprotocol/ui"]
-		return declared, ok
-	}
+	viewsOf := func(d declaration) (any, bool) { return viewsDeclared(d.capabilities) }
 	chosen := told[order[len(order)-1]]
 	declaring := 0
 	for _, conn := range order {
@@ -609,6 +605,15 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 			calls = append(calls, e)
 		}
 	}
+	// Why this scenario has no view, when it cannot have one.
+	refused := onlyErrors(all, exchanged)
+	noView := ""
+	switch {
+	case refused:
+		noView = ErrorHasNoView
+	case !readsViews:
+		noView = "the client never read a view's page"
+	}
 	switch {
 	case len(calls) > 0 && called:
 		add("called", "Model's call reaches the server", Works, fmt.Sprintf("%d call(s)", len(calls)), "")
@@ -621,10 +626,15 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	case ran.Status == "answered":
 	case slices.ContainsFunc(run.Questions[scenario.Name+"-"+ran.Surface], QuestionSeen.unanswerable):
 		add("answered", "Conversation finishes", NotHere, ran.Status, ran.Note)
-	case run.Account.NoViews && !readsViews && scenario.presses():
+	case (run.Account.NoViews && !readsViews || refused) && scenario.presses():
 		// Nothing to press in a client that draws no views, as its driver
-		// says: the scenario asks for what the client does not have.
-		add("answered", "Conversation finishes", NotHere, ran.Status, joinNotes("the client never read a view's page", ran.Note))
+		// says, or that draws none of an error: the scenario asks for what
+		// the client does not have.
+		note := ran.Note
+		if !strings.Contains(note, noView) {
+			note = joinNotes(noView, note)
+		}
+		add("answered", "Conversation finishes", NotHere, ran.Status, note)
 	case !readsViews && scenario.presses():
 		// A client that draws views and read none here: the conversation
 		// went wrong before a view could be pressed.
@@ -663,14 +673,13 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	// The view: its page is read, and its own calls reach the server, in a
 	// client that draws views at all.
 	uri := viewURI(all, tool)
-	if uri != "" && !readsViews {
-		const none = "the client never read a view's page"
-		add("view_read", "Client reads the view's page", NotHere, uri, none)
-		add("view_drew", "View draws", NotHere, "", none)
-		add("view_fits", viewFitsLabel, NotHere, "", none)
-		add("view_calls", "View's own calls reach the server", NotHere, "", none)
+	if uri != "" && noView != "" {
+		add("view_read", "Client reads the view's page", NotHere, uri, noView)
+		add("view_drew", "View draws", NotHere, "", noView)
+		add("view_fits", viewFitsLabel, NotHere, "", noView)
+		add("view_calls", "View's own calls reach the server", NotHere, "", noView)
 	}
-	if uri != "" && readsViews {
+	if uri != "" && noView == "" {
 		read, readBefore := false, false
 		for _, e := range all {
 			if e.request.Method == "resources/read" && e.request.Params["uri"] == uri {
@@ -741,8 +750,8 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 			continue
 		}
 		link++
-		status, value, note := NotHere, "", "the client never read a view's page"
-		if readsViews {
+		status, value, note := NotHere, "", noView
+		if noView == "" {
 			status, value, note = linkRow(scenario.Name+"-"+ran.Surface, i+1, step.Press.Link, run.Links, run.Opened)
 		}
 		add("link."+strconv.Itoa(link), "Link opens: "+step.Press.Button, status, value, note)
@@ -758,7 +767,7 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		want, note := expectation.Equals, ""
 		// A client without views answers otherwise, as it should: show
 		// says it showed nothing.
-		if !readsViews && expectation.WithoutViews != nil {
+		if noView != "" && expectation.WithoutViews != nil {
 			want, note = *expectation.WithoutViews, "a client without views"
 		}
 		if reflect.DeepEqual(normal(got), normal(want)) {
