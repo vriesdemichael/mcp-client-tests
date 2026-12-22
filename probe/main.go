@@ -509,6 +509,15 @@ func newServerLogged(listed string, checks *checkStore, requests *requestLog) *m
 	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/plain", Text: fixtureText}}}, nil
 	})
+	// A prompt, so that the record can say whether a client asks for a
+	// server's prompts.
+	server.AddPrompt(&mcp.Prompt{
+		Name:        "probe_prompt",
+		Title:       "Measure this app",
+		Description: "Ask for the probe's view, as a person would.",
+	}, func(context.Context, *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: "What does this app let a view do? Open the probe's view."}}}}, nil
+	})
 	server.AddResource(&mcp.Resource{
 		URI:         wideURI,
 		Name:        "probe-wide",
