@@ -487,6 +487,21 @@ try {
           } catch {
             throw new Error(`timed out waiting for the answer to ${scripted.say}`);
           }
+        } else if (scripted.prompt) {
+          // Goose runs a server's prompt by its /prompt command, and takes the
+          // arguments by name.
+          const { name, arguments: given = {} } = scripted.prompt;
+          const typed = [`/prompt ${name}`, ...Object.entries(given).map(([key, value]) => `${key}=${value}`)].join(" ");
+          const place = scenario.steps.indexOf(scripted) + 1;
+          const done = doneCount();
+          since = new Date().toISOString();
+          fs.writeFileSync(`/out/${scenario.name}-${SURFACE}.prompt-${place}.json`, `${JSON.stringify({ step: place, time: since, ran: true, typed })}\n`);
+          await send(page, typed);
+          try {
+            await waitFor(["-log", "/out/model.jsonl", "-done", String(done + 1), "-timeout", "90s"]);
+          } catch {
+            throw new Error(`timed out waiting for the answer to ${typed}`);
+          }
         } else if (scripted.press) {
           since = new Date().toISOString();
           const windowsBefore = new Set(windows());

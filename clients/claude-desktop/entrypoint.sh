@@ -9,7 +9,7 @@ set -e
 install -d -o root -g root -m 755 /etc/claude-desktop
 node -e '
 const config = require("/opt/clienttests/clienttests.json");
-const tools = [...new Set(config.scenarios.flatMap((s) => s.messages.map((m) => (/SCRIPT[ _]([\w.-]+)/.exec(m) || [])[1]).filter(Boolean)))];
+const tools = [...new Set(config.scenarios.flatMap((s) => (s.messages ?? []).map((m) => (/SCRIPT[ _]([\w.-]+)/.exec(m) || [])[1]).filter(Boolean)))];
 // The server under test: `clienttests serve` for a stdio server, or the
 // harness proxy for an HTTP one, as /opt/clienttests/server.json says.
 const served = require("fs").existsSync("/opt/clienttests/server.json") ? require("/opt/clienttests/server.json") : { type: "stdio" };

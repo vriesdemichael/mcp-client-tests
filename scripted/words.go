@@ -16,6 +16,9 @@ type Line struct {
 	Script string
 	// Answer is the text that ends the message's turn, Done when empty.
 	Answer string
+	// Prompt is true for a message that a prompt of the server's gives. Words
+	// are how it starts, and it stands for no script: the model answers it.
+	Prompt bool
 	// Title is the title that the scenario gives its conversation, or empty.
 	Title string
 }
@@ -31,10 +34,23 @@ func line(lines []Line, text string) (Line, bool) {
 	said := squeezed(withoutContext(text))
 	for _, l := range lines {
 		words := squeezed(l.Words)
-		if words == "" {
+		if words == "" || l.Prompt {
 			continue
 		}
 		if rest, ok := strings.CutPrefix(said, words); ok && (rest == "" || strings.HasPrefix(rest, "<")) {
+			return l, true
+		}
+	}
+	return Line{}, false
+}
+
+// prompted is the prompt's message that text is, and whether it is one: a
+// message that starts as a prompt of a scenario does. A client's request for a
+// title starts with words of its own, so one that quotes a prompt is none.
+func prompted(lines []Line, text string) (Line, bool) {
+	said := squeezed(withoutContext(text))
+	for _, l := range lines {
+		if words := squeezed(l.Words); l.Prompt && words != "" && strings.HasPrefix(said, words) {
 			return l, true
 		}
 	}
@@ -91,7 +107,7 @@ func aside(lines []Line, said string, structured bool) string {
 	}
 	l, ok := quoted(lines, said)
 	title := l.Title
-	if title == "" {
+	if title == "" && !l.Prompt {
 		title = l.Words
 	}
 	if !ok || title == "" || (l.Title == "" && l.Words == l.Script) {

@@ -118,6 +118,13 @@
       "expect_view_text": [
         "Probe showcase"
       ]
+    },
+    {
+      "name": "probe_prompt",
+      "title": "probe_prompt: a prompt of the server's that the person runs",
+      "steps": [
+        { "prompt": { "name": "probe_prompt", "arguments": { "label": "prompted", "focus": "links" }, "text": "Open the probe's view, and say", "answer": "Here is what it lets a view do." } }
+      ]
     }
   ]
 }

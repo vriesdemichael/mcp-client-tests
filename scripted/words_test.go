@@ -71,3 +71,23 @@ func TestASideRequestGetsTheScenariosTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestAPromptOfTheServersEndsTheTurnAndCallsNothing(t *testing.T) {
+	t.Parallel()
+	lines := append([]Line{{Words: "Summarize the note", Prompt: true, Answer: "It is short."}}, wordedLines...)
+	for name, c := range map[string]struct {
+		said, want string
+		ends       bool
+	}{
+		"after a client's command": {"<command-name>/s</command-name>\n<command-args>17</command-args>\n\nSummarize the note 17.", "It is short.", true},
+		"before a client's block":  {"Summarize the note 17.\n<turn-context>\nnow\n</turn-context>", "It is short.", true},
+		"quoted for a title":       {"Give a title: Summarize the note 17.", Untitled, false},
+	} {
+		model := &Model{Server: "bb", Lines: lines}
+		var kept Request
+		got := model.decide(Turn{Said: c.said, Tools: []Tool{{Name: "bb-show"}}}, []string{c.said}, &kept)
+		if got.Text != c.want || got.Call != "" || kept.EndsTurn != c.ends {
+			t.Errorf("%s: answered %+v, want %q", name, got, c.want)
+		}
+	}
+}

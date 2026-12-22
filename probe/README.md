@@ -45,8 +45,10 @@ The showcase's page is `ui://probe/showcase.html`, from `showcase.html`, and it
 reads one more resource, `ui://probe/picture.png`, a small landscape that
 `picture.go` draws, the same bytes every time.
 
-The server also has a prompt, `probe_prompt`, so that the record can say whether
-a client asks a server for its prompts (`connection.lists_prompts`).
+The server also has a prompt, `probe_prompt`, which takes a `label` and a
+`focus`, both optional, and asks for the probe's view. With it the record can
+say whether a client asks a server for its prompts (`connection.lists_prompts`)
+and whether a person can run one there (`connection.runs_prompts`).
 
 The server serves stdio by default. With `-http :8080` it serves streamable
 HTTP at `/mcp`, answers the view's fetch and picture at `/probe/ping` and
@@ -554,7 +556,8 @@ a loopback address without a person's permission.
 | `probe_link_cancel` | what a client does with a link that the person turns down, where it asks: `probe_link_cancel.link.1`. It runs before `probe_links`, whose report the host rows come from |
 | `probe_links` | the same presses as `probe_presses` and the two links, which the driver opens where the client asks |
 | `probe_wide` | that the record sees a view that does not fit: `probe_wide.view_fits` is `fails` in every client that shows less of the view than it draws |
-| `probe_showcase` | nothing about the host: it opens the showcase, whose picture, its `view_picture` `showcase`, shows what the client lets a view draw and offer. It runs last, after every scenario whose report the host rows can come from |
+| `probe_showcase` | nothing about the host: it opens the showcase, whose picture, its `view_picture` `showcase`, shows what the client lets a view draw and offer. It runs after every scenario whose report the host rows can come from |
+| `probe_prompt` | whether a person can run the server's prompt in the client, with two arguments, and the model gets its text. It opens no view |
 
 The record of a client surface takes its host rows from the last scenario whose
 report it read, and a scenario that presses anything makes an `untested` row
