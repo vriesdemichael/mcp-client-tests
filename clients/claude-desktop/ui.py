@@ -855,16 +855,33 @@ def follow_link(path, step, pressed_at, before, choice, pictured):
     if pictured:
         print("picture", pictured[2] + ":", picture(*pictured), file=sys.stderr)
     if asked is not None:
-        spec = Spec.of(layout()["link-" + choice])
+        def press(chosen):
+            """Presses the choice. The app takes no press of Open link in the
+            first moment that it shows the question, so the driver presses
+            again while the question stays (docs/assumptions.md). A press
+            that the app took closes it, so a link is not opened twice."""
+            spec = Spec.of(layout()["link-" + chosen])
+            for _ in range(5):
+                stays = find(question)
+                if stays is None:
+                    return True
+                button = find(spec, stays)
+                if button is None:
+                    raise RuntimeError(f"{spec} not found")
+                act(button)
+                if wait(lambda: find(question) is None, 3):
+                    return True
+            return False
+
         try:
-            button = find(spec, asked)
-            if button is None:
-                raise RuntimeError(f"{spec} not found")
-            act(button)
+            closed = press(choice)
             seen["chose"] = choice
-            if not wait(lambda: find(question) is None, 10):
+            if not closed:
                 seen["why"] = f"the app's question stayed after {choice}"
-            if choice == "open":
+                # Over the window, it would take every later step with it.
+                if choice != "cancel":
+                    seen["why"] += ", and the driver " + ("closed it with cancel" if press("cancel") else "could not close it")
+            elif choice == "open":
                 wait(lambda: opened_count() > before, 10)
         except Exception as error:  # noqa: BLE001 - the record says it was not chosen
             seen["why"] = f"the driver could not choose {choice}: {error}"
