@@ -78,7 +78,7 @@ The run's folder holds the evidence for each difference: a screenshot of every v
 | VS Code | the chat view and the Agents Window | an extension that offers VS Code a chat model |
 | Claude Desktop | Chat and the Code tab | its gateway mode for third-party model providers |
 | Codex (the ChatGPT desktop app) | its chat | a custom model provider that needs no OpenAI sign-in |
-| Claude Code's CLI | a session in the terminal | a model gateway address and a placeholder key |
+| Claude Code's CLI | `claude -p`, as a program runs it, and its terminal, as a person has it | a model gateway address and a placeholder key |
 | Goose's desktop app | its chat | a custom model provider that needs no key |
 
 Each client reaches the scripted model through a setting that its vendor documents. The harness never signs in, and it never goes around a login or a licence check.

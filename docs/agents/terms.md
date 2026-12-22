@@ -21,7 +21,7 @@ These are the facts to hold against a vendor's terms. [clients.md](clients.md) d
 - The harness downloads each client from its vendor, at a pinned version, when a run starts. No client is in the harness's image, so the harness passes no vendor's software on.
 - No client is signed in, and no run holds an account, a subscription or a key of a vendor's. The harness goes around no login, licence or launch check.
 - Each client talks to the scripted model through a setting that its vendor documents. No request for inference reaches a vendor's model.
-- A driver types, presses and reads in the client's window: through the DevTools Protocol in VS Code, Codex and Goose, and through the accessibility tree in Claude Desktop. Claude Code's CLI runs with `claude -p`.
+- A driver types, presses and reads in the client's window: through the DevTools Protocol in VS Code, Codex and Goose, and through the accessibility tree in Claude Desktop. Claude Code's CLI runs with `claude -p`, and in a terminal in which the driver types.
 - A client still reaches its vendor for some things: the frames that Codex and Claude Desktop serve views from, and the parts they download at run time.
 - The harness changes no client's files and takes no client apart.
 

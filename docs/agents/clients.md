@@ -9,7 +9,7 @@ Each client runs in the harness's image, on Linux, in a mode that needs no accou
 | VS Code | `chat` (the chat view), `agents` (the Agents Window) | an extension of the harness that offers VS Code a chat model (`vscode.lm`) | Playwright over the Chrome DevTools Protocol | yes, from the views' frames |
 | Codex (the ChatGPT desktop app) | `chat` | a custom model provider with `requires_openai_auth = false` | Playwright, and raw DevTools Protocol for the views | yes, from the view's own webview |
 | Claude Desktop | `chat` (Chat), `code` (the Code tab) | its gateway mode for third-party providers, set in `/etc/claude-desktop/managed-settings.json` | its accessibility tree (AT-SPI), because the app refuses a debugging port | yes, through the accessibility tree |
-| Claude Code's CLI | `cli` | `ANTHROPIC_BASE_URL` and a placeholder key | `claude -p`, then `claude -p --resume` for each later message | no, because a terminal draws no views |
+| Claude Code's CLI | `cli` (`claude -p`, without a person), `terminal` (its terminal, as a person has it) | `ANTHROPIC_BASE_URL` and a placeholder key | `cli`: `claude -p`, then `claude -p --resume` for each later message. `terminal`: a terminal of tmux's, in the CLI's screen reader mode | no, because a terminal draws no views |
 | Goose's desktop app | `chat` | a custom provider with `requires_auth: false`, made the active one in Goose's `config.yaml` | Playwright over the Chrome DevTools Protocol | yes, from the views' frames |
 
 The versions that a run uses are pinned in the harness's `.github/tool-versions.env`. Each record names its client's version, and so does each expected file. Once a month the harness's drift check tries each client's newest release, and a pin moves by pull request only when that release measured what the harness's own expected files hold ([releases.md](releases.md#how-the-pins-move)).
@@ -43,7 +43,10 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 
 ## Claude Code's CLI
 
-- **One session per scenario.** The driver sends the first message with `claude -p`, and each later message with `claude -p --resume <session id>` in the same session.
+- **Two surfaces.** Every scenario runs twice: in `cli`, where a program runs Claude Code and no person is there, and then in `terminal`, where a person types. They differ where a person matters: `claude -p` answers each question of the server's with `cancel` and shows none, and the terminal shows the question and waits.
+- **One session per scenario.** In `cli`, the driver sends the first message with `claude -p`, and each later message with `claude -p --resume <session id>` in the same session. In `terminal`, it starts the CLI anew for each scenario.
+- **The terminal.** The driver runs the CLI with `--ax-screen-reader`, which [writes flat text](https://code.claude.com/docs/en/accessibility), in a terminal of tmux's, and finds what it answers by its words. The CLI starts as it does for a person who has just installed it, so the driver first answers its questions: the theme, whether to use the API key in the environment, the security notes, and whether the folder is trusted. It runs in the permission mode `default`, because the CLI's own, auto mode, has a model judge each call.
+- **A form of the server's.** In `terminal`, the driver fills in texts, numbers and yes-or-no fields. A question at an address is accepted with `Open in browser` and then `I'm done, continue`.
 - **Tools.** Claude Code may hold MCP tools back behind its ToolSearch tool. The scripted model then searches first, and calls the tool after. Every tool that the scenarios script is allowed in advance, so nothing asks for approval.
 - **No views.** A terminal draws no views. The view checks are `not here`. A step that waits for a view's call is skipped, and the account says why. A `press` step stops the rest of the scenario, and "Conversation finishes" is `not here`. Give expectations that differ without views a `without_views` value ([scenarios.md](scenarios.md#expectations)).
 - **Structured results.** The model gets the tool's `structuredContent`, so "What the model gets back" is `structuredContent` when the server returns it.
@@ -63,7 +66,7 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 
 ## Layout files
 
-A driver finds the buttons and fields of its client's own window by role and accessible name, from a layout file for the client's release: `clients/<client>/layout-<version>.json` in the harness. Claude Code's CLI has no window, so it has no layout file.
+A driver finds the buttons and fields of its client's own window by role and accessible name, from a layout file for the client's release: `clients/<client>/layout-<version>.json` in the harness. Claude Code's names words on the terminal's screen in place of roles, and its first-run questions with what a person types to answer each. A layout drift there keeps the screen's text, `drift-terminal.txt`, and there is no calibrate mode.
 
 When a client release moves or renames something that the driver looks for, the run stops with `layout drift at: <step>`. The driver writes a screenshot and the accessibility tree of that moment to `out/<client>/drift-*`. Layout drift comes from the client, never from the server under test. The fix is a new layout file in the harness, which comes with the harness release that moves the client's pin.
 
@@ -147,7 +150,8 @@ A call with a `question` ([scenarios.md](scenarios.md#a-question-during-a-call))
 | Codex | in place of the message box, with `Accept`, `Deny` and `Cancel` | the same | in the conversation, with `Open link` and `Not now`; once the page is open beside the conversation, `Continue` answers the server |
 | Claude Desktop | not declared | not declared | in a window of the system's, with `Open` and `Cancel` |
 | Goose | in the conversation, with `Submit` alone | in the conversation, with `Accept` alone | not declared; it cancels without asking |
-| Claude Code | `claude -p` cancels without asking, because it runs without a person | the same | the same |
+| Claude Code, `cli` | `claude -p` cancels without asking, because it runs without a person | the same | the same |
+| Claude Code, `terminal` | in the terminal, one field on a line, then `Accept` and `Decline`; Escape cancels | the same, without the fields | `Open in browser`, `I'm done, continue` and `Decline`; Escape cancels |
 
 When a client shows a question with no way to give the scenario's answer, the call never ends, and the driver goes on to the next scenario at once.
 
@@ -167,7 +171,7 @@ A `prompt` step ([scenarios.md](scenarios.md#prompt)) runs one of the server's p
 
 Both commands divide what is typed at each space, also inside quotes. In Claude Code, `"Ada Lovelace" Danish` gives the first argument `"Ada` and the second `Lovelace"`. In Goose, `name="Ada Lovelace"` gives `Ada`. So an argument whose value holds a space does not reach the server as it was typed, and its check `fails` with `changes the arguments`.
 
-No step attaches one of the server's resources to a message, and none reads the completions of an argument: in the modes that the harness drives, no client offers a person either. `claude -p` asks the server for its resources, and gives the model a mention such as `@notes:note://17` as the text it is, without reading the resource.
+No step attaches one of the server's resources to a message, and none reads the completions of an argument: in the modes that the harness drives, only Claude Code's terminal offers a person either, and no step uses it. `claude -p` asks the server for its resources, and gives the model a mention such as `@notes:note://17` as the text it is, without reading the resource.
 
 ## What the clients download at run time
 
