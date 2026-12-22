@@ -385,7 +385,7 @@
     {
       "id": "probe_link_cancel.link.1",
       "label": "Link opens: Open a link, the server's scheme",
-      "status": "fails",
+      "status": "not here",
       "value": "does not ask, opens nothing"
     },
     {
