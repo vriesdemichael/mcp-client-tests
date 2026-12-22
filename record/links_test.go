@@ -28,6 +28,7 @@ func TestALinkRowSaysWhetherTheClientAskedAndWhatItOpened(t *testing.T) {
 		{"cancelled", LinkCancel, LinkPress{Asked: true, Chose: LinkCancel}, nil, Works, "asks first, opens nothing once cancelled"},
 		{"opened though cancelled", LinkCancel, LinkPress{Asked: true, Chose: LinkCancel}, opened, Fails, "asks first, opens " + link},
 		{"nothing to cancel", LinkCancel, LinkPress{}, opened, NotHere, "does not ask, opens " + link},
+		{"nothing to cancel, and nothing opened", LinkCancel, LinkPress{}, nil, NotHere, "does not ask, opens nothing"},
 		{"not chosen", LinkOpen, LinkPress{Asked: true, Why: "no button"}, nil, Untested, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {

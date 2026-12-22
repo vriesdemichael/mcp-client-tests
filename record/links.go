@@ -1,6 +1,7 @@
 package record
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -108,10 +109,10 @@ func linkRow(name string, step int, wanted string, presses map[string][]LinkPres
 		return Works, "asks first, opens nothing once cancelled", ""
 	case press.Asked && press.Chose == LinkCancel:
 		return Fails, "asks first, opens " + address, "the driver cancelled"
+	case !press.Asked && wanted == LinkCancel:
+		return NotHere, asks + ", opens " + cmp.Or(address, "nothing"), "there was no question to cancel"
 	case address == "":
 		return Fails, asks + ", opens nothing", ""
-	case !press.Asked && wanted == LinkCancel:
-		return NotHere, asks + ", opens " + address, "there was no question to cancel"
 	}
 	return Works, asks + ", opens " + address, ""
 }
