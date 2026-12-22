@@ -62,7 +62,8 @@
       "id": "connection.attaches_template_resources",
       "label": "Attaches a resource of a template's for a person",
       "status": "fails",
-      "value": "gives the model the address alone"
+      "value": "gives the model the address alone",
+      "note": "the client did not ask the server for probe://topics/links/notes/second"
     },
     {
       "id": "connection.completes_arguments",
@@ -92,22 +93,26 @@
       "id": "probe.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://probe/page.html"
+      "value": "ui://probe/page.html",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe.expect.arguments.label",
@@ -118,7 +123,8 @@
     {
       "id": "probe.page_report",
       "label": "View's report reaches the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view"
     },
     {
       "id": "app_only.offered",
@@ -128,7 +134,8 @@
     {
       "id": "app_only.called",
       "label": "Model's call reaches the server",
-      "status": "fails"
+      "status": "fails",
+      "note": "the model never called it"
     },
     {
       "id": "probe_presses.offered",
@@ -146,7 +153,8 @@
       "id": "probe_presses.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed"
+      "value": "failed",
+      "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Full screen: the terminal draws no view"
     },
     {
       "id": "probe_presses.result_form",
@@ -158,22 +166,26 @@
       "id": "probe_presses.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://probe/page.html"
+      "value": "ui://probe/page.html",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_presses.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_presses.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_presses.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_presses.expect.arguments.label",
@@ -184,7 +196,8 @@
     {
       "id": "probe_presses.page_report",
       "label": "View's report reaches the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Full screen: the terminal draws no view"
     },
     {
       "id": "probe_link_cancel.offered",
@@ -202,7 +215,8 @@
       "id": "probe_link_cancel.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed"
+      "value": "failed",
+      "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Open a link, the server's scheme: the terminal draws no view"
     },
     {
       "id": "probe_link_cancel.result_form",
@@ -214,32 +228,38 @@
       "id": "probe_link_cancel.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://probe/page.html"
+      "value": "ui://probe/page.html",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_link_cancel.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_link_cancel.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_link_cancel.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_link_cancel.link.1",
       "label": "Link opens: Open a link, the server's scheme",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_link_cancel.page_report",
       "label": "View's report reaches the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Open a link, the server's scheme: the terminal draws no view"
     },
     {
       "id": "probe_links.offered",
@@ -257,7 +277,8 @@
       "id": "probe_links.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed"
+      "value": "failed",
+      "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Full screen: the terminal draws no view"
     },
     {
       "id": "probe_links.result_form",
@@ -269,32 +290,38 @@
       "id": "probe_links.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://probe/page.html"
+      "value": "ui://probe/page.html",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_links.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_links.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_links.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_links.link.1",
       "label": "Link opens: Open a link, the server's scheme",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_links.link.2",
       "label": "Link opens: Open a link, the other scheme",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_links.expect.arguments.label",
@@ -305,7 +332,8 @@
     {
       "id": "probe_links.page_report",
       "label": "View's report reaches the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Full screen: the terminal draws no view"
     },
     {
       "id": "probe_wide.offered",
@@ -329,22 +357,26 @@
       "id": "probe_wide.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://probe/wide.html"
+      "value": "ui://probe/wide.html",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_wide.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_wide.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_wide.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_showcase.offered",
@@ -368,22 +400,26 @@
       "id": "probe_showcase.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://probe/showcase.html"
+      "value": "ui://probe/showcase.html",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_showcase.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_showcase.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_showcase.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "probe_prompt.prompt.1",
@@ -401,7 +437,8 @@
       "id": "probe_template.template.1",
       "label": "Template's resource attached: probe://topics/links/notes/second",
       "status": "fails",
-      "value": "gives the model the address alone"
+      "value": "gives the model the address alone",
+      "note": "the client did not ask the server for probe://topics/links/notes/second"
     },
     {
       "id": "probe_template.completion.1",

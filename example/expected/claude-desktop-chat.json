@@ -44,7 +44,8 @@
     {
       "id": "connection.lists_prompts",
       "label": "Asks for the server's prompts",
-      "status": "untested"
+      "status": "untested",
+      "note": "the server does not say that it serves prompts"
     },
     {
       "id": "add.offered",
@@ -98,17 +99,20 @@
       "id": "greet.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello, Ada!\""
     },
     {
       "id": "greet.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "736 of the frame's 736 px are in sight, and the content reaches 220 px"
     },
     {
       "id": "greet.view_calls",
       "label": "View's own calls reach the server",
-      "status": "untested"
+      "status": "untested",
+      "note": "the view made no call of its own"
     },
     {
       "id": "greet.expect.greeting",
@@ -138,24 +142,28 @@
       "id": "greet_press.view_read",
       "label": "Client reads the view's page",
       "status": "works",
-      "value": "ui://example/greeting"
+      "value": "ui://example/greeting",
+      "note": "read earlier in the run and kept"
     },
     {
       "id": "greet_press.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello again, Grace!\""
     },
     {
       "id": "greet_press.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "736 of the frame's 736 px are in sight, and the content reaches 220 px"
     },
     {
       "id": "greet_press.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "greet_again"
+      "value": "greet_again",
+      "note": "1 call"
     },
     {
       "id": "greet_press.expect.greeting",
@@ -178,13 +186,15 @@
     {
       "id": "sign.question.1",
       "label": "Question answered: accept",
-      "status": "not here"
+      "status": "not here",
+      "note": "the server asked nothing, and the client does not declare questions of mode form"
     },
     {
       "id": "sign.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other"
+      "value": "other",
+      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
     },
     {
       "id": "sign_one_field.offered",
@@ -201,13 +211,15 @@
     {
       "id": "sign_one_field.question.1",
       "label": "Question answered: accept",
-      "status": "not here"
+      "status": "not here",
+      "note": "the server asked nothing, and the client does not declare questions of mode form"
     },
     {
       "id": "sign_one_field.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other"
+      "value": "other",
+      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
     },
     {
       "id": "sign_decline.offered",
@@ -224,13 +236,15 @@
     {
       "id": "sign_decline.question.1",
       "label": "Question answered: decline",
-      "status": "not here"
+      "status": "not here",
+      "note": "the server asked nothing, and the client does not declare questions of mode form"
     },
     {
       "id": "sign_decline.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other"
+      "value": "other",
+      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
     },
     {
       "id": "sign_cancel.offered",
@@ -247,13 +261,15 @@
     {
       "id": "sign_cancel.question.1",
       "label": "Question answered: cancel",
-      "status": "not here"
+      "status": "not here",
+      "note": "the server asked nothing, and the client does not declare questions of mode form"
     },
     {
       "id": "sign_cancel.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other"
+      "value": "other",
+      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
     },
     {
       "id": "sign_confirm.offered",
@@ -270,13 +286,15 @@
     {
       "id": "sign_confirm.question.1",
       "label": "Question answered: accept",
-      "status": "not here"
+      "status": "not here",
+      "note": "the server asked nothing, and the client does not declare questions of mode form"
     },
     {
       "id": "sign_confirm.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other"
+      "value": "other",
+      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
     },
     {
       "id": "sign_url.offered",
@@ -294,7 +312,8 @@
       "id": "sign_url.question.1",
       "label": "Question answered: accept",
       "status": "untested",
-      "value": "asks the person"
+      "value": "asks the person",
+      "note": "the app asks in a window of the system's, whose buttons are not in the accessibility tree, so the driver closed it"
     },
     {
       "id": "sign_url.result_form",
@@ -348,24 +367,28 @@
       "id": "widget_context.view_read",
       "label": "Client reads the view's page",
       "status": "works",
-      "value": "ui://example/greeting"
+      "value": "ui://example/greeting",
+      "note": "read earlier in the run and kept"
     },
     {
       "id": "widget_context.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello again, Lin!\""
     },
     {
       "id": "widget_context.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "736 of the frame's 736 px are in sight, and the content reaches 220 px"
     },
     {
       "id": "widget_context.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "greet_again"
+      "value": "greet_again",
+      "note": "1 call"
     },
     {
       "id": "widget_context.client_tool.offered",

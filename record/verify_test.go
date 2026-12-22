@@ -160,3 +160,39 @@ func TestVerifyComparesTheModeWhereTheFileNamesOne(t *testing.T) {
 		t.Errorf("a file without a mode was compared by it: %v", differences)
 	}
 }
+
+func TestAcceptKeepsTheNoteOfARowThatMeasuresTheSame(t *testing.T) {
+	t.Parallel()
+	run := func(status Status, value, note string) Record {
+		return Record{Client: "c", Version: "1", Surface: "chat", Checks: []Check{{ID: "a.answered", Label: "l", Status: status, Value: value, Note: note}}}
+	}
+	first := Accept(run(Fails, "timeout", "no answer in 90.1 s"), nil)
+	if got := first.Checks[0].Note; got != "no answer in 90.1 s" {
+		t.Errorf("the note of a first run is %q", got)
+	}
+	later := run(Fails, "timeout", "no answer in 90.4 s")
+	if differences := Verify(first, later, ""); len(differences) > 0 {
+		t.Errorf("a note alone makes a difference: %v", differences)
+	}
+	bare := Accept(run(Fails, "timeout", ""), nil)
+	for name, c := range map[string]struct {
+		got     Record
+		earlier Expected
+		want    string
+	}{
+		"the same":               {later, first, "no answer in 90.1 s"},
+		"the same, without note": {run(Fails, "timeout", ""), first, "no answer in 90.1 s"},
+		"no note before":         {later, bare, "no answer in 90.4 s"},
+		"another value":          {run(Fails, "failed", "cannot press Edit"), first, "cannot press Edit"},
+		"another status":         {run(Works, "", ""), first, ""},
+	} {
+		if got := Accept(c.got, &c.earlier).Checks[0].Note; got != c.want {
+			t.Errorf("%s: the note is %q, want %q", name, got, c.want)
+		}
+	}
+	varies := first
+	varies.Checks = []ExpectedCheck{{ID: "a.answered", Label: "l", Status: Fails, Match: "status", Note: "before"}}
+	if got := Accept(later, &varies).Checks[0]; got.Note != "before" || got.Match != "status" || got.Value != "" {
+		t.Errorf("a row compared by its status became %+v", got)
+	}
+}

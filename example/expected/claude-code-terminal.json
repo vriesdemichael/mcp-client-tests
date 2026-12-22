@@ -44,7 +44,8 @@
     {
       "id": "connection.lists_prompts",
       "label": "Asks for the server's prompts",
-      "status": "untested"
+      "status": "untested",
+      "note": "the server does not say that it serves prompts"
     },
     {
       "id": "add.offered",
@@ -92,22 +93,26 @@
       "id": "greet.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://example/greeting"
+      "value": "ui://example/greeting",
+      "note": "the client never read a view's page"
     },
     {
       "id": "greet.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "greet.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "greet.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "greet.expect.greeting",
@@ -131,7 +136,8 @@
       "id": "greet_press.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed"
+      "value": "failed",
+      "note": "the client never read a view's page; cannot press Greet again by the same name: the terminal draws no view"
     },
     {
       "id": "greet_press.result_form",
@@ -143,22 +149,26 @@
       "id": "greet_press.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://example/greeting"
+      "value": "ui://example/greeting",
+      "note": "the client never read a view's page"
     },
     {
       "id": "greet_press.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "greet_press.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "greet_press.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "greet_press.expect.greeting",
@@ -350,7 +360,8 @@
       "id": "widget_context.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed"
+      "value": "failed",
+      "note": "the client never read a view's page; cannot press Greet again by the same name: the terminal draws no view"
     },
     {
       "id": "widget_context.result_form",
@@ -362,27 +373,32 @@
       "id": "widget_context.view_read",
       "label": "Client reads the view's page",
       "status": "not here",
-      "value": "ui://example/greeting"
+      "value": "ui://example/greeting",
+      "note": "the client never read a view's page"
     },
     {
       "id": "widget_context.view_drew",
       "label": "View draws",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "widget_context.view_fits",
       "label": "View fits the width in sight",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "widget_context.view_calls",
       "label": "View's own calls reach the server",
-      "status": "not here"
+      "status": "not here",
+      "note": "the client never read a view's page"
     },
     {
       "id": "widget_context.client_tool.offered",
       "label": "Model is offered the client's tool",
-      "status": "not here"
+      "status": "not here",
+      "note": "mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context"
     }
   ]
 }

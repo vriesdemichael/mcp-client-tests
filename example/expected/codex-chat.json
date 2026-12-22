@@ -20,7 +20,8 @@
       "id": "connection.declares_views",
       "label": "Declares MCP Apps views",
       "status": "works",
-      "value": "{\"mimeTypes\":[\"text/html;profile=mcp-app\",\"text/html+skybridge\"]}"
+      "value": "{\"mimeTypes\":[\"text/html;profile=mcp-app\",\"text/html+skybridge\"]}",
+      "note": "11 of 16 server processes were told of them"
     },
     {
       "id": "connection.declares_elicitation_form",
@@ -45,7 +46,8 @@
     {
       "id": "connection.lists_prompts",
       "label": "Asks for the server's prompts",
-      "status": "untested"
+      "status": "untested",
+      "note": "the server does not say that it serves prompts"
     },
     {
       "id": "add.offered",
@@ -63,7 +65,8 @@
       "id": "add.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "add.expect.sum",
@@ -87,7 +90,8 @@
       "id": "greet.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "greet.view_read",
@@ -99,17 +103,20 @@
       "id": "greet.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello, Ada!\""
     },
     {
       "id": "greet.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "736 of the frame's 736 px are in sight, and the content reaches 188 px"
     },
     {
       "id": "greet.view_calls",
       "label": "View's own calls reach the server",
-      "status": "untested"
+      "status": "untested",
+      "note": "the view made no call of its own"
     },
     {
       "id": "greet.expect.greeting",
@@ -133,7 +140,8 @@
       "id": "greet_press.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "greet_press.view_read",
@@ -145,18 +153,21 @@
       "id": "greet_press.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello again, Grace!\""
     },
     {
       "id": "greet_press.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "736 of the frame's 736 px are in sight, and the content reaches 188 px"
     },
     {
       "id": "greet_press.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "greet_again"
+      "value": "greet_again",
+      "note": "1 call"
     },
     {
       "id": "greet_press.expect.greeting",
@@ -186,7 +197,8 @@
       "id": "sign.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "sign_one_field.offered",
@@ -210,7 +222,8 @@
       "id": "sign_one_field.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "sign_decline.offered",
@@ -234,7 +247,8 @@
       "id": "sign_decline.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "sign_cancel.offered",
@@ -258,7 +272,8 @@
       "id": "sign_cancel.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "sign_confirm.offered",
@@ -282,7 +297,8 @@
       "id": "sign_confirm.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "sign_url.offered",
@@ -306,7 +322,8 @@
       "id": "sign_url.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "sign_url_decline.offered",
@@ -324,7 +341,8 @@
       "id": "sign_url_decline.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "timeout"
+      "value": "timeout",
+      "note": "the client's question has no way to decline"
     },
     {
       "id": "sign_url_decline.question.1",
@@ -335,7 +353,8 @@
     {
       "id": "sign_url_decline.result_form",
       "label": "What the model gets back",
-      "status": "untested"
+      "status": "untested",
+      "note": "no tool result reached the model"
     },
     {
       "id": "widget_context.offered",
@@ -353,7 +372,8 @@
       "id": "widget_context.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "whole result"
+      "value": "whole result",
+      "note": "content and structuredContent, as the code-mode script returned them"
     },
     {
       "id": "widget_context.view_read",
@@ -365,23 +385,27 @@
       "id": "widget_context.view_drew",
       "label": "View draws",
       "status": "works",
-      "value": "Example greeting card"
+      "value": "Example greeting card",
+      "note": "shows \"Hello again, Lin!\""
     },
     {
       "id": "widget_context.view_fits",
       "label": "View fits the width in sight",
-      "status": "works"
+      "status": "works",
+      "note": "736 of the frame's 736 px are in sight, and the content reaches 188 px"
     },
     {
       "id": "widget_context.view_calls",
       "label": "View's own calls reach the server",
       "status": "works",
-      "value": "greet_again"
+      "value": "greet_again",
+      "note": "1 call"
     },
     {
       "id": "widget_context.client_tool.offered",
       "label": "Model is offered the client's tool",
-      "status": "not here"
+      "status": "not here",
+      "note": "mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context"
     }
   ]
 }
