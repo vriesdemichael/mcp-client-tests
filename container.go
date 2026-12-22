@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -213,10 +214,11 @@ func appendOpened(path string, args []string, at time.Time) error {
 }
 
 // runAccount keeps the driver's account: "init" names the client, "add" a
-// scenario that ran, from its start until now.
+// scenario that ran, from its start until now, and "rest" every scenario of
+// the config that the account does not hold yet, for a run that cannot go on.
 func runAccount(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: clienttests account init|add [flags]")
+		return errors.New("usage: clienttests account init|add|rest [flags]")
 	}
 	flags := flag.NewFlagSet("account", flag.ExitOnError)
 	path := flags.String("file", outDir+"/driver.json", "the account")
@@ -225,16 +227,17 @@ func runAccount(args []string) error {
 	mode := flags.String("mode", "", "init: how it reaches the scripted model")
 	noViews := flags.Bool("no-views", false, "init: the client draws no views, as a terminal does not")
 	name := flags.String("name", "", "add: the scenario")
-	surface := flags.String("surface", "", "add: the client's surface, such as chat or code")
-	start := flags.String("start", "", "add: when it started, RFC 3339")
-	status := flags.String("status", "answered", "add: answered, timeout, skipped or failed")
-	note := flags.String("note", "", "add: what to say about it")
+	surface := flags.String("surface", "", "add: the client's surface, such as chat or code; rest: the surfaces that did not end, with commas")
+	config := flags.String("config", configFile, "rest: the server's config")
+	start := flags.String("start", "", "add, rest: when it started, RFC 3339")
+	status := flags.String("status", "answered", "add, rest: answered, timeout, skipped or failed")
+	note := flags.String("note", "", "add, rest: what to say about it")
 	_ = flags.Parse(args[1:])
 	var account record.Account
 	switch args[0] {
 	case "init":
 		account = record.Account{Client: *client, Version: *version, Mode: *mode, NoViews: *noViews, Scenarios: []record.RanScenario{}}
-	case "add":
+	case "add", "rest":
 		content, err := os.ReadFile(*path) //nolint:gosec // the run's own account
 		if err != nil {
 			return err
@@ -246,7 +249,16 @@ func runAccount(args []string) error {
 		if err != nil {
 			return fmt.Errorf("start: %w", err)
 		}
-		account.Scenarios = append(account.Scenarios, record.RanScenario{Name: *name, Surface: *surface, Start: begun.UTC(), End: time.Now().UTC(), Status: *status, Note: *note})
+		one := record.RanScenario{Name: *name, Surface: *surface, Start: begun.UTC(), End: time.Now().UTC(), Status: *status, Note: *note}
+		if args[0] == "add" {
+			account.Scenarios = append(account.Scenarios, one)
+			break
+		}
+		read, err := record.LoadConfig(*config)
+		if err != nil {
+			return err
+		}
+		account.Scenarios = append(account.Scenarios, notAccounted(account.Scenarios, read.Scenarios, splitList(*surface), one)...)
 	default:
 		return fmt.Errorf("unknown account command %q", args[0])
 	}
@@ -255,4 +267,19 @@ func runAccount(args []string) error {
 		return err
 	}
 	return os.WriteFile(*path, append(encoded, '\n'), 0o644) //nolint:gosec // a report
+}
+
+// notAccounted is each scenario in each surface that the account does not
+// hold, as one says it.
+func notAccounted(held []record.RanScenario, scenarios []record.Scenario, surfaces []string, one record.RanScenario) []record.RanScenario {
+	var rest []record.RanScenario
+	for _, surface := range surfaces {
+		for _, scenario := range scenarios {
+			one.Name, one.Surface = scenario.Name, surface
+			if !slices.ContainsFunc(held, func(r record.RanScenario) bool { return r.Name == one.Name && r.Surface == one.Surface }) {
+				rest = append(rest, one)
+			}
+		}
+	}
+	return rest
 }
