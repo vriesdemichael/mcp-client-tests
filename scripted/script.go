@@ -100,7 +100,9 @@ type Answer struct {
 	Arguments string
 	// Ends is true for a text that ends the model's turn of a script: the one
 	// after the tool's result, or the one that says no tool offered is the
-	// script's. It is true too for the answer to a prompt of the server's. A driver waits for it before the next step.
+	// script's. It is true too for the answer to a prompt of the server's, and
+	// to a message with a resource attached. A driver waits for it before the
+	// next step.
 	Ends bool
 }
 
@@ -182,7 +184,7 @@ func Decide(server string, turn Turn) Answer {
 		}
 		return Answer{Text: Done, Ends: true}
 	}
-	if l, ok := prompted(turn.Lines, turn.Said); ok && !resuming {
+	if l, ok := answered(turn.Lines, turn.Said); ok && !resuming {
 		return Answer{Text: cmp.Or(l.Answer, Done), Ends: true}
 	}
 	text := scriptOf(turn.Lines, turn.Said)

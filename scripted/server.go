@@ -30,6 +30,9 @@ type Request struct {
 	Deferred []string `json:"deferred,omitempty"`
 	CodeMode bool     `json:"code_mode,omitempty"`
 	Said     string   `json:"said,omitempty"`
+	// Context is what the client told the model after Said, in messages of its
+	// own, such as the contents of a resource that the person attached.
+	Context string `json:"context,omitempty"`
 	// Script is the script that Said stands for, when it is a scenario's
 	// message in a person's words.
 	Script string `json:"script,omitempty"`

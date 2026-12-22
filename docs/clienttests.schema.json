@@ -132,6 +132,12 @@
         },
         {
           "type": "object",
+          "required": ["attach"],
+          "additionalProperties": false,
+          "properties": { "attach": { "$ref": "#/$defs/attach" } }
+        },
+        {
+          "type": "object",
           "required": ["press"],
           "additionalProperties": false,
           "properties": { "press": { "$ref": "#/$defs/press" } }
@@ -187,6 +193,41 @@
               "description": "What the driver fills in before it accepts, by the name of the form's property."
             }
           }
+        }
+      }
+    },
+    "attach": {
+      "type": "object",
+      "required": ["say"],
+      "additionalProperties": false,
+      "description": "The person attaches a resource of your server to a message, as they do in the client. Give resource, or template with its arguments. The step ends when the model has answered. The record has a row for it.",
+      "properties": {
+        "resource": {
+          "type": "string",
+          "pattern": "^\\S+$",
+          "description": "The address of a resource that your server lists, such as note://welcome."
+        },
+        "template": {
+          "type": "string",
+          "pattern": "^\\S*\\{\\w+\\}\\S*$",
+          "description": "A resource template of your server, as it lists it, such as note://{project}/{id}. The person fills in its variables from what the client offers."
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "pattern": "^\\S+$" },
+          "description": "The value that the person picks for each variable of the template. Your server has to offer it as a completion."
+        },
+        "say": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^(SCRIPT|<|\\s)" },
+          "description": "What the person writes after the resource. The scripted model knows the message by it."
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^(SCRIPT|<|\\s)" },
+          "description": "What the model answers, in place of Done."
         }
       }
     },

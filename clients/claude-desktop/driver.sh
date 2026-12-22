@@ -173,6 +173,11 @@ run_surface() {
         printf '{"step":%d,"time":"%s","ran":false}\n' "$step" "$(now)" > "/out/$scenario-$surface.prompt-$step.json"
         ui note "$surface $scenario: prompt $first" "no way to run it"
         ;;
+      attach)
+        # Neither offers a person a server's resources.
+        printf '{"step":%d,"time":"%s","ran":false}\n' "$step" "$(now)" > "/out/$scenario-$surface.attach-$step.json"
+        ui note "$surface $scenario: attach $first" "no way to attach it"
+        ;;
       press)
         since=$(now); opened=$(ui opened)
         if pressed=$(ui press-in-view "$first" "$second"); then

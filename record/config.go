@@ -78,8 +78,8 @@ type Scenario struct {
 }
 
 // Step is one thing the person does: have the model call a tool, say a
-// message, run a prompt of the server's, press a button in a view, or wait for
-// a call the view makes. Exactly one is set.
+// message, run a prompt of the server's, attach a resource of the server's to a
+// message, press a button in a view, or wait for a call the view makes. Exactly one is set.
 type Step struct {
 	// Call has the scripted model call a tool. LoadConfig writes what the
 	// driver types for it in Say: the call's own say, or else the script a
@@ -91,6 +91,8 @@ type Step struct {
 	Say string `json:"say,omitempty"`
 	// Prompt runs a prompt of the server's, as a person does in the client.
 	Prompt *Prompt `json:"prompt,omitempty"`
+	// Attach sends a message with a resource of the server's attached to it.
+	Attach *Attach `json:"attach,omitempty"`
 	// Press presses a button inside a view.
 	Press *Press `json:"press,omitempty"`
 	// AwaitViewCall waits for a call the view makes, such as its report.
@@ -140,6 +142,9 @@ func (c Config) Lines() []scripted.Line {
 		for _, step := range scenario.Steps {
 			if step.Prompt != nil {
 				out = append(out, scripted.Line{Words: step.Prompt.Text, Prompt: true, Answer: step.Prompt.Answer, Title: scenario.ConversationTitle})
+			}
+			if step.Attach != nil {
+				out = append(out, scripted.Line{Words: step.Attach.Say, Attached: true, Answer: step.Attach.Answer, Title: scenario.ConversationTitle})
 			}
 			if step.Say == "" {
 				continue
@@ -465,6 +470,9 @@ func (s Scenario) problems(where string) []string {
 		if step.Prompt != nil {
 			given = append(given, "prompt")
 		}
+		if step.Attach != nil {
+			given = append(given, "attach")
+		}
 		if step.Press != nil {
 			given = append(given, "press")
 		}
@@ -473,9 +481,9 @@ func (s Scenario) problems(where string) []string {
 		}
 		if len(given) != 1 {
 			if len(given) == 0 {
-				add("step %d: empty. A step is one of call, say, prompt, press and await_view_call.", i+1)
+				add("step %d: empty. A step is one of call, say, prompt, attach, press and await_view_call.", i+1)
 			} else {
-				add("step %d: gives %s. A step is one of call, say, prompt, press and await_view_call.", i+1, strings.Join(given, " and "))
+				add("step %d: gives %s. A step is one of call, say, prompt, attach, press and await_view_call.", i+1, strings.Join(given, " and "))
 			}
 			continue
 		}
@@ -495,6 +503,11 @@ func (s Scenario) problems(where string) []string {
 			if problem := step.Prompt.problem(); problem != "" {
 				add("step %d, prompt: %s", i+1, problem)
 			}
+		case step.Attach != nil:
+			says++
+			if problem := step.Attach.problem(); problem != "" {
+				add("step %d, attach: %s", i+1, problem)
+			}
 		case step.Press != nil:
 			if step.Press.Button == "" {
 				add("step %d, press: button missing. Give the button's name, as a screen reader reads it.", i+1)
@@ -510,7 +523,7 @@ func (s Scenario) problems(where string) []string {
 		}
 	}
 	if len(s.Steps) > 0 && says == 0 {
-		add("no call, say or prompt step, so the model is never asked anything.")
+		add("no call, say, prompt or attach step, so the model is never asked anything.")
 	}
 	if problem := wordsProblem(s.ConversationTitle); problem != "" {
 		add("conversation_title: %s", problem)
@@ -681,6 +694,9 @@ func (c Config) wordsProblems() []string {
 			}
 			if step.Prompt != nil {
 				words, now.script, now.answer = step.Prompt.Text, "the prompt "+step.Prompt.Name, step.Prompt.Answer
+			}
+			if step.Attach != nil {
+				words, now.script, now.answer = step.Attach.Say, "a message with a resource", step.Attach.Answer
 			}
 			if words == "" {
 				continue

@@ -104,11 +104,14 @@ func (m *Model) messages(w http.ResponseWriter, r *http.Request) {
 	// Claude Code puts messages of role system among the others: what the
 	// turn ends with is the last message of the person or the model.
 	var last map[string]any
+	var after []string
 	for _, message := range list(body["messages"]) {
 		switch str(message, "role") {
 		case "user":
 			userTexts = append(userTexts, text(message["content"]))
-			last = message
+			last, after = message, nil
+		case "system":
+			after = append(after, text(message["content"]))
 		case "assistant":
 			for _, block := range list(message["content"]) {
 				if str(block, "type") == "tool_use" {
@@ -128,6 +131,7 @@ func (m *Model) messages(w http.ResponseWriter, r *http.Request) {
 		}
 		if !turn.AfterResult {
 			turn.Said = text(last["content"])
+			record.Context = strings.Join(after, "\n")
 		}
 	}
 	for _, tool := range list(body["tools"]) {

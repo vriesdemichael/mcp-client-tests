@@ -117,13 +117,13 @@ func TestAskingForPromptsAsAPersonRunsOneIsNotOfItsOwnAccord(t *testing.T) {
 func TestTheConnectionHasTheRowOfThePromptThatWorked(t *testing.T) {
 	t.Parallel()
 	first := Check{ID: "connection.initialize", Group: ConnectionGroup}
-	checks := runsPrompts([]Check{first,
+	checks := personRows([]Check{first,
 		{ID: "a.prompt.1", Scenario: "a", Status: Works, Value: "v"},
 		{ID: "b.prompt.1", Scenario: "b", Status: Fails, Note: "n"}})
 	if len(checks) != 4 || checks[1].ID != "connection.runs_prompts" || checks[1].Status != Works || checks[1].Value != "v" {
 		t.Errorf("got %+v", checks)
 	}
-	if without := runsPrompts([]Check{first}); len(without) != 1 {
+	if without := personRows([]Check{first}); len(without) != 1 {
 		t.Errorf("a run without prompts has the rows %+v", without)
 	}
 }

@@ -66,6 +66,10 @@ const (
 	// wideURI is the page that is too wide on purpose, which probe_wide
 	// names.
 	wideURI = "ui://probe/wide.html"
+	// noteURI is a resource for a person to attach to a message, and
+	// noteTemplate a template whose variables the server completes.
+	noteURI      = "probe://welcome"
+	noteTemplate = "probe://topics/{topic}/notes/{note}"
 	// viewMIMEType marks a page as an MCP Apps view.
 	viewMIMEType = "text/html;profile=mcp-app"
 	// metaKey is where a result carries what the page looks for in _meta.
@@ -392,9 +396,9 @@ func newServerWith(listed string, checks *checkStore) *mcp.Server {
 // newServerLogged is newServerWith, and with a request log the server tells
 // the log what it answered and what it sent.
 func newServerLogged(listed string, checks *checkStore, requests *requestLog) *mcp.Server {
-	var options *mcp.ServerOptions
+	options := &mcp.ServerOptions{CompletionHandler: complete}
 	if requests != nil {
-		options = &mcp.ServerOptions{Logger: requests.sdkLogger()}
+		options.Logger = requests.sdkLogger()
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "probe", Version: "1.0.0"}, options)
 	requests.observe(server)
@@ -509,6 +513,7 @@ func newServerLogged(listed string, checks *checkStore, requests *requestLog) *m
 	}, func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/plain", Text: fixtureText}}}, nil
 	})
+	addNotes(server)
 	// A prompt, so that the record can say whether a client asks for a
 	// server's prompts, and runs one with what the person gives.
 	server.AddPrompt(&mcp.Prompt{

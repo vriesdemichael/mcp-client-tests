@@ -53,6 +53,21 @@
       "status": "not here"
     },
     {
+      "id": "connection.attaches_resources",
+      "label": "Attaches a resource of the server's for a person",
+      "status": "not here"
+    },
+    {
+      "id": "connection.attaches_template_resources",
+      "label": "Attaches a resource of a template's for a person",
+      "status": "not here"
+    },
+    {
+      "id": "connection.completes_arguments",
+      "label": "Offers a person the server's values for an argument",
+      "status": "not here"
+    },
+    {
       "id": "probe.offered",
       "label": "Model is offered the tool",
       "status": "works",
@@ -544,6 +559,21 @@
     {
       "id": "probe_prompt.prompt.1",
       "label": "Prompt runs: probe_prompt",
+      "status": "not here"
+    },
+    {
+      "id": "probe_resource.attach.1",
+      "label": "Resource attached: probe://welcome",
+      "status": "not here"
+    },
+    {
+      "id": "probe_template.template.1",
+      "label": "Template's resource attached: probe://topics/links/notes/second",
+      "status": "not here"
+    },
+    {
+      "id": "probe_template.completion.1",
+      "label": "Arguments completed: probe://topics/{topic}/notes/{note}",
       "status": "not here"
     }
   ]

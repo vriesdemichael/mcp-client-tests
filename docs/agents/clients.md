@@ -171,7 +171,18 @@ A `prompt` step ([scenarios.md](scenarios.md#prompt)) runs one of the server's p
 
 Both commands divide what is typed at each space, also inside quotes. In Claude Code, `"Ada Lovelace" Danish` gives the first argument `"Ada` and the second `Lovelace"`. In Goose, `name="Ada Lovelace"` gives `Ada`. So an argument whose value holds a space does not reach the server as it was typed, and its check `fails` with `changes the arguments`.
 
-No step attaches one of the server's resources to a message, and none reads the completions of an argument: in the modes that the harness drives, only Claude Code's terminal offers a person either, and no step uses it. `claude -p` asks the server for its resources, and gives the model a mention such as `@notes:note://17` as the text it is, without reading the resource.
+## Resources
+
+An `attach` step ([scenarios.md](scenarios.md#attach)) attaches a resource of the server's to a message the way a person does.
+
+| Client | How a person attaches a resource | What the model gets |
+|---|---|---|
+| Claude Code, `terminal` | `@<server>:<address>` in the message, with suggestions while they type | the resource's text beside the message |
+| Claude Code, `terminal`, from a template | the same, with the server's values suggested for each variable | the address alone: the terminal does not read the resource |
+| Claude Code, `cli` | no way: `claude -p` leaves the mention as the text it is | nothing |
+| VS Code, Codex, Claude Desktop, Goose | no way was found in the mode that the harness drives | nothing |
+
+The terminal asks the server for the values of a template's variable as the person types it, and gives the values already picked in `context.arguments`. It suggests none for a prompt's arguments.
 
 ## What the clients download at run time
 

@@ -1046,6 +1046,11 @@ default_tools_approval_mode = "approve"
                             place = scenario["steps"].index(scripted) + 1
                             with open(f"/out/{scenario['name']}-chat.prompt-{place}.json", "w") as kept:
                                 kept.write(json.dumps({"step": place, "time": now(), "ran": False}) + "\n")
+                        elif scripted.get("attach"):
+                            # Codex offers a person no resources of a server's.
+                            place = scenario["steps"].index(scripted) + 1
+                            with open(f"/out/{scenario['name']}-chat.attach-{place}.json", "w") as kept:
+                                kept.write(json.dumps({"step": place, "time": now(), "ran": False}) + "\n")
                         elif scripted.get("press"):
                             since = now()
                             windows_before = set(windows())

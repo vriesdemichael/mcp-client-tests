@@ -125,6 +125,20 @@
       "steps": [
         { "prompt": { "name": "probe_prompt", "arguments": { "label": "prompted", "focus": "links" }, "text": "Open the probe's view, and say", "answer": "Here is what it lets a view do." } }
       ]
+    },
+    {
+      "name": "probe_resource",
+      "title": "probe_resource: a resource of the server's that the person attaches",
+      "steps": [
+        { "attach": { "resource": "probe://welcome", "say": "When does the harbour open?", "answer": "At seven." } }
+      ]
+    },
+    {
+      "name": "probe_template",
+      "title": "probe_template: a resource of a template's, whose arguments the client completes",
+      "steps": [
+        { "attach": { "template": "probe://topics/{topic}/notes/{note}", "arguments": { "topic": "links", "note": "second" }, "say": "When does the ferry leave?", "answer": "At nine." } }
+      ]
     }
   ]
 }

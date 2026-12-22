@@ -129,13 +129,59 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
   // send types a message in pieces, each once the box holds the one before it,
   // because the CLI takes a long text that comes at once as a pasted file.
   async function send(text) {
-    for (let at = 0; at < text.length; at += PIECE) {
-      type(text.slice(at, at + PIECE));
-      const typed = text.slice(0, at + PIECE).replace(/\s/g, "");
-      if (!(await until(() => box().includes(typed), 10_000))) throw drift("the typed message");
-    }
+    await write(text);
     keep("typed");
     key("Enter");
+  }
+  // write types text after what the box holds of the message already.
+  async function write(text, already = "") {
+    for (let at = 0; at < text.length; at += PIECE) {
+      type(text.slice(at, at + PIECE));
+      const typed = (already + text.slice(0, at + PIECE)).replace(/\s/g, "");
+      if (!(await until(() => box().includes(typed), 10_000))) throw drift("the typed message");
+    }
+  }
+
+  // suggested is what the CLI suggests for the word that is being typed.
+  const suggested = () => screen().map((line) => targets.suggestion.exec(line)?.[1]).filter(Boolean);
+  // mention types the server's resource as a person does, after @. In a
+  // template's address it types each value a letter at a time, until the value
+  // is the first that the CLI suggests, and picks it. A value that is never
+  // suggested is typed whole. It returns what it typed and the variables whose
+  // values were offered.
+  async function mention({ resource, template, arguments: given = {} }) {
+    let typed = `@${server}:`;
+    if (resource) {
+      await write(typed + resource);
+      return { typed: typed + resource, offered: [] };
+    }
+    await write(typed);
+    const offered = [];
+    // The address, its literal parts at the even places and the variables'
+    // names at the odd ones.
+    const parts = template.split(/\{(\w+)\}/);
+    for (const [i, part] of parts.entries()) {
+      if (i % 2 === 0) {
+        // Picking a value brought what follows it, up to the next variable.
+        if (part && !box().includes(typed + part)) await write(part, typed);
+        typed += part;
+        continue;
+      }
+      const value = given[part];
+      const holds = (text) => text === value || text === value + parts[i + 1];
+      for (let n = 1; n <= value.length; n++) {
+        await write(value[n - 1], typed + value.slice(0, n - 1));
+        if (!(await until(() => suggested().some(holds), n === 1 ? 5_000 : 1_000))) continue;
+        if (!offered.includes(part)) offered.push(part);
+        if (!holds(suggested()[0] ?? "")) continue;
+        keep(`offered-${part}`);
+        key("Tab");
+        if (!(await until(() => box().includes(typed + value), 5_000))) throw drift("the picked value");
+        break;
+      }
+      typed += value;
+    }
+    return { typed, offered };
   }
 
   // The lines of the question that shows, from its heading on.
@@ -195,7 +241,7 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
     try {
       await open();
       for (const [i, step] of steps(scenario).entries()) {
-        if (step.say || step.prompt) {
+        if (step.say || step.prompt || step.attach) {
           const place = i + 1;
           const done = doneCount();
           const since = new Date().toISOString();
@@ -204,7 +250,16 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
             message = [`/mcp__${server}__${step.prompt.name}`, ...Object.values(step.prompt.arguments ?? {})].join(" ");
             fs.writeFileSync(`${OUT}/${scenario.name}-${SURFACE}.prompt-${place}.json`, `${JSON.stringify({ step: place, time: since, ran: true, typed: message })}\n`);
           }
-          await send(message);
+          if (step.attach) {
+            const { typed, offered } = await mention(step.attach);
+            message = `${typed} ${step.attach.say}`;
+            fs.writeFileSync(`${OUT}/${scenario.name}-${SURFACE}.attach-${place}.json`, `${JSON.stringify({ step: place, time: since, ran: true, typed: message, offered })}\n`);
+            await write(` ${step.attach.say}`, typed);
+            keep("typed");
+            key("Enter");
+          } else {
+            await send(message);
+          }
           const question = step.call?.question;
           if (question) {
             const file = `${OUT}/${scenario.name}-${SURFACE}.question-${place}`;

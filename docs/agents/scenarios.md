@@ -79,7 +79,7 @@ A scenario gives `steps` or `messages`, not both.
 
 ## Steps
 
-A step is exactly one of five things: `call`, `say`, `prompt`, `press` or `await_view_call`. The driver finishes each step before it starts the next.
+A step is exactly one of six things: `call`, `say`, `prompt`, `attach`, `press` or `await_view_call`. The driver finishes each step before it starts the next.
 
 ### call
 
@@ -142,6 +142,36 @@ The person runs one of the server's prompts, the way they do in that client, suc
 The record has a row for the prompt, `<scenario>.prompt.<n>` ([records.md](records.md#scenario-checks)), and one for the client, `connection.runs_prompts`. In a client that has no way to run a server's prompt, the step does nothing, the row is `not here`, and the scenario goes on.
 
 A scenario may hold prompts alone. Its record then has no rows for a tool.
+
+### attach
+
+```json
+{ "attach": { "resource": "note://welcome", "say": "When does the harbour open?" } }
+```
+
+The person attaches a resource of the server's to a message, the way they do in that client ([clients.md](clients.md#resources)), and sends it. The scripted model answers with `answer`, or `Done.`, and calls nothing. The step ends then.
+
+A resource that a template stands for is given by the template and its values:
+
+```json
+{ "attach": { "template": "note://{project}/{id}", "arguments": { "project": "harbour", "id": "17" }, "say": "What does it say?" } }
+```
+
+The driver types each value a letter at a time, until the client offers the value, and picks it. The server therefore has to answer `completion/complete` for each variable with the value among its values. A value that the client never offers is typed whole.
+
+| Field | Required | What it is |
+|---|---|---|
+| `resource` | this or `template` | The address of a resource, as the server lists it. |
+| `template` | this or `resource` | A resource template, as the server lists it. Each variable is a plain name in braces, such as `{id}`. A template with an operator, such as `{+path}`, is refused. |
+| `arguments` | with `template` | The value to pick for each variable of the template. It holds no white space. |
+| `say` | yes | What the person writes after the resource, on one line. The scripted model knows the message by it. |
+| `answer` | no | What the model answers, in place of `Done.` |
+
+The record has a row for each resource, `<scenario>.attach.<n>`, or `<scenario>.template.<n>` and `<scenario>.completion.<n>` for a template ([records.md](records.md#scenario-checks)), and rows for the client. In a client where a person cannot attach a resource, the step does nothing, and its rows are `not here`.
+
+A resource that holds only a picture or other bytes gives an `untested` row, because the record knows a resource in the model's messages by its text.
+
+A scenario may hold `attach` steps alone. Its record then has no rows for a tool.
 
 ### press
 
@@ -291,7 +321,8 @@ The harness checks `clienttests.json` when it reads it, so a mistake stops a run
 - two scenarios with the same name, because their checks and files would mix;
 - a press's `picture` that holds other characters than lower case letters, digits and `_`, that is `view` or `card`, or that another press of the scenario has, because the picture's file would be named wrong, taken twice, or kept in place of the card;
 - a `view_picture` or `window_picture` that holds other characters, that is `view` or `card`, or that a press's picture or another scenario's `view_picture` or `window_picture` has, because the kept picture's file would be named wrong or written twice;
-- a step that is empty, or that gives more than one of `call`, `say`, `prompt`, `press` and `await_view_call`;
+- a step that is empty, or that gives more than one of `call`, `say`, `prompt`, `attach`, `press` and `await_view_call`;
+- an `attach` without a `say`, with both or neither of `resource` and `template`, with an address or a value that holds white space, and with `arguments` that are not the template's variables;
 - a `prompt` without a `name` or a `text`, a `text` that starts with `SCRIPT` or `<`, and arguments that are not a JSON object of texts, or that are empty or hold more than one line;
 - a `say` or a message that is not a script, a script whose arguments are not a JSON object, and text after the arguments, because the model would call nothing, or call the tool with `{}`;
 - an empty `expect_view_text`, which any view shows;

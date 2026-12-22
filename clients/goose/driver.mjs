@@ -502,6 +502,10 @@ try {
           } catch {
             throw new Error(`timed out waiting for the answer to ${typed}`);
           }
+        } else if (scripted.attach) {
+          // Goose offers a person no resources of a server's.
+          const place = scenario.steps.indexOf(scripted) + 1;
+          fs.writeFileSync(`/out/${scenario.name}-${SURFACE}.attach-${place}.json`, `${JSON.stringify({ step: place, time: new Date().toISOString(), ran: false })}\n`);
         } else if (scripted.press) {
           since = new Date().toISOString();
           const windowsBefore = new Set(windows());
