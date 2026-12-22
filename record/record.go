@@ -352,6 +352,8 @@ func connectionChecks(inSurface []exchange) []Check {
 	}
 	var order []string
 	told := map[string]declaration{}
+	// The modes of elicitation that any connection was told of.
+	elicitation := map[string]bool{}
 	// A server that gives no session ids has one connection for all its
 	// traffic, so each initialize there is counted as a connection of its
 	// own: a client that connects again with less would otherwise have the
@@ -391,6 +393,9 @@ func connectionChecks(inSurface []exchange) []Check {
 		if d.info == nil {
 			continue
 		}
+		for _, mode := range []string{"form", "url"} {
+			elicitation[mode] = elicitation[mode] || declaresElicitation(d.capabilities, mode)
+		}
 		if _, seen := told[conn]; !seen {
 			order = append(order, conn)
 		}
@@ -420,12 +425,27 @@ func connectionChecks(inSurface []exchange) []Check {
 			views.Note = fmt.Sprintf("%d of %d %s were told of them", declaring, len(order), connections(order))
 		}
 	}
-	return []Check{
+	elicits := func(mode string) Status {
+		if elicitation[mode] {
+			return Works
+		}
+		return NotHere
+	}
+	checks := []Check{
 		{ID: "connection.initialize", Label: "Client starts the server", Group: group, Status: Works,
 			Value: fmt.Sprintf("%v %v", chosen.info["name"], chosen.info["version"])},
 		{ID: "connection.protocol", Label: "Protocol version", Group: group, Status: Works, Value: fmt.Sprint(chosen.protocol)},
 		views,
+		{ID: "connection.declares_elicitation_form", Label: "Declares questions to the person, as a form", Group: group, Status: elicits("form")},
+		{ID: "connection.declares_elicitation_url", Label: "Declares questions to the person, at an address", Group: group, Status: elicits("url")},
 	}
+	status, note := asked(inSurface, "resources/list", "resources")
+	checks = append(checks, Check{ID: "connection.lists_resources", Label: "Asks for the server's resources", Group: group, Status: status, Note: note})
+	status, note = asked(inSurface, "resources/templates/list", "resources")
+	checks = append(checks, Check{ID: "connection.lists_resource_templates", Label: "Asks for the server's resource templates", Group: group, Status: status, Note: note})
+	status, note = asked(inSurface, "prompts/list", "prompts")
+	checks = append(checks, Check{ID: "connection.lists_prompts", Label: "Asks for the server's prompts", Group: group, Status: status, Note: note})
+	return checks
 }
 
 // connections is what the connections in order are: server processes, an

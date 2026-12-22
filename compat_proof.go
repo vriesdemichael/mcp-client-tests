@@ -21,6 +21,12 @@ var proofPictures = map[string]string{
 	"connection.protocol":       "",
 	"connection.declares_views": "",
 
+	"connection.declares_elicitation_form": "",
+	"connection.declares_elicitation_url":  "",
+	"connection.lists_resources":           "",
+	"connection.lists_resource_templates":  "",
+	"connection.lists_prompts":             "",
+
 	"probe.offered":     "",
 	"probe.called":      "",
 	"probe.result_form": "",

@@ -42,13 +42,18 @@ Every status can be expected. A run fails when a status or a value differs from 
 
 ## Connection checks
 
-These describe how the client connected to the server in this client surface. A client may connect more than once. The last connection that the client surface used counts, except for declaring views, which counts when any of the surface's server processes was told of them.
+These describe how the client connected to the server in this client surface. A client may connect more than once. The last connection that the client surface used counts, except for declaring views or elicitation, which counts when any of the surface's server processes was told of them.
 
 | Id | Label | What decides it |
 |---|---|---|
-| `connection.initialize` | Client starts the server | `works` with the client's name and version, as the client gave them to the server. `untested` when the client never said who it is, and then the other two connection checks are not made. |
+| `connection.initialize` | Client starts the server | `works` with the client's name and version, as the client gave them to the server. `untested` when the client never said who it is, and then the other connection checks are not made. |
 | `connection.protocol` | Protocol version | The MCP protocol version that the client chose. |
 | `connection.declares_views` | Declares MCP Apps views | `works`, with what the client declared, when the client declared the MCP Apps extension (`io.modelcontextprotocol/ui`). `not here` when it did not, which does not mean that it draws no views. The note says when only some of the surface's server processes were told. |
+| `connection.declares_elicitation_form` | Declares questions to the person, as a form | `works` when the client declared elicitation in form mode to any of the surface's connections: the server can ask the person to fill in a form in the client. `not here` when it did not. An `elicitation` capability without a mode is form mode. It says what the client declares, not that it shows a form. |
+| `connection.declares_elicitation_url` | Declares questions to the person, at an address | The same for URL mode: the server can ask the person to open an address. |
+| `connection.lists_resources` | Asks for the server's resources | `works` when the client asked for them (`resources/list`) before it first read a view's page. `not here` when it never asked. `untested` when it asked only after it had read a view's page, because a view can ask its host for the resources too and the request then looks the same, or when the server does not say that it serves resources. |
+| `connection.lists_resource_templates` | Asks for the server's resource templates | The same for `resources/templates/list`. |
+| `connection.lists_prompts` | Asks for the server's prompts | The same for `prompts/list`, and for a server that says it serves prompts. |
 
 A client may also state who it is in each request's `_meta` instead of in `initialize`, as the stateless protocol does. The checks read both.
 

@@ -45,6 +45,9 @@ The showcase's page is `ui://probe/showcase.html`, from `showcase.html`, and it
 reads one more resource, `ui://probe/picture.png`, a small landscape that
 `picture.go` draws, the same bytes every time.
 
+The server also has a prompt, `probe_prompt`, so that the record can say whether
+a client asks a server for its prompts (`connection.lists_prompts`).
+
 The server serves stdio by default. With `-http :8080` it serves streamable
 HTTP at `/mcp`, answers the view's fetch and picture at `/probe/ping` and
 `/probe/pixel.png`, and serves the landscape at `/probe/picture.png`.

@@ -225,6 +225,11 @@ func TestRecordsOfCodex(t *testing.T) {
 			{id: "connection.protocol", status: Works, value: "2026-07-28"},
 			{id: "connection.declares_views", status: Works, value: `{"mimeTypes":["text/html;profile=mcp-app","text/html+skybridge"]}`,
 				note: "4 of 7 server processes were told of them"},
+			{id: "connection.declares_elicitation_form", status: Works},
+			{id: "connection.declares_elicitation_url", status: Works},
+			{id: "connection.lists_resources", status: Works},
+			{id: "connection.lists_resource_templates", status: Works},
+			{id: "connection.lists_prompts", status: NotHere},
 			{id: "diagnose.offered", status: Works, value: "exec (code mode)"},
 			{id: "diagnose.called", status: Works, value: "2 call(s)"},
 			// The title request's failed script lies between the two calls'
@@ -275,6 +280,11 @@ func TestRecordsOfClaudeDesktop(t *testing.T) {
 				{id: "connection.protocol", status: Works, value: "2025-11-25"},
 				// It draws views without declaring io.modelcontextprotocol/ui.
 				{id: "connection.declares_views", status: NotHere},
+				{id: "connection.declares_elicitation_form", status: NotHere},
+				{id: "connection.declares_elicitation_url", status: Works},
+				{id: "connection.lists_resources", status: NotHere},
+				{id: "connection.lists_resource_templates", status: NotHere},
+				{id: "connection.lists_prompts", status: NotHere},
 				{id: "diagnose.offered", status: Works, value: "mcp__bb__diagnose"},
 				{id: "diagnose.called", status: Works, value: "2 call(s)"},
 				// The structuredContent as JSON, with Claude's reminder after it.
