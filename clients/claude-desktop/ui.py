@@ -924,9 +924,21 @@ def follow_question(path, step, sent_at, question, before, windows_before):
         if asking:
             seen["shown"] = True
             screenshot(path.removesuffix(".json") + ".png")
-            xdotool("windowactivate", "--sync", asking[-1])
-            xdotool("key", "alt+F4")  # the window manager's own way to close a window
-            if question["answer"] == "decline":
+            # The window can lose the key while it opens: pressed again while
+            # the window stays (docs/assumptions.md).
+            closed = False
+            for _ in range(5):
+                if not opened():
+                    closed = True
+                    break
+                xdotool("windowactivate", opened()[-1])
+                xdotool("key", "alt+F4")  # the window manager's own way to close a window
+                closed = bool(wait(lambda: not opened(), 3))
+                if closed:
+                    break
+            if not closed:
+                seen["why"] = "the window in which the app asks stayed, closed five times"
+            elif question["answer"] == "decline":
                 seen["chose"] = "decline"
             else:
                 seen["why"] = "the app asks in a window of the system's, whose buttons are not in the accessibility tree, so the driver closed it"
