@@ -510,13 +510,17 @@ func newServerLogged(listed string, checks *checkStore, requests *requestLog) *m
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: "text/plain", Text: fixtureText}}}, nil
 	})
 	// A prompt, so that the record can say whether a client asks for a
-	// server's prompts.
+	// server's prompts, and runs one with what the person gives.
 	server.AddPrompt(&mcp.Prompt{
 		Name:        "probe_prompt",
 		Title:       "Measure this app",
 		Description: "Ask for the probe's view, as a person would.",
-	}, func(context.Context, *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
-		return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: "What does this app let a view do? Open the probe's view."}}}}, nil
+		Arguments: []*mcp.PromptArgument{
+			{Name: "label", Description: "a word that the view shows, to tell this run from another"},
+			{Name: "focus", Description: "what to look at first, such as links"},
+		},
+	}, func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: promptText(req.Params.Arguments)}}}}, nil
 	})
 	server.AddResource(&mcp.Resource{
 		URI:         wideURI,
@@ -555,6 +559,18 @@ func newServerLogged(listed string, checks *checkStore, requests *requestLog) *m
 		addGuided(server, listed, checks)
 	}
 	return server
+}
+
+// promptText is what the prompt gives the model for the person's arguments.
+func promptText(given map[string]string) string {
+	said := "Open the probe's view, and say what this app lets a view do."
+	if label := given["label"]; label != "" {
+		said += fmt.Sprintf(" Give the view the label %q.", label)
+	}
+	if focus := given["focus"]; focus != "" {
+		said += fmt.Sprintf(" Look at this first: %s.", focus)
+	}
+	return said
 }
 
 // text is a result whose content is one text block. The SDK adds the

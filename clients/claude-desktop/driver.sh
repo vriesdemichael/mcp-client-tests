@@ -168,6 +168,11 @@ run_surface() {
         send "$surface" "$first" "$second" || { status=timeout; note="no answer to $first"; }
         ui note "$surface $scenario: say" "$first"
         ;;
+      prompt)
+        # Neither Chat nor the Code tab has a way to run a server's prompt.
+        printf '{"step":%d,"time":"%s","ran":false}\n' "$step" "$(now)" > "/out/$scenario-$surface.prompt-$step.json"
+        ui note "$surface $scenario: prompt $first" "no way to run it"
+        ;;
       press)
         since=$(now); opened=$(ui opened)
         if pressed=$(ui press-in-view "$first" "$second"); then

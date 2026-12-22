@@ -143,21 +143,30 @@ try {
     let status = "answered";
     let said = 0;
     for (const step of steps(scenario)) {
-      if (step.say) {
+      if (step.say || step.prompt) {
         said++;
+        let message = step.say;
+        if (step.prompt) {
+          // The CLI runs a server's prompt as a slash command, and takes the
+          // arguments by their place.
+          message = [`/mcp__${SERVER}__${step.prompt.name}`, ...Object.values(step.prompt.arguments ?? {})].join(" ");
+          const place = steps(scenario).indexOf(step) + 1;
+          fs.writeFileSync(path.join(OUT, `${scenario.name}-${SURFACE}.prompt-${place}.json`),
+            `${JSON.stringify({ step: place, time: new Date().toISOString(), ran: true, typed: message })}\n`);
+        }
         if (step.call?.question) {
           const place = steps(scenario).indexOf(step) + 1;
           fs.writeFileSync(path.join(OUT, `${scenario.name}-${SURFACE}.question-${place}.json`),
             `${JSON.stringify({ step: place, time: new Date().toISOString(), shown: false, nobody: "claude -p runs without a person" })}\n`);
         }
-        const ran = await claude(step.say, sessions.at(-1), path.join(OUT, `${scenario.name}-${said}.jsonl`));
+        const ran = await claude(message, sessions.at(-1), path.join(OUT, `${scenario.name}-${said}.jsonl`));
         if (ran.session && !sessions.includes(ran.session)) {
           if (sessions.length) notes.push(`--resume went on in a new session ${ran.session}`);
           sessions.push(ran.session);
         }
         if (ran.timedOut) {
           status = "timeout";
-          notes.push(`no answer to ${step.say} in ${ANSWER_TIMEOUT / 1000} s`);
+          notes.push(`no answer to ${message} in ${ANSWER_TIMEOUT / 1000} s`);
           break;
         }
         if (ran.code !== 0 || !ran.result || ran.result.is_error) {

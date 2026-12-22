@@ -155,6 +155,20 @@ Codex runs with an `approval_policy` that lets it ask for a server's question an
 
 The window in which Claude Desktop asks about an address is not in the accessibility tree, so the driver cannot press its buttons. It closes the window, which the app answers with `decline`, and the check of another answer is `untested`. Without an answer, the app declines after two minutes, and while the window is open it declines every other question without showing it.
 
+## Prompts
+
+A `prompt` step ([scenarios.md](scenarios.md#prompt)) runs one of the server's prompts the way a person does.
+
+| Client | How a person runs a prompt | What the driver types |
+|---|---|---|
+| Claude Code | a slash command, with the arguments by their place | `/mcp__<server>__<prompt> <value> <value>` |
+| Goose | the slash command `/prompt`, with the arguments by name | `/prompt <prompt> <name>=<value> <name>=<value>` |
+| VS Code, Codex, Claude Desktop | no way: neither the menu that `/` opens nor the one for adding something to a message holds the server's prompts, and the client never asks the server for them | nothing |
+
+Both commands divide what is typed at each space, also inside quotes. In Claude Code, `"Ada Lovelace" Danish` gives the first argument `"Ada` and the second `Lovelace"`. In Goose, `name="Ada Lovelace"` gives `Ada`. So an argument whose value holds a space does not reach the server as it was typed, and its check `fails` with `changes the arguments`.
+
+No step attaches one of the server's resources to a message, and none reads the completions of an argument: in the modes that the harness drives, no client offers a person either. `claude -p` asks the server for its resources, and gives the model a mention such as `@notes:note://17` as the text it is, without reading the resource.
+
 ## What the clients download at run time
 
 A pinned client still fetches some things while it runs, such as vendor flags, and Claude Desktop's Claude Code engine. `runtime.json` names what the client got, where the driver can see it. These downloads are why a run needs internet access, and why a client can change a little between two runs of the same pinned version ([assumptions.md](../assumptions.md)).

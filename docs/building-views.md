@@ -116,6 +116,15 @@ Claude Desktop and Codex pass a view's call of such a tool on to the server. Goo
 - Row: [A view's call of a model-only tool is refused](https://vriesdemichael.github.io/mcp-client-tests/compatibility/host-model-only-call/).
 - Holds for: Claude Desktop, in Chat and in the Code tab, and Codex.
 
+## Offer a tool for what a prompt does
+
+A server can offer prompts, which a person picks and fills in. Few clients have a way to run one: Claude Code and Goose run a server's prompt and give the model its text, and VS Code, Codex and Claude Desktop have no place where a person finds it.
+
+So let a prompt be a shortcut to something the model can also do with your tools, and never the only way to it.
+
+- Rows: [Runs a prompt of the server's for a person](https://vriesdemichael.github.io/mcp-client-tests/compatibility/connection-runs-prompts/), [Asks for the server's prompts](https://vriesdemichael.github.io/mcp-client-tests/compatibility/connection-lists-prompts/).
+- Holds for: VS Code, Codex and Claude Desktop, in Chat and in the Code tab.
+
 ## Measure your own server
 
 These rows are what the probe's view met. A view that is built another way can meet the same host differently, and your server has views and tools that the probe does not. [Getting started](getting-started.md) sets up a run of your own server in the same clients, and a view of yours that reports in the [host-report shape](agents/records.md#the-host-report-shape) gets these rows for itself.

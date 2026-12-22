@@ -742,6 +742,11 @@ try {
               }
               return doneCount() > done;
             }, 90_000);
+          } else if (scripted.prompt) {
+            // Neither the chat view nor the Agents Window has a way to run a
+            // server's prompt.
+            const place = scenario.steps.indexOf(scripted) + 1;
+            fs.writeFileSync(`/out/${scenario.name}-${surface}.prompt-${place}.json`, `${JSON.stringify({ step: place, time: new Date().toISOString(), ran: false })}\n`);
           } else if (scripted.press) {
             since = new Date().toISOString();
             const windowsBefore = new Set(browser.contexts().flatMap((c) => c.pages()));
