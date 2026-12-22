@@ -150,6 +150,28 @@ func runScenarios(_ []string) error {
 	return nil
 }
 
+// runNoView prints why a scenario that started at a time has no view, or
+// nothing when it may have one, so that a driver does not wait for a
+// view that cannot come.
+func runNoView(args []string) error {
+	flags := flag.NewFlagSet("no-view", flag.ExitOnError)
+	path := flags.String("tap", "/out/tap.jsonl", "the tap's log")
+	since := flags.String("since", "", "when the scenario started, RFC 3339")
+	_ = flags.Parse(args)
+	after, err := time.Parse(time.RFC3339Nano, *since)
+	if err != nil {
+		return fmt.Errorf("since: %w", err)
+	}
+	entries, err := tapEntries(*path)
+	if err != nil {
+		return err
+	}
+	if why := record.NoView(entries, after); why != "" {
+		fmt.Println(why)
+	}
+	return nil
+}
+
 // runQuestion prints the first question that the server asked the person since
 // a time, with the client's answer once it gave one, as JSON, or null. The
 // drivers answer it in the client's own form.

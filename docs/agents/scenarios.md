@@ -194,7 +194,7 @@ A press in a client that draws no views cannot happen. Claude Code's driver then
 { "await_view_call": { "tool": "refresh_view", "argument": "kind" } }
 ```
 
-The driver waits until the view calls the server's tool `tool`. When `argument` is given, the call's arguments must hold that key. After the call, the driver also waits until the server's traffic pauses, so that the view's other calls from the same action belong to this scenario. When the call does not come in time, the step fails with `the view never called refresh_view with kind within <time>`.
+The driver waits until the view calls the server's tool `tool`. When `argument` is given, the call's arguments must hold that key. After the call, the driver also waits until the server's traffic pauses, so that the view's other calls from the same action belong to this scenario. When the call does not come in time, the step fails with `the view never called refresh_view with kind within <time>`. The driver skips the step where no view can come: in a client that draws no views, and in Claude Desktop when the server answered with an error ([clients.md](clients.md#claude-desktop)).
 
 ## The script syntax
 
@@ -264,7 +264,7 @@ An expectation is a value in the `structuredContent` of the result of the scenar
 | `label` | yes | What a person reads in the matrix. |
 | `path` | yes | Where the value is: keys and list positions separated by dots, such as `note.id` or `notes.2.title`. A path that leads nowhere finds `null`. |
 | `equals` | yes | The value expected, as JSON. Numbers, strings, booleans, `null`, lists and objects are compared by value. |
-| `without_views` | no | The value expected instead in a client that draws no views, such as Claude Code's CLI. Use it when the server answers differently there, as a `show` tool that says it showed nothing does. |
+| `without_views` | no | The value expected instead where the client draws no view: in a client that draws none, such as Claude Code's CLI, and in one that declares no views when the server answered with an error. Use it when the server answers differently there, as a `show` tool that says it showed nothing does. |
 
 Each expectation is a check with the id `<scenario>.expect.<path>`.
 
