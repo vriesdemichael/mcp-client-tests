@@ -1,9 +1,9 @@
 // Drives Claude Code's CLI for the client tests: starts the scripted model and
 // runs each scenario of /opt/clienttests/clienttests.json as one conversation
 // without a person, and then once more in its terminal (terminal.mjs).
-// Without a person, a conversation sends its first message with `claude -p` and each later one in the same session
-// with `claude -p --resume <session id>`, the id the first run's stream-json
-// names. Every tool the scenarios script is allowed up front, so nothing asks.
+// Without a person, a conversation sends its first message with `claude -p`
+// and each later one in the same session with `claude -p --resume <session
+// id>`, the id the first run's stream-json names. Every tool the scenarios script is allowed up front, so nothing asks.
 // The CLI draws no view: a step that waits for a view's call is skipped and
 // the account says so, a press fails. It decides nothing: it writes
 // /out/driver.json (the account of what ran when), each run's stream-json as

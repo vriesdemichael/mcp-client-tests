@@ -66,7 +66,7 @@ The versions that a run uses are pinned in the harness's `.github/tool-versions.
 
 ## Layout files
 
-A driver finds the buttons and fields of its client's own window by role and accessible name, from a layout file for the client's release: `clients/<client>/layout-<version>.json` in the harness. Claude Code's names words on the terminal's screen in place of roles, and its first-run questions with what a person types to answer each. A layout drift there keeps the screen's text, `drift-terminal.txt`, and there is no calibrate mode.
+A driver finds the buttons and fields of its client's own window by role and accessible name, from a layout file for the client's release: `clients/<client>/layout-<version>.json` in the harness. Claude Code's names words on the terminal's screen in place of roles, and its first-run questions with what a person types to answer each. A layout drift there keeps the screen's text, `drift-terminal.txt`, and calibrate mode keeps it for each step.
 
 When a client release moves or renames something that the driver looks for, the run stops with `layout drift at: <step>`. The driver writes a screenshot and the accessibility tree of that moment to `out/<client>/drift-*`. Layout drift comes from the client, never from the server under test. The fix is a new layout file in the harness, which comes with the harness release that moves the client's pin.
 
