@@ -115,7 +115,7 @@ git push origin :refs/tags/v1.2.0
 git tag -d v1.2.0
 ```
 
-When the `release` job fails after the image was pushed, run the failed job again from the workflow's page. The image keeps its digest, and the job writes the release from it.
+When the `release` job fails after the image was pushed, run the failed job again from the workflow's page. The image keeps its digest, and the job writes the release from it. A job that runs again uses the workflow as the tag holds it, so when the cause is in the workflow or the source, that does not help. Then fix the cause on `main` by pull request, and delete the tag and push it again as above. No release names the first image by its digest yet, and the new run pushes the tag's images anew.
 
 When the `registry` job fails, the release exists and is complete but for the registry's entry. Run the failed job again from the workflow's page; it publishes the same `server.json` from the run's artifact, which GitHub keeps for seven days. The registry refuses a version it already holds, so a job that failed after the registry accepted the entry fails again with that message, and nothing is left to do.
 
