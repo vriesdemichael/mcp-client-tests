@@ -28,7 +28,7 @@
       "title": "greet, then Greet again pressed on the card",
       "steps": [
         { "call": { "tool": "greet", "arguments": { "name": "Grace" } } },
-        { "press": { "button": "Greet again", "view_text": "Hello, Grace!" } },
+        { "press": { "button": "Greet again by the same name", "view_text": "Hello, Grace!" } },
         { "await_view_call": { "tool": "greet_again", "argument": "name" } }
       ],
       "expect_view_text": ["Hello again, Grace!"],
@@ -84,7 +84,7 @@
       "client_tool": true,
       "steps": [
         { "call": { "tool": "greet", "arguments": { "name": "Lin" } } },
-        { "press": { "button": "Greet again", "view_text": "Hello, Lin!" } },
+        { "press": { "button": "Greet again by the same name", "view_text": "Hello, Lin!" } },
         { "await_view_call": { "tool": "greet_again", "argument": "name" } },
         { "call": { "tool": "mcp__ccd_session__read_widget_context|mcp__cowork__read_widget_context", "arguments": { "tool_name": "mcp__example__greet" } } }
       ],

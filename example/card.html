@@ -10,6 +10,7 @@
   h1 { font-size: 16px; margin: 0 0 8px; }
   p { margin: 0 0 8px; }
   button { font: inherit; padding: 4px 12px; }
+  button span { display: block; }
 </style>
 </head>
 <body>
@@ -51,7 +52,13 @@ function showGreeting(text) {
   if (!document.getElementById("greet-again")) {
     const button = document.createElement("button");
     button.id = "greet-again";
-    button.textContent = "Greet again";
+    // Two lines, which a screen reader reads as one name with a space
+    // between them: "Greet again by the same name".
+    for (const words of ["Greet again", "by the same name"]) {
+      const line = document.createElement("span");
+      line.textContent = words;
+      button.appendChild(line);
+    }
     button.addEventListener("click", greetAgain);
     card.appendChild(button);
   }

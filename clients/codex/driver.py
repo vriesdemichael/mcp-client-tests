@@ -259,14 +259,16 @@ def view_texts():
 # Finds the button or link whose accessible name is exactly `want` among what
 # a person sees in the frame (ADR-007), scrolls it into view, and gives its
 # middle and size in the frame's own viewport, and whether that point hits
-# it. The name is the one aria-labelledby or aria-label gives, else the text.
+# it. The name is the one aria-labelledby or aria-label gives, else the text,
+# with each run of white space as one space, so that a text on two lines has
+# the name that a screen reader reads.
 FIND_BUTTON = """(() => {
   const want = %s;
   const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const name = (el) => {
     const labelledBy = (el.getAttribute("aria-labelledby") || "").split(" ")
       .map((id) => id && document.getElementById(id)).filter(Boolean).map((n) => n.textContent.trim()).join(" ");
-    return (labelledBy || (el.getAttribute("aria-label") || "").trim() || el.innerText || "").trim();
+    return (labelledBy || (el.getAttribute("aria-label") || "").trim() || el.innerText || "").replace(/\\s+/g, " ").trim();
   };
   const found = [...document.querySelectorAll("button, [role=button], a[href], [role=link]")]
     .filter((el) => name(el) === want && shown(el)).pop();

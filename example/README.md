@@ -22,9 +22,9 @@ so the SDK does not become a dependency of the harness.
 The greeting card, `ui://example/greeting`, is the page in `card.html`. It is
 an MCP Apps view: the client draws it in a frame and talks to it over
 `postMessage`. The card draws the heading "Example greeting card" and the
-greeting from greet's result. Its "Greet again" button calls `greet_again`
-through the client, the way a real view refreshes itself, and draws the answer
-below the first greeting. After each greeting, the card tells the model what
+greeting from greet's result. Its button has "Greet again" on one line and
+"by the same name" below it. It calls `greet_again` through the client, the way
+a real view refreshes itself, and draws the answer below the first greeting. After each greeting, the card tells the model what
 it shows (`ui/update-model-context`).
 
 The server serves stdio by default. With `-http :8080` it serves streamable
@@ -47,7 +47,7 @@ host rows, which need a view that reports on its host:
 |---|---|
 | `add` | a tool without a view: the model is offered it and calls it, what the model gets back, and the sum |
 | `greet` | a tool with a view: the client reads the card's page, and the card draws the greeting |
-| `greet_press` | a press in the card: "Greet again" is pressed, and the card's own call of `greet_again` reaches the server |
+| `greet_press` | a press in the card: the button is pressed by its accessible name, "Greet again by the same name", though its text spans two lines, and the card's own call of `greet_again` reaches the server |
 | `sign`, `sign_decline`, `sign_cancel` | a question to the person during a call: whether the client shows the form, and whether the server gets the values, the refusal and the cancel |
 | `sign_confirm`, `sign_url`, `sign_url_decline` | the same for a question without fields, and for one that asks the person to open an address, which they do and do not |
 | `widget_context` | a tool of the client's own: Claude's `read_widget_context` reads back what the card told the model |
