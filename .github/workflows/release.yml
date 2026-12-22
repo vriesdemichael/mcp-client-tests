@@ -249,7 +249,7 @@ jobs:
       - name: Write the release's files
         run: |
           pinned="$IMAGE:$TAG@$DIGEST"
-          mkdir dist
+          mkdir -p dist # the bundles are in it already
           .github/release-compose.sh "$pinned" dist/compose.yaml
           go run . release notes -tag "$TAG" -image "$pinned" > dist/notes.md
           printf '\nThe probe, to host the client check: `%s`\n' "$IMAGE-probe:$TAG" >> dist/notes.md
