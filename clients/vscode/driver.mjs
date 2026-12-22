@@ -7,6 +7,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { followQuestion } from "../ask/question.mjs";
 import { followLink, openedCount } from "../open/link.mjs";
 
 const CT = "/usr/local/bin/clienttests";
@@ -219,6 +220,26 @@ try {
   }, 60_000, 1000);
   await step(page, "pick the scripted model", () => pickModel(page));
   log("ready");
+
+  // fillQuestion fills in the form of a server's question, which VS Code
+  // asks a value at a time: a text in its box, and true or false as one of
+  // its choices.
+  const fillQuestion = async (p, fields) => {
+    for (let i = 0; i < fields.length; i++) {
+      const left = [];
+      for (const field of fields) if (await find(p, "question-page", field.title).isVisible()) left.push(field);
+      const field = left[0];
+      if (!field) throw new Error("no page of the form asks for a value that the scenario gives");
+      const asks = find(p, "question-page", field.title);
+      if (field.type === "boolean") await asks.getByRole("option", { name: field.value ? /: Yes$/ : /: No$/ }).first().click({ timeout: 5_000 });
+      else {
+        await asks.getByRole("textbox").first().focus();
+        await p.keyboard.insertText(String(field.value));
+      }
+      const next = find(p, "question-next").first();
+      if (await next.isVisible()) await next.click({ timeout: 5_000 });
+    }
+  };
 
   // What a surface is: the page it draws in, and how a new conversation starts
   // there. "chat" is the chat view at the side of the workbench; "agents" the
@@ -661,6 +682,21 @@ try {
             since = new Date().toISOString();
             await send(p, scripted.say);
             const allow = allowOn(p);
+            const question = scripted.call?.question;
+            if (question) {
+              const place = scenario.steps.indexOf(scripted);
+              await followQuestion({
+                file: `/out/${scenario.name}-${surface}.question-${place + 1}.json`, step: place + 1, time: since, question,
+                ended: () => doneCount() > done,
+                meanwhile: async () => { if (await allow.isVisible().catch(() => false)) await allow.click(); },
+                choices: Object.fromEntries(["accept", "decline", "cancel"].map((answer) => [answer, find(p, `question-${answer}`).first()])),
+                fill: (fields) => fillQuestion(p, fields),
+                // Before it opens an address, VS Code asks what it asks for
+                // any link.
+                after: { accept: [find(p, "link-open").first()] },
+                picture: () => p.screenshot({ path: `/out/${scenario.name}-${surface}.question-${place + 1}.png`, scale: "css" }),
+              });
+            }
             await until(`the answer to ${scripted.say}`, async () => {
               if (await allow.isVisible().catch(() => false)) {
                 await keep(p, "a call to allow");

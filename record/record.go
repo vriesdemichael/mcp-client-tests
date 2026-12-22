@@ -100,8 +100,11 @@ type Run struct {
 	// Links are the presses of links in each scenario, by
 	// "<scenario>-<surface>", and Opened the addresses that the client handed
 	// the system to open.
-	Links  map[string][]LinkPress
-	Opened []Opened
+	Links map[string][]LinkPress
+	// Questions are what the driver saw of the questions that the server
+	// asked, by "<scenario>-<surface>".
+	Questions map[string][]QuestionSeen
+	Opened    []Opened
 	// Composer is what a driver found waiting in the client's composer.
 	Composer []ComposerEntry
 }
@@ -142,6 +145,9 @@ func LoadRun(dir string) (Run, error) {
 			return run, fmt.Errorf("%s: %w", filepath.Base(path), err)
 		}
 		run.Fits[strings.TrimSuffix(filepath.Base(path), ".view-fit.json")] = fit
+	}
+	if run.Questions, err = readQuestions(dir); err != nil {
+		return Run{}, err
 	}
 	if run.Links, err = readLinks(dir); err != nil {
 		return run, err
@@ -527,6 +533,8 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	}
 	switch {
 	case ran.Status == "answered":
+	case slices.ContainsFunc(run.Questions[scenario.Name+"-"+ran.Surface], QuestionSeen.unanswerable):
+		add("answered", "Conversation finishes", NotHere, ran.Status, ran.Note)
 	case run.Account.NoViews && !readsViews && scenario.presses():
 		// Nothing to press in a client that draws no views, as its driver
 		// says: the scenario asks for what the client does not have.
@@ -538,6 +546,18 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 			joinNotes(joinNotes(ran.Note, "the client read no view's page, so there was no view to press"), givenBack(requests)))
 	default:
 		add("answered", "Conversation finishes", Fails, ran.Status, ran.Note)
+	}
+	// Each question that the server asks during a call.
+	question := 0
+	for i, step := range scenario.Steps {
+		if step.Call == nil || step.Call.Question == nil {
+			continue
+		}
+		question++
+		status, value, note := questionRow(i+1, *step.Call.Question, run.Questions[scenario.Name+"-"+ran.Surface], run.Tap, ran.End, func(mode string) bool {
+			return declaresQuestions(all, mode)
+		})
+		add("question."+strconv.Itoa(question), "Question answered: "+step.Call.Question.Answer, status, value, note)
 	}
 	if len(calls) == 0 {
 		return checks

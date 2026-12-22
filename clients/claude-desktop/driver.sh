@@ -102,11 +102,17 @@ sequence() {
   drift=$(ui run "$1") || abandon "$2" "$drift (see /out/drift-$1.png)"
 }
 
-# send SURFACE MESSAGE: types the message, approves the call if the app asks,
-# and waits for the model to end its turn. 1 when the answer does not come.
+# send SURFACE MESSAGE QUESTION: types the message, approves the call if the
+# app asks, answers the server's question when the call gives one, and waits
+# for the model to end its turn. 1 when the answer does not come.
 send() {
   before=$(done_count)
+  shown=$(ui windows)
   drift=$(ui say "$1" "$2") || abandon "$1" "$drift (see /out/drift-composer-$1.png)"
+  if [ -n "$3" ]; then
+    followed=$(ui question "/out/$scenario-$1.question-$step.json" "$step" "$since" "$3" "$before" "$shown")
+    echo "question: $followed" >&2
+  fi
   begun=$(date +%s)
   until $CT wait -log /out/model.jsonl -done $((before + 1)) -timeout 2s >/dev/null 2>&1; do
     # The Code tab asks before a tool's first call: Always allow.
@@ -166,7 +172,7 @@ run_surface() {
     case $kind in
       say)
         since=$(now)
-        send "$surface" "$first" || { status=timeout; note="no answer to $first"; }
+        send "$surface" "$first" "$second" || { status=timeout; note="no answer to $first"; }
         ui note "$surface $scenario: say" "$first"
         ;;
       press)

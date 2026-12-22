@@ -11,6 +11,10 @@
     "composer": {"role": "textbox", "name": "~^(Do anything|Starting chat|Work with Codex)$"},
     "new-chat": {"role": "button", "name": "New chat"},
     "conversation": {"role": "region", "name": "Conversation"},
-    "view-call": {"role": "button", "name": "~^Hide "}
+    "view-call": {"role": "button", "name": "~^Hide "},
+    "question-accept": {"role": "button", "name": "~^(Accept|Open link)$"},
+    "question-continue": {"role": "button", "name": "Continue"},
+    "question-decline": {"role": "button", "name": "Deny"},
+    "question-cancel": {"role": "button", "name": "~^(Cancel|Not now)$"}
   }
 }

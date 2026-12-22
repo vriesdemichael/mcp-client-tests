@@ -5,6 +5,7 @@
     "composer": {"role": "textbox", "name": "~to navigate messages$"},
     "new-chat": {"role": "button", "name": "New Chat"},
     "message": {"role": "button", "name": "~^Edit message: "},
-    "view-call": {"role": "button", "name": "~^Tool status: "}
+    "view-call": {"role": "button", "name": "~^Tool status: "},
+    "question-accept": {"role": "button", "name": "~^(Submit|Accept)$"}
   }
 }

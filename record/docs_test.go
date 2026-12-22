@@ -31,7 +31,7 @@ func readDoc(t *testing.T, name string) string {
 // clienttests.json.
 func configFields() []string {
 	var names []string
-	for _, value := range []any{Config{}, Scenario{}, Step{}, Call{}, Press{}, ViewCall{}, Expectation{}} {
+	for _, value := range []any{Config{}, Scenario{}, Step{}, Call{}, Question{}, Press{}, ViewCall{}, Expectation{}} {
 		kind := reflect.TypeOf(value)
 		for i := range kind.NumField() {
 			name, _, _ := strings.Cut(kind.Field(i).Tag.Get("json"), ",")
@@ -100,7 +100,7 @@ func madeChecks(t *testing.T) []string {
 				keep(documentedID(name, true))
 			} else if sum, ok := node.Args[0].(*ast.BinaryExpr); ok {
 				prefix, _ := literal(sum.X)
-				if rest, ok := map[string]string{"expect.": "<path>", "link.": "<n>"}[prefix]; ok {
+				if rest, ok := map[string]string{"expect.": "<path>", "link.": "<n>", "question.": "<n>"}[prefix]; ok {
 					keep(documentedID(prefix+rest, true))
 				}
 			}

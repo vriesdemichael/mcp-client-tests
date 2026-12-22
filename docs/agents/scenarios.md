@@ -96,8 +96,24 @@ The scripted model calls the tool with the arguments. The step ends when the mod
 
 | `say` | no | What the driver types, in a person's words, in place of a script ([A person's words](#a-persons-words)). |
 | `answer` | no | What the model answers after the tool's result, in place of `Done.`. |
+| `question` | no | What the person answers when the server asks a question during the call ([A question during a call](#a-question-during-a-call)). |
 
 A `call` step without a `say` is a `say` step written for you: the harness turns it into the script `SCRIPT_show{"kind":"note","id":17}`, and the driver types that. Use `say` when an argument is a variable that must reach the tool as a number ([Variables](#variables)).
+
+### A question during a call
+
+```json
+{ "call": { "tool": "sign", "question": { "answer": "accept", "values": { "name": "Ada", "agree": true } } } }
+```
+
+A server can ask the person a question before it finishes a call, through the client: an elicitation. The call then ends only once the question is answered. The driver waits until the server asks, looks whether the client shows the question, and answers it in the client's own form.
+
+| Field | Required | What it is |
+|---|---|---|
+| `answer` | yes | What the person answers: `accept`, `decline` or `cancel`. For a question that asks the person to open an address, `accept` opens it. |
+| `values` | no | With `accept`: what the driver fills in first, by the name of the form's property. A value is a text, a number, `true` or `false`. |
+
+The record has a row for the question, `<scenario>.question.<n>` ([records.md](records.md#scenario-checks)), which says whether the client showed it and which answer reached the server. A `question` answers the first question of its call. When a call asks a question and its step gives no `question`, nobody answers, and the step times out in a client that waits for the person.
 
 ### say
 

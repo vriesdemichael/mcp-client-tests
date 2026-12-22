@@ -37,6 +37,48 @@
       ]
     },
     {
+      "name": "sign",
+      "title": "sign: the person fills in the form",
+      "steps": [
+        { "call": { "tool": "sign", "question": { "answer": "accept", "values": { "name": "Ada", "agree": true } } } }
+      ]
+    },
+    {
+      "name": "sign_decline",
+      "title": "sign: the person declines",
+      "steps": [
+        { "call": { "tool": "sign", "question": { "answer": "decline" } } }
+      ]
+    },
+    {
+      "name": "sign_cancel",
+      "title": "sign: the person cancels",
+      "steps": [
+        { "call": { "tool": "sign", "question": { "answer": "cancel" } } }
+      ]
+    },
+    {
+      "name": "sign_confirm",
+      "title": "sign: a question without fields",
+      "steps": [
+        { "call": { "tool": "sign", "arguments": { "ask": "confirm" }, "question": { "answer": "accept" } } }
+      ]
+    },
+    {
+      "name": "sign_url",
+      "title": "sign: a question at an address",
+      "steps": [
+        { "call": { "tool": "sign", "arguments": { "ask": "url" }, "question": { "answer": "accept" } } }
+      ]
+    },
+    {
+      "name": "sign_url_decline",
+      "title": "sign: an address that the person does not open",
+      "steps": [
+        { "call": { "tool": "sign", "arguments": { "ask": "url" }, "question": { "answer": "decline" } } }
+      ]
+    },
+    {
       "name": "widget_context",
       "title": "read_widget_context: the model reads what the card told it",
       "client_tool": true,

@@ -14,6 +14,13 @@ import (
 // in-memory pipe, or over streamable HTTP.
 func connect(t *testing.T, overHTTP bool) *mcp.ClientSession {
 	t.Helper()
+	return connectWith(t, overHTTP, nil)
+}
+
+// connectWith is connect for a client with options, such as one that
+// answers questions.
+func connectWith(t *testing.T, overHTTP bool, options *mcp.ClientOptions) *mcp.ClientSession {
+	t.Helper()
 	ctx := context.Background()
 	var transport mcp.Transport
 	if overHTTP {
@@ -27,7 +34,7 @@ func connect(t *testing.T, overHTTP bool) *mcp.ClientSession {
 		}
 		transport = clientEnd
 	}
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, transport, nil)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, options).Connect(ctx, transport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +70,7 @@ func checkTools(t *testing.T, session *mcp.ClientSession) {
 		"add":         nil,
 		"greet":       map[string]any{"resourceUri": cardURI},
 		"greet_again": map[string]any{"resourceUri": cardURI, "visibility": []any{"app"}},
+		"sign":        nil,
 	}
 	if got, wanted := asJSON(t, ui), asJSON(t, want); got != wanted {
 		t.Errorf("the tools' _meta.ui are %s, want %s", got, wanted)
@@ -117,4 +125,31 @@ func asJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(encoded)
+}
+
+func TestSignAsksThePersonAndGivesTheirAnswer(t *testing.T) {
+	for _, overHTTP := range []bool{false, true} {
+		for _, action := range []string{"accept", "decline"} {
+			asked := ""
+			answers := &mcp.ClientOptions{ElicitationHandler: func(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+				asked = req.Params.Message
+				answer := &mcp.ElicitResult{Action: action}
+				if action == "accept" {
+					answer.Content = map[string]any{"name": "Ada", "agree": true}
+				}
+				return answer, nil
+			}}
+			result, err := connectWith(t, overHTTP, answers).CallTool(context.Background(), &mcp.CallToolParams{Name: "sign", Arguments: map[string]any{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `{"action":"decline","agree":false}`
+			if action == "accept" {
+				want = `{"action":"accept","agree":true,"name":"Ada"}`
+			}
+			if got := asJSON(t, result.StructuredContent); got != want || asked == "" {
+				t.Errorf("over HTTP %v: sign asked %q and gave %s, want %s", overHTTP, asked, got, want)
+			}
+		}
+	}
 }

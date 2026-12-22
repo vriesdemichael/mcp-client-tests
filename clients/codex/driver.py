@@ -728,6 +728,74 @@ def follow_link(path, step, pressed_at, before, targets_before, picture):
         out.write(json.dumps(seen) + "\n")
 
 
+def asked(since):
+    """The first question that the server asked since a time, with the
+    app's answer once it gave one, or None: the binary reads the traffic."""
+    return json.loads(subprocess.run([CT, "question", "-since", since], capture_output=True, text=True, check=True).stdout)
+
+
+def follow_question(page, path, step, sent_at, question, before):
+    """After the message that has the model call: when the server asks the
+    person a question, whether the app shows it, and the scenario's answer in
+    the app's own form. Keeps what it saw in path, for the record, and a
+    picture of the form beside it."""
+    def ended():
+        return done_count() > before
+
+    def wait(check, seconds):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            found = check()
+            if found:
+                return found
+            time.sleep(0.2)
+        return None
+
+    def button(answer):
+        return find(page, "question-" + answer).filter(visible=True).last
+
+    def shows():
+        return any(button(answer).count() for answer in ("accept", "decline", "cancel"))
+
+    seen = {"step": step, "time": sent_at, "shown": False}
+    wait(lambda: asked(sent_at) or ended(), 90)
+    wanted = asked(sent_at)
+    if wanted:
+        wait(lambda: shows() or asked(sent_at)["answer"] or ended(), 30)
+        seen["shown"] = shows()
+        if seen["shown"]:
+            try:
+                window_shot(page, path.removesuffix(".json") + ".png")
+                values = question.get("values") or {}
+                for field in wanted["fields"]:
+                    if field["name"] not in values:
+                        continue
+                    value = values[field["name"]]
+                    if field["type"] == "boolean":
+                        choices = page.get_by_role("group", name=field["title"], exact=True)
+                        choices.get_by_role("radio", name="Yes" if value else "No", exact=True).check(timeout=5000, force=True)
+                    else:
+                        page.get_by_role("textbox", name=field["title"], exact=True).fill(str(value), timeout=5000)
+                if button(question["answer"]).count():
+                    button(question["answer"]).click(timeout=10000)
+                    seen["chose"] = question["answer"]
+
+                    def answered():
+                        # Once the page is open, the app asks to go on.
+                        if question["answer"] == "accept" and find(page, "question-continue").filter(visible=True).count():
+                            find(page, "question-continue").filter(visible=True).last.click(timeout=5000)
+                        return asked(sent_at)["answer"] or ended()
+                    wait(answered, 15)
+            except Exception as error:  # noqa: BLE001 - the record says it was not answered
+                seen["why"] = f"the driver could not answer {question['answer']}: {str(error).splitlines()[0]}"
+    with open(path, "w", encoding="utf-8") as out:
+        out.write(json.dumps(seen) + "\n")
+    log("question", question["answer"] + ":", json.dumps(seen))
+    if seen["shown"] and "chose" not in seen and "why" not in seen:
+        # The call then stays open for as long as the app waits.
+        raise RuntimeError(f"the client's question has no way to {question['answer']}")
+
+
 def press_picture(page, windows_before, targets_before, externals_before, windows, pressed, stem, step):
     """Keeps a picture of the app's window once a press has had its effect:
     stem.png, the whole window at device pixels, and stem.json, the press's
@@ -823,7 +891,7 @@ def main():
     with open(f"{HOME}/.codex/config.toml", "w") as config:
         config.write(f'''model = "gpt-6-sol"
 model_provider = "scripted"
-approval_policy = "never"
+approval_policy = {{ granular = {{ sandbox_approval = false, rules = false, mcp_elicitations = true, request_permissions = false, skill_approval = false }} }}
 web_search = "disabled"
 
 [model_providers.scripted]
@@ -963,6 +1031,10 @@ default_tools_approval_mode = "approve"
                                 page.keyboard.type(message)
                                 page.keyboard.press("Enter")
                             step(page, "send a message", type_message)
+                            question = (scripted.get("call") or {}).get("question")
+                            if question:
+                                place = scenario["steps"].index(scripted) + 1
+                                follow_question(page, f"/out/{scenario['name']}-chat.question-{place}.json", place, since, question, before)
                             answered = subprocess.run([CT, "wait", "-log", "/out/model.jsonl", "-done", str(before + 1), "-timeout", "90s"],
                                                       capture_output=True)
                             if answered.returncode != 0:

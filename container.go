@@ -113,7 +113,7 @@ func mountedServerStarts(configPath, binary, envPath string, limit time.Duration
 // runScenarios prints the scenarios' steps for a shell driver, one a line,
 // its fields divided by the unit separator, 0x1f:
 //
-//	<scenario>	say	<message>
+//	<scenario>	say	<message>	<the call's question as JSON, or empty>
 //	<scenario>	press	<button>	<text of the view it is in, or empty>	<picture's name, or empty>	<open or cancel for a link, or empty>
 //	<scenario>	await	<tool the view calls>	<argument the call carries>
 func runScenarios(_ []string) error {
@@ -125,7 +125,15 @@ func runScenarios(_ []string) error {
 		for _, step := range scenario.Steps {
 			switch {
 			case step.Say != "":
-				fmt.Printf("%s\x1fsay\x1f%s\x1f\n", scenario.Name, step.Say)
+				question := ""
+				if step.Call != nil && step.Call.Question != nil {
+					encoded, err := json.Marshal(step.Call.Question)
+					if err != nil {
+						return err
+					}
+					question = string(encoded)
+				}
+				fmt.Printf("%s\x1fsay\x1f%s\x1f%s\n", scenario.Name, step.Say, question)
 			case step.Press != nil:
 				fmt.Printf("%s\x1fpress\x1f%s\x1f%s\x1f%s\x1f%s\n", scenario.Name, step.Press.Button, step.Press.ViewText, step.Press.Picture, step.Press.Link)
 			case step.AwaitViewCall != nil:
@@ -134,6 +142,52 @@ func runScenarios(_ []string) error {
 		}
 	}
 	return nil
+}
+
+// runQuestion prints the first question that the server asked the person since
+// a time, with the client's answer once it gave one, as JSON, or null. The
+// drivers answer it in the client's own form.
+func runQuestion(args []string) error {
+	flags := flag.NewFlagSet("question", flag.ExitOnError)
+	path := flags.String("tap", "/out/tap.jsonl", "the tap's log")
+	since := flags.String("since", "", "only a question asked after this time, RFC 3339")
+	_ = flags.Parse(args)
+	after, err := time.Parse(time.RFC3339Nano, *since)
+	if err != nil {
+		return fmt.Errorf("since: %w", err)
+	}
+	entries, err := tapEntries(*path)
+	if err != nil {
+		return err
+	}
+	var first *record.Asked
+	if questions := record.AskedSince(entries, after); len(questions) > 0 {
+		first = &questions[0]
+	}
+	return json.NewEncoder(os.Stdout).Encode(first)
+}
+
+// tapEntries is the tap's log so far. Its last line may still be on its way,
+// so a line that is no entry is left out.
+func tapEntries(path string) ([]tap.Entry, error) {
+	file, err := os.Open(path) //nolint:gosec // the run's own log
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	var entries []tap.Entry
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 1<<20), 64<<20)
+	for scanner.Scan() {
+		var entry tap.Entry
+		if json.Unmarshal(scanner.Bytes(), &entry) == nil {
+			entries = append(entries, entry)
+		}
+	}
+	return entries, scanner.Err()
 }
 
 // runOpened keeps an address that a client hands the system to open: the
