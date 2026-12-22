@@ -6,7 +6,7 @@ Every rule here comes from a row of the [compatibility pages](compatibility/READ
 
 The results hold for each client in a mode that needs no account, on Linux. A signed-in mode of the same client can differ. [What the table cannot tell](compatibility/README.md#what-the-table-cannot-tell) lists the other limits.
 
-A client surface is one place in a client where a conversation runs. The surfaces measured are Claude Code's CLI, Claude Desktop's Chat and its Code tab, Codex in the ChatGPT desktop app, Goose's desktop app, and VS Code's chat view and its Agents Window.
+A client surface is one place in a client where a conversation runs. The surfaces measured are Claude Code's CLI, run by a program (`claude -p`) and in its terminal, Claude Desktop's Chat and its Code tab, Codex in the ChatGPT desktop app, Goose's desktop app, and VS Code's chat view and its Agents Window.
 
 ## Offer your views to a client that does not declare them
 

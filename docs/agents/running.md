@@ -131,7 +131,9 @@ When the container cannot give a file away, the run prints `clienttests: the run
 | `composer.jsonl` | Claude Desktop | text that a view left waiting in the message box |
 | `app.exit` | Claude Desktop | written only when the app ended before the run did: its exit status and the time. A status above 128 is 128 and the number of the signal that ended it, so 139 is a segmentation fault |
 | `app-crash-<id>.dmp` | Claude Desktop | the minidump that the app's own crash handler wrote when the app crashed |
-| `<scenario>-<n>.jsonl`, `<scenario>.transcript.jsonl` | Claude Code | each session's output and transcript |
+| `<scenario>-<n>.jsonl`, `<scenario>.transcript.jsonl` | Claude Code | each session's output and transcript, of `claude -p` |
+| `<scenario>-terminal.screen.txt`, `<scenario>-terminal.transcript.jsonl` | Claude Code | what the terminal held at the end of the scenario, and its session's transcript |
+| `<scenario>-terminal.question-<step>.txt` | Claude Code | the terminal as it showed the question, before the driver answered |
 | `vscode.log`, `app.log`, `app-main.log`, `app.out` | VS Code, Codex, Claude Desktop, Goose | the client's own log |
 | other `.png` files, such as `00-home.png` | VS Code, Codex, Claude Desktop, Goose | screenshots of the client as it started |
 | `drift-*` | VS Code, Codex, Claude Desktop, Goose | a screenshot and the accessibility tree at the step where the driver could not find what it looks for ([clients.md](clients.md#layout-files)) |

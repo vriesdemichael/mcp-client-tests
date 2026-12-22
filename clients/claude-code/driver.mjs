@@ -1,6 +1,7 @@
 // Drives Claude Code's CLI for the client tests: starts the scripted model and
-// runs each scenario of /opt/clienttests/clienttests.json as one conversation,
-// its first message with `claude -p` and each later one in the same session
+// runs each scenario of /opt/clienttests/clienttests.json as one conversation
+// without a person, and then once more in its terminal (terminal.mjs).
+// Without a person, a conversation sends its first message with `claude -p` and each later one in the same session
 // with `claude -p --resume <session id>`, the id the first run's stream-json
 // names. Every tool the scenarios script is allowed up front, so nothing asks.
 // The CLI draws no view: a step that waits for a view's call is skipped and
@@ -11,6 +12,7 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runTerminal } from "./terminal.mjs";
 
 const CT = "/usr/local/bin/clienttests";
 // The CLI, laid out as `npm install -g` lays it out, where clienttests fetch
@@ -186,6 +188,28 @@ try {
     keepTranscripts(scenario.name, sessions);
     account("add", "-name", scenario.name, "-surface", SURFACE, "-start", start, "-status", status, "-note", notes.join("; "));
     log(scenario.name, status, notes.join("; "));
+  }
+
+  // The terminal has a config folder of its own, so it starts as it does for
+  // a person who has just installed it.
+  const terminalConfig = path.join(home, "terminal-config");
+  const started = new Date().toISOString();
+  try {
+    await runTerminal({
+      claude: CLAUDE, workdir, version: version.split(" ")[0], server: SERVER, scenarios: CONFIG.scenarios, steps, account, log,
+      env: { ...env, CLAUDE_CONFIG_DIR: terminalConfig },
+      args: ["--mcp-config", mcpConfig, "--strict-mcp-config", "--allowedTools", allowed.join(","), "--model", MODEL_ID, "--permission-mode", "default"],
+      keepTranscripts: (name, since) => {
+        const projects = path.join(terminalConfig, "projects");
+        if (!fs.existsSync(projects)) return;
+        for (const file of fs.readdirSync(projects, { recursive: true }).map((f) => path.join(projects, String(f)))) {
+          if (file.endsWith(".jsonl") && fs.statSync(file).mtime >= new Date(since)) fs.copyFileSync(file, path.join(OUT, `${name}.transcript.jsonl`));
+        }
+      },
+    });
+  } catch (error) {
+    account("rest", "-surface", "terminal", "-start", started, "-status", "failed", "-note", error.message);
+    throw error;
   }
 } catch (error) {
   log("driver:", error.message);

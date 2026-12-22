@@ -1,0 +1,377 @@
+{
+  "client": "claude-code",
+  "version": "2.1.337",
+  "surface": "terminal",
+  "mode": "ANTHROPIC_BASE_URL gateway, placeholder key, scripted Anthropic Messages",
+  "checks": [
+    {
+      "id": "connection.initialize",
+      "label": "Client starts the server",
+      "status": "works",
+      "value": "claude-code 2.1.337"
+    },
+    {
+      "id": "connection.protocol",
+      "label": "Protocol version",
+      "status": "works",
+      "value": "2026-07-28"
+    },
+    {
+      "id": "connection.declares_views",
+      "label": "Declares MCP Apps views",
+      "status": "not here"
+    },
+    {
+      "id": "connection.declares_elicitation_form",
+      "label": "Declares questions to the person, as a form",
+      "status": "works"
+    },
+    {
+      "id": "connection.declares_elicitation_url",
+      "label": "Declares questions to the person, at an address",
+      "status": "works"
+    },
+    {
+      "id": "connection.lists_resources",
+      "label": "Asks for the server's resources",
+      "status": "works"
+    },
+    {
+      "id": "connection.lists_resource_templates",
+      "label": "Asks for the server's resource templates",
+      "status": "works"
+    },
+    {
+      "id": "connection.lists_prompts",
+      "label": "Asks for the server's prompts",
+      "status": "works"
+    },
+    {
+      "id": "connection.runs_prompts",
+      "label": "Runs a prompt of the server's for a person",
+      "status": "works",
+      "value": "gives the model the prompt's text"
+    },
+    {
+      "id": "probe.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe"
+    },
+    {
+      "id": "probe.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe.view_read",
+      "label": "Client reads the view's page",
+      "status": "not here",
+      "value": "ui://probe/page.html"
+    },
+    {
+      "id": "probe.view_drew",
+      "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
+      "id": "probe.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe.expect.arguments.label",
+      "label": "probe gives back its arguments",
+      "status": "works",
+      "value": "probe-run"
+    },
+    {
+      "id": "probe.page_report",
+      "label": "View's report reaches the server",
+      "status": "not here"
+    },
+    {
+      "id": "app_only.offered",
+      "label": "Model is offered the tool",
+      "status": "not here"
+    },
+    {
+      "id": "app_only.called",
+      "label": "Model's call reaches the server",
+      "status": "fails"
+    },
+    {
+      "id": "probe_presses.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe"
+    },
+    {
+      "id": "probe_presses.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_presses.answered",
+      "label": "Conversation finishes",
+      "status": "not here",
+      "value": "failed"
+    },
+    {
+      "id": "probe_presses.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe_presses.view_read",
+      "label": "Client reads the view's page",
+      "status": "not here",
+      "value": "ui://probe/page.html"
+    },
+    {
+      "id": "probe_presses.view_drew",
+      "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe_presses.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
+      "id": "probe_presses.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_presses.expect.arguments.label",
+      "label": "probe gives back its arguments",
+      "status": "works",
+      "value": "presses"
+    },
+    {
+      "id": "probe_presses.page_report",
+      "label": "View's report reaches the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe"
+    },
+    {
+      "id": "probe_link_cancel.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_link_cancel.answered",
+      "label": "Conversation finishes",
+      "status": "not here",
+      "value": "failed"
+    },
+    {
+      "id": "probe_link_cancel.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe_link_cancel.view_read",
+      "label": "Client reads the view's page",
+      "status": "not here",
+      "value": "ui://probe/page.html"
+    },
+    {
+      "id": "probe_link_cancel.view_drew",
+      "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.link.1",
+      "label": "Link opens: Open a link, the server's scheme",
+      "status": "not here"
+    },
+    {
+      "id": "probe_link_cancel.page_report",
+      "label": "View's report reaches the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe"
+    },
+    {
+      "id": "probe_links.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_links.answered",
+      "label": "Conversation finishes",
+      "status": "not here",
+      "value": "failed"
+    },
+    {
+      "id": "probe_links.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe_links.view_read",
+      "label": "Client reads the view's page",
+      "status": "not here",
+      "value": "ui://probe/page.html"
+    },
+    {
+      "id": "probe_links.view_drew",
+      "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.link.1",
+      "label": "Link opens: Open a link, the server's scheme",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.link.2",
+      "label": "Link opens: Open a link, the other scheme",
+      "status": "not here"
+    },
+    {
+      "id": "probe_links.expect.arguments.label",
+      "label": "probe gives back its arguments",
+      "status": "works",
+      "value": "links"
+    },
+    {
+      "id": "probe_links.page_report",
+      "label": "View's report reaches the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_wide.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe_wide"
+    },
+    {
+      "id": "probe_wide.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_wide.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe_wide.view_read",
+      "label": "Client reads the view's page",
+      "status": "not here",
+      "value": "ui://probe/wide.html"
+    },
+    {
+      "id": "probe_wide.view_drew",
+      "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe_wide.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
+      "id": "probe_wide.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_showcase.offered",
+      "label": "Model is offered the tool",
+      "status": "works",
+      "value": "mcp__probe__probe_showcase"
+    },
+    {
+      "id": "probe_showcase.called",
+      "label": "Model's call reaches the server",
+      "status": "works",
+      "value": "1 call(s)"
+    },
+    {
+      "id": "probe_showcase.result_form",
+      "label": "What the model gets back",
+      "status": "works",
+      "value": "structuredContent"
+    },
+    {
+      "id": "probe_showcase.view_read",
+      "label": "Client reads the view's page",
+      "status": "not here",
+      "value": "ui://probe/showcase.html"
+    },
+    {
+      "id": "probe_showcase.view_drew",
+      "label": "View draws",
+      "status": "not here"
+    },
+    {
+      "id": "probe_showcase.view_fits",
+      "label": "View fits the width in sight",
+      "status": "not here"
+    },
+    {
+      "id": "probe_showcase.view_calls",
+      "label": "View's own calls reach the server",
+      "status": "not here"
+    },
+    {
+      "id": "probe_prompt.prompt.1",
+      "label": "Prompt runs: probe_prompt",
+      "status": "works",
+      "value": "gives the model the prompt's text"
+    }
+  ]
+}
