@@ -401,7 +401,7 @@ func TestMMMCPReportOfAHostThatLeavesOutCallsAndReads(t *testing.T) {
 		"host.declares.serverTools":     {NotHere, "", ""},
 		"host.declares.serverResources": {Works, "{}", ""},
 		"host.tools_call":               {NotHere, "", "refused the call"},
-		"host.resources_read":           {Partly, "1 of 5", ""},
+		"host.resources_read":           {Partly, "1 of 5", "read_image: The app refused it, and did not say why.; read_text: "},
 		"host.sees.buttons":             {NotHere, "missing", ""},
 		"host.sees.pictures":            {NotHere, "missing", ""},
 	})
@@ -413,6 +413,18 @@ func TestMMMCPReportLeavesOutAReadNotTried(t *testing.T) {
 	t.Parallel()
 	report := mmMCPVariant(t, nil, map[string]any{"read_template": mmMCPRow("skipped", "The result gave no address to read.")}, nil)
 	hostRowsHold(t, hostChecks(report), map[string]hostWant{"host.resources_read": {Works, "4 of 4", "not tried: read_template"}})
+}
+
+// A read that was not answered is named with what the view was told.
+func TestBBReportNamesTheReadsThatFailed(t *testing.T) {
+	t.Parallel()
+	report := decodedReport(t, bbClaudeDesktop)
+	report["resources_read"] = map[string]any{
+		"page":     map[string]any{"answered": true},
+		"template": map[string]any{"answered": false, "error": "Method not found"},
+		"pdf":      map[string]any{"answered": false},
+	}
+	hostRowsHold(t, hostChecks(report), map[string]hostWant{"host.resources_read": {Partly, "1 of 3", "pdf: no answer; template: Method not found"}})
 }
 
 func TestHostChecksReadsEachServersShape(t *testing.T) {

@@ -430,7 +430,7 @@
       "id": "probe_link_cancel.link.1",
       "label": "Link opens: Open a link, the server's scheme",
       "status": "not here",
-      "value": "does not ask, opens nothing",
+      "value": "does not ask, opens it where the run cannot see",
       "note": "there was no question to cancel"
     },
     {
@@ -487,8 +487,9 @@
     {
       "id": "probe_links.link.1",
       "label": "Link opens: Open a link, the server's scheme",
-      "status": "fails",
-      "value": "does not ask, opens nothing"
+      "status": "untested",
+      "value": "does not ask, opens it where the run cannot see",
+      "note": "the client's log says that it handed the link on, and no address reached the container's browser"
     },
     {
       "id": "probe_links.link.2",

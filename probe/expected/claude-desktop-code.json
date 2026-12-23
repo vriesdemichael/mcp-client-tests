@@ -488,7 +488,8 @@
       "id": "probe_links.link.1",
       "label": "Link opens: Open a link, the server's scheme",
       "status": "fails",
-      "value": "does not ask, opens nothing"
+      "value": "does not ask, opens nothing",
+      "note": "no address reached the container's browser, and the driver saw no page of the client's own"
     },
     {
       "id": "probe_links.link.2",

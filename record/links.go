@@ -41,6 +41,10 @@ type LinkPress struct {
 	// Shown is the address of the page that the client opened in a window or
 	// a panel of its own, instead of handing the address to the system.
 	Shown string `json:"shown,omitempty"`
+	// Handed is whether the client's own log says that it handed the link on
+	// to be opened, and neither the stand-in browser nor a page of the client's
+	// got it.
+	Handed bool `json:"handed,omitempty"`
 	// Why is why the driver could not choose.
 	Why string `json:"why,omitempty"`
 }
@@ -100,6 +104,10 @@ func linkRow(name string, step int, wanted string, presses map[string][]LinkPres
 	if press.Shown != "" {
 		address = joinNotes(address, press.Shown+" in the client itself")
 	}
+	unseen := press.Handed && address == ""
+	if unseen {
+		address = "it where the run cannot see"
+	}
 	asks := "does not ask"
 	if press.Asked {
 		asks = "asks first"
@@ -111,8 +119,10 @@ func linkRow(name string, step int, wanted string, presses map[string][]LinkPres
 		return Fails, "asks first, opens " + address, "the driver cancelled"
 	case !press.Asked && wanted == LinkCancel:
 		return NotHere, asks + ", opens " + cmp.Or(address, "nothing"), "there was no question to cancel"
+	case unseen:
+		return Untested, asks + ", opens " + address, "the client's log says that it handed the link on, and no address reached the container's browser"
 	case address == "":
-		return Fails, asks + ", opens nothing", ""
+		return Fails, asks + ", opens nothing", "no address reached the container's browser, and the driver saw no page of the client's own"
 	}
 	return Works, asks + ", opens " + address, ""
 }
