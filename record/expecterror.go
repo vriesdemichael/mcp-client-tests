@@ -15,6 +15,11 @@ type ExpectedError struct {
 	// WithoutViews is the error for a client that told the server of no
 	// views: a server knows no more of a client than what it declares.
 	WithoutViews any `json:"without_views,omitempty"`
+	// WithoutFormQuestions and WithoutURLQuestions are the error for a client
+	// that does not declare questions to the person of that mode, so that the
+	// server can ask nobody.
+	WithoutFormQuestions any `json:"without_form_questions,omitempty"`
+	WithoutURLQuestions  any `json:"without_url_questions,omitempty"`
 	// Declined is the error once the call's question was declined or
 	// closed, by the person or by the client on its own.
 	Declined any `json:"declined,omitempty"`
@@ -23,17 +28,25 @@ type ExpectedError struct {
 // problems are what is wrong with the field as a config gives it.
 func (e ExpectedError) problems() []string {
 	var out []string
-	if e.WithoutViews == nil && e.Declined == nil {
-		out = append(out, "expect_error gives neither without_views nor declined, so no error would be expected")
-	}
-	for _, given := range []struct {
+	given := 0
+	for _, field := range []struct {
 		name  string
 		value any
-	}{{"without_views", e.WithoutViews}, {"declined", e.Declined}} {
-		text, isText := given.value.(string)
-		if given.value != nil && given.value != true && (!isText || strings.TrimSpace(text) == "") {
-			out = append(out, "expect_error's "+given.name+" is neither true nor the text that the error starts with")
+	}{
+		{"without_views", e.WithoutViews}, {"without_form_questions", e.WithoutFormQuestions},
+		{"without_url_questions", e.WithoutURLQuestions}, {"declined", e.Declined},
+	} {
+		if field.value == nil {
+			continue
 		}
+		given++
+		text, isText := field.value.(string)
+		if field.value != true && (!isText || strings.TrimSpace(text) == "") {
+			out = append(out, "expect_error's "+field.name+" is neither true nor the text that the error starts with")
+		}
+	}
+	if given == 0 {
+		out = append(out, "expect_error gives none of without_views, without_form_questions, without_url_questions and declined, so no error would be expected")
 	}
 	return out
 }
@@ -47,7 +60,7 @@ type expectedError struct {
 }
 
 // expectedErrors are the errors that the scenario expects of its last call in
-// this run: none, one, or, where both cases hold, either.
+// this run: none, one, or, where several cases hold, any of them.
 func (s Scenario) expectedErrors(all []exchange, last exchange, entries []tap.Entry, end time.Time) []expectedError {
 	if s.ExpectError == nil {
 		return nil
@@ -59,6 +72,12 @@ func (s Scenario) expectedErrors(all []exchange, last exchange, entries []tap.En
 	}
 	if s.ExpectError.WithoutViews != nil && !declaresViews(all) {
 		add(s.ExpectError.WithoutViews, "in a client that declares no views")
+	}
+	if s.ExpectError.WithoutFormQuestions != nil && !declaresQuestions(all, "form") {
+		add(s.ExpectError.WithoutFormQuestions, "in a client that does not declare questions of mode form")
+	}
+	if s.ExpectError.WithoutURLQuestions != nil && !declaresQuestions(all, "url") {
+		add(s.ExpectError.WithoutURLQuestions, "in a client that does not declare questions of mode url")
 	}
 	if s.ExpectError.Declined != nil && questionDeclined(last, entries, end) {
 		add(s.ExpectError.Declined, "once its question is declined or closed")
@@ -85,8 +104,7 @@ func questionDeclined(call exchange, entries []tap.Entry, end time.Time) bool {
 // judgeError compares the server's answer with the errors expected. came is
 // whether it is one of them, and wrong what is wrong with it, or "".
 func judgeError(expected []expectedError, response *message) (came bool, wrong string) {
-	failed := response.Result["isError"] == true
-	if !failed {
+	if !response.failed() {
 		if len(expected) == 0 {
 			return false, ""
 		}

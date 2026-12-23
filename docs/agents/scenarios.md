@@ -275,14 +275,16 @@ Each expectation is a check with the id `<scenario>.expect.<path>`.
 "expect_error": { "without_views": "Nothing was shown", "declined": "The reaction was not added" }
 ```
 
-A result with `isError` makes "What the model gets back" fail. Some errors are the right answer: a `show` tool that has nothing to show a client without views, or a write that the person declined. `expect_error` belongs to the scenario, beside `expect`, and says when its last call is right to answer with an error. Give one field or both.
+An error makes "What the model gets back" fail, whether the server gives it as a result with `isError` or as a JSON-RPC error. Some errors are the right answer: a `show` tool that has nothing to show a client without views, a write that must be confirmed in a client that cannot ask the person, or a write that the person declined. `expect_error` belongs to the scenario, beside `expect`, and says when its last call is right to answer with an error. Give one field or more.
 
 | Field | The error is expected |
 |---|---|
 | `without_views` | In a client that declares no views, which is all that a server knows of it. That includes Claude Desktop's gateway mode, which draws views and does not declare them. |
+| `without_form_questions` | In a client that does not declare questions to the person as a form (`connection.declares_elicitation_form` in [records.md](records.md#connection-checks)). |
+| `without_url_questions` | In a client that does not declare questions to the person at an address (`connection.declares_elicitation_url`). |
 | `declined` | Once a question of the call was answered with `decline` or `cancel`, by the person or by a client that closes the question on its own, as `claude -p` does. |
 
-The value is the text that the error starts with, or `true` for any error. Give the text, because `true` also accepts an error that a broken server gives.
+The value is the text that the error starts with, which for a JSON-RPC error is its `message`, or `true` for any error. Give the text, because `true` also accepts an error that a broken server gives.
 
 The check `<scenario>.result_form` is then `works`, and its value ends with `the expected error`. It is `fails` when the error starts with another text, when an error comes where none is expected, and when the expected error does not come. The scenario's `expect` checks are `not here` with the expected error, because an error holds no `structuredContent` to look in, unless their `without_views` value applies.
 

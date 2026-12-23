@@ -43,7 +43,7 @@ func onlyErrors(all, scenario []exchange) bool {
 }
 
 func answeredWithError(e exchange) bool {
-	return e.response != nil && e.response.Result["isError"] == true
+	return e.response != nil && e.response.failed()
 }
 
 // declaresViews reports whether the client told the server, on any connection,

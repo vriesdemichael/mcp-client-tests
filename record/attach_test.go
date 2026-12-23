@@ -119,9 +119,50 @@ func TestACompletionsRowSaysWhatThePersonWasOffered(t *testing.T) {
 		{"no way", []AttachSeen{{Step: 1, Time: at(1)}}, nil, NotHere, "no way"},
 		{"nothing kept", nil, nil, Untested, "kept nothing"},
 	} {
-		status, _, note := completionRow(1, wanted, c.seen, c.exchanged)
-		if status != c.status || !strings.Contains(note, c.note) {
-			t.Errorf("%s: got %s (%s), want %s (%s)", c.name, status, note, c.status, c.note)
+		if got := completionRow(1, wanted, c.seen, c.exchanged); got.Status != c.status || !strings.Contains(got.Note, c.note) {
+			t.Errorf("%s: got %s (%s), want %s (%s)", c.name, got.Status, got.Note, c.status, c.note)
+		}
+	}
+}
+
+// The terminal of Claude Code completes a variable against a template that
+// fits what is typed so far, which need not be the step's.
+func TestACompletionAgainstAnotherTemplateCounts(t *testing.T) {
+	t.Parallel()
+	wanted := Attach{Template: "repo://{project}/repos/{repo}/pulls/{id}/diff",
+		Arguments: map[string]string{"project": "VIEW", "repo": "ledger", "id": "1"}, Say: "What changed?"}
+	complete := func(template, name, value string) exchange {
+		return exchange{at: questionsStart.Add(time.Second), request: message{Method: "completion/complete", Params: map[string]any{
+			"ref": map[string]any{"type": "ref/resource", "uri": template}, "argument": map[string]any{"name": name, "value": ""}}},
+			response: &message{Result: map[string]any{"completion": map[string]any{"values": []any{value}}}}}
+	}
+	const files, pull = "repo://{project}/repos/{repo}/files/{+path}{?at}", "repo://{project}/repos/{repo}/pulls/{id}"
+	asked := []exchange{complete(files, "project", "VIEW"), complete(files, "repo", "ledger"), complete(pull, "id", "1")}
+	seen := func(offered ...string) []AttachSeen {
+		return []AttachSeen{{Step: 1, Time: questionsStart, Ran: true, Offered: offered}}
+	}
+	all := completionRow(1, wanted, seen("project", "repo", "id"), asked)
+	if all.Status != Works || !strings.Contains(all.Note, "id as a variable of "+pull) {
+		t.Errorf("every value offered: %+v", all)
+	}
+	some := completionRow(1, wanted, seen("project", "id"), asked)
+	if some.Status != Fails || !strings.Contains(some.Note, "did not offer it for repo") {
+		t.Errorf("repo not offered: %+v", some)
+	}
+	some.ID, some.Scenario = "s.completion.1", "s"
+	if rows := personRows([]Check{some}); rows[0].ID != "connection.completes_arguments" || rows[0].Status != Works || !strings.Contains(rows[0].Note, "for project, id") {
+		t.Errorf("the client's row: %+v", rows[0])
+	}
+	for name, c := range map[string]struct {
+		template string
+		want     bool
+	}{
+		"a shorter one": {pull, true}, "another place": {"repo://{project}/repos/{repo}/issues/{id}", false},
+		"another name": {"repo://{project}/repos/{repo}/pulls/{number}", false}, "a rest before it": {"repo://{+rest}/pulls/{id}", true},
+		"longer before it": {"repo://{project}/pulls/{id}", false},
+	} {
+		if got := completes(c.template, "id", "repo://VIEW/repos/ledger/pulls/"); got != c.want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }

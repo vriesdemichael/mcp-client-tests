@@ -153,7 +153,6 @@
       "id": "probe_presses.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed",
       "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Full screen: the terminal draws no view"
     },
     {
@@ -215,7 +214,6 @@
       "id": "probe_link_cancel.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed",
       "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Open a link, the server's scheme: the terminal draws no view"
     },
     {
@@ -277,7 +275,6 @@
       "id": "probe_links.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed",
       "note": "the client never read a view's page; did not wait for the view's probe_report call: the terminal draws no view; cannot press Full screen: the terminal draws no view"
     },
     {

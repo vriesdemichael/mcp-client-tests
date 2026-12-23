@@ -235,7 +235,6 @@
       "id": "sign_decline.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "timeout",
       "note": "the client's question has no way to decline"
     },
     {
@@ -266,7 +265,6 @@
       "id": "sign_cancel.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "timeout",
       "note": "the client's question has no way to cancel"
     },
     {

@@ -341,7 +341,6 @@
       "id": "sign_url_decline.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "timeout",
       "note": "the client's question has no way to decline"
     },
     {
