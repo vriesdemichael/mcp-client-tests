@@ -79,6 +79,7 @@ func TestAPromptsRowSaysWhatTheServerAndTheModelGot(t *testing.T) {
 		{"split", []PromptSeen{{Step: 2, Time: at(0), Ran: true, Typed: "/summarize 17 a list"}}, []exchange{list, get("a", gave)}, said(text), Fails, "typed /summarize 17 a list"},
 		{"refused", []PromptSeen{{Step: 2, Time: at(0), Ran: true}}, []exchange{list, get("a list", refused)}, nil, Fails, "no such note"},
 		{"kept from the model", []PromptSeen{{Step: 2, Time: at(0), Ran: true}}, []exchange{list, get("a list", gave)}, said("/summarize 17"), Fails, "no message to the model"},
+		{"refused by the client", []PromptSeen{{Step: 2, Time: at(0), Ran: true, Said: "Expected Assistant message"}}, []exchange{list, get("a list", gave)}, nil, Fails, "the client refused it: Expected Assistant message"},
 		{"not asked for", []PromptSeen{{Step: 2, Time: at(0), Ran: true}}, []exchange{list}, said("/summarize 17"), Fails, "did not ask the server"},
 		{"asked for before", []PromptSeen{{Step: 2, Time: at(3), Ran: true}}, []exchange{list, get("a list", gave)}, said(text), Fails, "did not ask the server"},
 		{"no way", []PromptSeen{{Step: 2, Time: at(0)}}, nil, nil, NotHere, "no way"},

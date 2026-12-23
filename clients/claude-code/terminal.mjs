@@ -10,6 +10,7 @@ import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { followQuestion } from "../ask/question.mjs";
+import { brings, held, labelOf, offers, parts as partsOf } from "./lines.mjs";
 
 const CT = "/usr/local/bin/clienttests";
 const HERE = "/harness/claude-code";
@@ -122,10 +123,11 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
 
   // box is what the message box and the lines below it hold, without white
   // space, because the CLI breaks a long message over lines.
-  const box = () => {
+  const boxLines = () => {
     const lines = screen();
-    return lines.slice(lines.findLastIndex((line) => targets.box.test(line))).join("").replace(/\s/g, "");
+    return lines.slice(lines.findLastIndex((line) => targets.box.test(line)));
   };
+  const box = () => boxLines().join("").replace(/\s/g, "");
   // send types a message in pieces, each once the box holds the one before it,
   // because the CLI takes a long text that comes at once as a pasted file.
   async function send(text) {
@@ -146,17 +148,18 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
   const suggested = () => screen().map((line) => targets.suggestion.exec(line)?.[1]).filter(Boolean);
   // mention types the server's resource as a person does, after @. In a
   // template's address it types each value a letter at a time, until the value
-  // is the first that the CLI suggests, and picks it. A value that is never
-  // suggested is typed whole. It returns what it typed and the variables whose
-  // values were offered.
+  // is the first that the CLI suggests, and picks it when that brings what the
+  // address has next. Another value is typed whole, as a person does who wants
+  // this resource. It returns what it typed, the variables whose values were
+  // offered, and what the CLI suggested last for each variable.
   async function mention({ resource, template, arguments: given = {} }) {
     let typed = `@${server}:`;
     if (resource) {
       await write(typed + resource);
-      return { typed: typed + resource, offered: [] };
+      return { typed: typed + resource, offered: [], suggested: {} };
     }
     await write(typed);
-    const offered = [];
+    const offered = [], suggestions = {};
     // The address, its literal parts at the even places and the variables'
     // names at the odd ones.
     const parts = template.split(/\{(\w+)\}/);
@@ -165,15 +168,19 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
         // Picking a value brought what follows it, up to the next variable.
         if (part && !box().includes(typed + part)) await write(part, typed);
         typed += part;
+        if (part && !(await until(() => held(boxLines(), typed), 5_000))) throw new Error(`the terminal ended the mention before ${typed}`);
         continue;
       }
       const value = given[part];
-      const holds = (text) => text === value || text === value + parts[i + 1];
+      const holds = (text) => offers(text, value);
       for (let n = 1; n <= value.length; n++) {
         await write(value[n - 1], typed + value.slice(0, n - 1));
-        if (!(await until(() => suggested().some(holds), n === 1 ? 5_000 : 1_000))) continue;
+        const offer = await until(() => suggested().some(holds), n === 1 ? 5_000 : 1_000);
+        const now = suggested();
+        if (now.length) suggestions[part] = now.slice(0, 10);
+        if (!offer) continue;
         if (!offered.includes(part)) offered.push(part);
-        if (!holds(suggested()[0] ?? "")) continue;
+        if (!brings(now[0] ?? "", value, parts[i + 1])) continue;
         keep(`offered-${part}`);
         key("Tab");
         if (!(await until(() => box().includes(typed + value), 5_000))) throw drift("the picked value");
@@ -181,7 +188,7 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
       }
       typed += value;
     }
-    return { typed, offered };
+    return { typed, offered, suggested: suggestions };
   }
 
   // The lines of the question that shows, from its heading on.
@@ -192,7 +199,7 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
   };
   // names are what the form's line holds, buttons or one field, and focused
   // the one that the keyboard is on.
-  const names = (line) => line.replace(targets.focus, " ").trim().split(/\s{3,}/).map((part) => part.replace(/\s*\*?:( .*)?$/, "").trim());
+  const names = (line) => partsOf(line, targets.focus);
   const focused = () => {
     const line = form().find((l) => targets.focus.test(l));
     return line && names(line.slice(line.search(targets.focus)))[0];
@@ -224,10 +231,11 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
   });
   const escape = { isVisible: async () => form().length > 0, click: async () => key("Escape") };
   async function fill(fields) {
+    const labels = fields.map((field) => field.title || field.name);
     for (const field of fields) {
       const label = field.title || field.name;
       const { key: typed, shown } = field.type === "boolean" ? BOOLEAN[field.value] : { key: String(field.value), shown: String(field.value) };
-      await focus((name) => name === label, `field ${label}`);
+      await focus((name) => labelOf(name, labels) === label, `field ${label}`);
       type(typed);
       const holds = () => form().some((line) => targets.focus.test(line) && line.endsWith(`: ${shown}`));
       if (!(await until(holds, 10_000))) throw new Error(`the question's field ${label} never showed ${shown}`);
@@ -251,11 +259,12 @@ export async function runTerminal({ claude, args, env, workdir, version, server,
             fs.writeFileSync(`${OUT}/${scenario.name}-${SURFACE}.prompt-${place}.json`, `${JSON.stringify({ step: place, time: since, ran: true, typed: message })}\n`);
           }
           if (step.attach) {
-            const { typed, offered } = await mention(step.attach);
+            const { typed, offered, suggested: suggestions } = await mention(step.attach);
             message = `${typed} ${step.attach.say}`;
-            fs.writeFileSync(`${OUT}/${scenario.name}-${SURFACE}.attach-${place}.json`, `${JSON.stringify({ step: place, time: since, ran: true, typed: message, offered })}\n`);
             await write(` ${step.attach.say}`, typed);
             keep("typed");
+            const box = boxLines().join("\n").replace(targets.box, "").trim();
+            fs.writeFileSync(`${OUT}/${scenario.name}-${SURFACE}.attach-${place}.json`, `${JSON.stringify({ step: place, time: since, ran: true, typed: message, held: box, offered, suggested: suggestions })}\n`);
             key("Enter");
           } else {
             await send(message);

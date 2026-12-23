@@ -172,6 +172,8 @@ A `prompt` step ([scenarios.md](scenarios.md#prompt)) runs one of the server's p
 
 Both commands divide what is typed at each space, also inside quotes. In Claude Code, `"Ada Lovelace" Danish` gives the first argument `"Ada` and the second `Lovelace"`. In Goose, `name="Ada Lovelace"` gives `Ada`. So an argument whose value holds a space does not reach the server as it was typed, and its check `fails` with `changes the arguments`.
 
+Goose takes only a prompt whose messages alternate between the user and the assistant. It refuses two messages of the user in a row, which MCP allows, writes `Expected Assistant message at position 1, but found User` in the conversation, and asks the model nothing. Claude Code takes such a prompt. The note of the prompt's check quotes what Goose wrote.
+
 ## Resources
 
 An `attach` step ([scenarios.md](scenarios.md#attach)) attaches a resource of the server's to a message the way a person does.
@@ -184,6 +186,8 @@ An `attach` step ([scenarios.md](scenarios.md#attach)) attaches a resource of th
 | VS Code, Codex, Claude Desktop, Goose | no way was found in the mode that the harness drives | nothing |
 
 The terminal asks the server for the values of a template's variable as the person types it, and gives the values already picked in `context.arguments`. It suggests none for a prompt's arguments.
+
+Where your server lists a template that extends another, such as `note://{id}` and `note://{id}/links`, the terminal completes `id` by the shorter one. Picking the value then ends the mention there, and attaches the shorter address. So the driver picks a value only when the suggestion goes on as the step's address does, and types it whole otherwise, as a person has to.
 
 ## What the clients download at run time
 

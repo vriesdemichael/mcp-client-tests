@@ -76,6 +76,9 @@ type PromptSeen struct {
 	// driver then used, by typing Typed.
 	Ran   bool   `json:"ran"`
 	Typed string `json:"typed,omitempty"`
+	// Said is what the client itself wrote in answer, when it ended the turn
+	// without the model.
+	Said string `json:"said,omitempty"`
 }
 
 // readPrompts reads what the driver did for the prompts in a run's folder,
@@ -121,7 +124,7 @@ func promptRow(step int, wanted Prompt, seen []PromptSeen, exchanged []exchange,
 		return e.request.Method == "prompts/get" && e.request.Params["name"] == wanted.Name && !e.at.Before(saw.Time)
 	})
 	if got < 0 {
-		return Fails, "", "the client did not ask the server for the prompt after " + saw.Typed
+		return Fails, "", joinNotes("the client did not ask the server for the prompt after "+saw.Typed, saw.Said)
 	}
 	asked := exchanged[got]
 	arguments, _ := asked.request.Params["arguments"].(map[string]any)
@@ -146,6 +149,9 @@ func promptRow(step int, wanted Prompt, seen []PromptSeen, exchanged []exchange,
 			!slices.ContainsFunc(messages, func(m map[string]any) bool { return !strings.Contains(spaced(request.Said), promptText(m)) }) {
 			return Works, "gives the model the prompt's text", ""
 		}
+	}
+	if saw.Said != "" {
+		return Fails, "", "the server gave the prompt, and the client refused it: " + saw.Said
 	}
 	return Fails, "", "the server gave the prompt, and no message to the model holds its text"
 }

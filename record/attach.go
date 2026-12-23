@@ -1,6 +1,7 @@
 package record
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -107,9 +108,14 @@ type AttachSeen struct {
 	// the driver then used. Typed is the message it sent.
 	Ran   bool   `json:"ran"`
 	Typed string `json:"typed,omitempty"`
+	// Held is what the client's message box held when the message was sent.
+	Held string `json:"held,omitempty"`
 	// Offered are the template's variables for which the client offered the
 	// person the value to pick.
 	Offered []string `json:"offered,omitempty"`
+	// Suggested is what the client suggested last for each variable, picked or
+	// not.
+	Suggested map[string][]string `json:"suggested,omitempty"`
 }
 
 // readAttached reads what the driver did for the attach steps in a run's
@@ -161,7 +167,7 @@ func attachRow(step int, wanted Attach, seen []AttachSeen, exchanged []exchange,
 		if slices.ContainsFunc(sent, func(r scripted.Request) bool { return strings.Contains(r.Said, address) }) {
 			return Fails, "gives the model the address alone", "the client did not ask the server for " + address
 		}
-		return Fails, "", "the client did not ask the server for " + address + " after " + saw.Typed
+		return Fails, "", "the client did not ask the server for " + address + " after " + cmp.Or(saw.Held, saw.Typed)
 	}
 	read := exchanged[got]
 	switch {

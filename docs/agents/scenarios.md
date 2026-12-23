@@ -158,7 +158,7 @@ A resource that a template stands for is given by the template and its values:
 { "attach": { "template": "note://{project}/{id}", "arguments": { "project": "harbour", "id": "17" }, "say": "What does it say?" } }
 ```
 
-The driver types each value a letter at a time, until the client offers the value, and picks it. The server therefore has to answer `completion/complete` for each variable with the value among its values. A value that the client never offers is typed whole.
+The driver types each value a letter at a time, until the client offers the value, and picks it. The server therefore has to answer `completion/complete` for each variable with the value among its values. A value that the client never offers is typed whole, and so is one whose suggestion leads to another template's address ([clients.md](clients.md#resources)).
 
 | Field | Required | What it is |
 |---|---|---|

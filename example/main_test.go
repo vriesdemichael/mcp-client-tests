@@ -153,3 +153,31 @@ func TestSignAsksThePersonAndGivesTheirAnswer(t *testing.T) {
 		}
 	}
 }
+
+// A prompt of two messages in a row by the user is what Goose refuses, and a
+// template that extends another is where Claude Code's terminal goes astray.
+func TestTheGuestBookIsForAPerson(t *testing.T) {
+	t.Parallel()
+	client, server := mcp.NewInMemoryTransports()
+	if _, err := newServer().Connect(context.Background(), server, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(), client, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+	prompt, err := session.GetPrompt(context.Background(), &mcp.GetPromptParams{Name: "welcome", Arguments: map[string]string{"name": "Ada"}})
+	if err != nil || len(prompt.Messages) != 2 || prompt.Messages[0].Role != "user" || prompt.Messages[1].Role != "user" {
+		t.Errorf("the prompt is %+v, %v", prompt, err)
+	}
+	letter, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "example://books/harbour/guests/ada/letter"})
+	if err != nil || letter.Contents[0].Text != "The letter at example://books/harbour/guests/ada/letter." {
+		t.Errorf("the letter is %+v, %v", letter, err)
+	}
+	completed, err := session.Complete(context.Background(), &mcp.CompleteParams{Ref: &mcp.CompleteReference{Type: "ref/resource", URI: guestTemplate},
+		Argument: mcp.CompleteParamsArgument{Name: "guest", Value: "a"}})
+	if err != nil || len(completed.Completion.Values) != 1 || completed.Completion.Values[0] != "ada" {
+		t.Errorf("the values are %+v, %v", completed, err)
+	}
+}

@@ -27,6 +27,11 @@ greeting from greet's result. Its button has "Greet again" on one line and
 a real view refreshes itself, and draws the answer below the first greeting. After each greeting, the card tells the model what
 it shows (`ui/update-model-context`).
 
+For a person, `guests.go` adds the pages of a guest book, as three resource
+templates of which `example://books/{book}/guests/{guest}/letter` extends
+`example://books/{book}/guests/{guest}`, with the values that complete their
+variables, and a prompt, `welcome`, that gives two messages.
+
 The server serves stdio by default. With `-http :8080` it serves streamable
 HTTP at `http://<host>:8080/mcp` instead.
 
@@ -49,8 +54,10 @@ host rows, which need a view that reports on its host:
 | `greet` | a tool with a view: the client reads the card's page, and the card draws the greeting |
 | `greet_press` | a press in the card: the button is pressed by its accessible name, "Greet again by the same name", though its text spans two lines, and the card's own call of `greet_again` reaches the server |
 | `sign`, `sign_decline`, `sign_cancel` | a question to the person during a call: whether the client shows the form, and whether the server gets the values, the refusal and the cancel |
-| `sign_one_field` | the same for a form with one field, as a server asks before it acts: VS Code names such a form another way than one with more |
+| `sign_one_field` | the same for a form with one field, whose title holds colons, as a server asks before it acts: VS Code names such a form another way than one with more |
 | `sign_confirm`, `sign_url`, `sign_url_decline` | the same for a question without fields, and for one that asks the person to open an address, which they do and do not |
+| `letter` | a resource that the person attaches, of a template that extends another one: whether the client completes its variables, and whether it attaches this address and not the shorter one |
+| `welcome` | a prompt of two messages in a row by the user, which MCP allows and Goose refuses |
 | `widget_context` | a tool of the client's own: Claude's `read_widget_context` reads back what the card told the model |
 
 A client that does not declare questions to the person as a form, as Claude
