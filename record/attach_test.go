@@ -76,6 +76,7 @@ func TestAnAttachmentsRowSaysWhatTheModelGot(t *testing.T) {
 		{"in the message", ran, read(2, text), []scripted.Request{{Time: at(3), Said: "The harbour opens at seven. What does it say?"}}, Works, "gives the model the resource's contents", ""},
 		{"the address alone", ran, nil, []scripted.Request{{Time: at(3), Said: sent}}, Fails, "gives the model the address alone", "did not ask"},
 		{"read before the step", ran, read(0, text), []scripted.Request{{Time: at(3), Said: sent}}, Fails, "gives the model the address alone", "did not ask"},
+		{"another one", []AttachSeen{{Step: 1, Time: at(1), Ran: true, Typed: sent, Held: "@notes:note://1 7"}}, nil, nil, Fails, "", "after @notes:note://1 7"},
 		{"kept from the model", ran, read(2, text), []scripted.Request{{Time: at(3), Said: sent}}, Fails, "", "no message to the model"},
 		{"told in another message", ran, read(2, text), []scripted.Request{{Time: at(3), Said: "Give a title", Context: "The harbour opens at seven."}}, Fails, "", "no message to the model"},
 		{"refused", ran, read(2, &message{Error: map[string]any{"message": "no such note"}}), nil, Fails, "", "no such note"},

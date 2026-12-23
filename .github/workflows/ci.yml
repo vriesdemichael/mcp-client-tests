@@ -46,6 +46,10 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      # What the drivers read from a client's screen, apart from the client.
+      - name: Test the drivers' reading
+        run: node --test "clients/**/*.test.mjs"
+
       # Every note in docs/releases has the form a release asks for, so a note
       # is fixed in its pull request and not when its tag is pushed.
       - name: Release notes

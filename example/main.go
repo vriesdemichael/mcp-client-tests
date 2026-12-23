@@ -10,6 +10,8 @@
 //   - greet_again, a tool that only the greeting card calls, when the person
 //     presses its "Greet again" button.
 //
+// For a person it offers the pages of a guest book and a prompt (guests.go).
+//
 // It serves MCP over stdio, or over streamable HTTP with -http.
 //
 //	example-server                (stdio)
@@ -95,7 +97,7 @@ func httpHandler() http.Handler {
 
 // newServer is the server with its tools and the greeting card's page.
 func newServer() *mcp.Server {
-	server := mcp.NewServer(&mcp.Implementation{Name: "example", Version: "1.0.0"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "example", Version: "1.0.0"}, &mcp.ServerOptions{CompletionHandler: complete})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "add",
@@ -132,6 +134,7 @@ func newServer() *mcp.Server {
 		Name:        "sign",
 		Description: "Sign the guest book, once the person has said that they want to.",
 	}, sign)
+	addGuestBook(server) // guests.go
 
 	server.AddResource(&mcp.Resource{
 		URI:         cardURI,

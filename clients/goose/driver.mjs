@@ -30,8 +30,8 @@ const doneCount = () => Number(execFileSync(CT, ["wait", "-log", "/out/model.jso
 // does not block the driver while the binary waits: Playwright holds each new
 // frame of the window until the driver answers for it, so a view that opens
 // during a blocking wait would not run until the wait ends.
-const waitFor = (args) => new Promise((resolve, reject) => {
-  execFile(CT, ["wait", ...args], (error, _stdout, stderr) => {
+const waitFor = (args, signal) => new Promise((resolve, reject) => {
+  execFile(CT, ["wait", ...args], { signal }, (error, _stdout, stderr) => {
     if (error) reject(new Error(String(stderr || error.message).trim().replace(/^clienttests: /, "")));
     else resolve();
   });
@@ -200,6 +200,38 @@ try {
     await p.keyboard.press("Enter");
     await until(`"${message}" in the conversation`, async () => (await sent.count()) > before, 30_000, 100);
   });
+
+  // ownWords is what Goose wrote after the person's last message in a turn
+  // that it ended without the model, or "". Goose writes an error as it writes
+  // an answer, so what tells them apart is that it stopped working and the
+  // model ended no turn since done.
+  const ownWords = async (p, done) => {
+    const last = find(p, "message").filter({ visible: true }).last();
+    if (await find(p, "stop").filter({ visible: true }).count() || !(await last.count())) return "";
+    const texts = await p.getByRole("paragraph").filter({ visible: true }).evaluateAll((all, after) =>
+      all.filter((el) => after.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).map((el) => el.innerText.trim()), await last.elementHandle());
+    return doneCount() > done ? "" : texts.filter(Boolean).join(" ").replace(/\s+/g, " ").slice(0, 300);
+  };
+  // answered waits until the model has ended a turn since done, and returns
+  // "", or what Goose wrote when it ended the turn itself: the same words in
+  // two looks, so that a turn that is about to go on is not taken for one.
+  const answered = async (p, done, what) => {
+    const waiting = new AbortController();
+    const model = waitFor(["-log", "/out/model.jsonl", "-done", String(done + 1), "-timeout", "90s"], waiting.signal)
+      .then(() => "", () => { throw new Error(`timed out waiting for the answer to ${what}`); });
+    let last = "";
+    const goose = until("Goose's own words", async () => {
+      const now = await ownWords(p, done);
+      const same = now && now === last;
+      last = now;
+      return waiting.signal.aborted || (same && now);
+    }, 95_000).catch(() => new Promise(() => {}));
+    try {
+      return await Promise.race([model, goose]);
+    } finally {
+      waiting.abort();
+    }
+  };
 
   // quiet waits until the server's traffic pauses for two seconds: a view
   // has made its own calls.
@@ -482,10 +514,10 @@ try {
               picture: () => page.screenshot({ path: `/out/${scenario.name}-${SURFACE}.question-${place + 1}.png`, scale: "css" }),
             });
           }
-          try {
-            await waitFor(["-log", "/out/model.jsonl", "-done", String(done + 1), "-timeout", "90s"]);
-          } catch {
-            throw new Error(`timed out waiting for the answer to ${scripted.say}`);
+          const said = await answered(page, done, scripted.say);
+          if (said) {
+            status = "failed";
+            throw new Error(`Goose ended the turn without the model and said: ${said}`);
           }
         } else if (scripted.prompt) {
           // Goose runs a server's prompt by its /prompt command, and takes the
@@ -495,12 +527,15 @@ try {
           const place = scenario.steps.indexOf(scripted) + 1;
           const done = doneCount();
           since = new Date().toISOString();
-          fs.writeFileSync(`/out/${scenario.name}-${SURFACE}.prompt-${place}.json`, `${JSON.stringify({ step: place, time: since, ran: true, typed })}\n`);
+          const seen = { step: place, time: since, ran: true, typed };
+          const file = `/out/${scenario.name}-${SURFACE}.prompt-${place}.json`;
+          fs.writeFileSync(file, `${JSON.stringify(seen)}\n`);
           await send(page, typed);
-          try {
-            await waitFor(["-log", "/out/model.jsonl", "-done", String(done + 1), "-timeout", "90s"]);
-          } catch {
-            throw new Error(`timed out waiting for the answer to ${typed}`);
+          const said = await answered(page, done, typed);
+          if (said) {
+            fs.writeFileSync(file, `${JSON.stringify({ ...seen, said })}\n`);
+            status = "failed";
+            throw new Error(`Goose ended the turn without the model and said: ${said}`);
           }
         } else if (scripted.attach) {
           // Goose offers a person no resources of a server's.

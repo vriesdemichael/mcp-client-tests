@@ -45,7 +45,7 @@ func sign(_ context.Context, req *mcp.CallToolRequest, in SignInput) (*mcp.CallT
 	case "one":
 		question.RequestedSchema = json.RawMessage(`{
 			"type": "object",
-			"properties": {"agree": {"type": "boolean", "title": "Write it down"}},
+			"properties": {"agree": {"type": "boolean", "title": "Write it down: the date and :eyes: too"}},
 			"required": ["agree"]
 		}`)
 	case "confirm":

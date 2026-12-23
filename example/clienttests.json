@@ -91,6 +91,20 @@
       ]
     },
     {
+      "name": "letter",
+      "title": "letter: a resource of a template that extends another",
+      "steps": [
+        { "attach": { "template": "example://books/{book}/guests/{guest}/letter", "arguments": { "book": "harbour", "guest": "ada" }, "say": "What does the letter say?" } }
+      ]
+    },
+    {
+      "name": "welcome",
+      "title": "welcome: a prompt of two messages in a row by the person",
+      "steps": [
+        { "prompt": { "name": "welcome", "arguments": { "name": "Ada" }, "text": "Write a welcome for the guest book" } }
+      ]
+    },
+    {
       "name": "widget_context",
       "title": "read_widget_context: the model reads what the card told it",
       "client_tool": true,
