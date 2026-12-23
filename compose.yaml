@@ -1,8 +1,9 @@
 # A run of the harness (ADR-004): one client's container and the server's
 # container behind the relay (ADR-003), with whatever backend the consumer
-# adds, on one network, or on one more that the consumer names. Everything a
-# run asks of the machine is in this file; the consumer's own file beside it
-# gives the server's image, mounts and environment, and its backend.
+# adds, on the project's networks, one of which the consumer may name.
+# Everything a run asks of the machine is in this file; the consumer's own
+# file beside it gives the server's image, mounts and environment, and its
+# backend.
 #
 # The project directory is the consumer's folder, which holds:
 #
@@ -105,17 +106,16 @@ services:
           subpath: usr/local/bin
       - .:/consumer:ro
 
-# Every service of this file is on this network. It is the project's own,
-# unless the consumer's file names another here, such as the one its backend
-# is on:
+# Every service of this file is on this network beside the default one. It is
+# the project's own and carries nothing, unless the consumer's file names
+# another here, such as the one its backend is on:
 #
 #   networks:
 #     clienttests:
 #       name: notes_default
 #       external: true
 networks:
-  clienttests:
-    name: ${COMPOSE_PROJECT_NAME}_default
+  clienttests: {}
 
 # The clients, kept between runs of the project, so a client is downloaded
 # once for each project name. Not used when CLIENTTESTS_CACHE names a folder.
