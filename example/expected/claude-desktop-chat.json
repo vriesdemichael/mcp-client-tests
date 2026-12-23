@@ -211,7 +211,7 @@
       "label": "What the model gets back",
       "status": "works",
       "value": "text, the expected error",
-      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support \"form\" elicitation"
     },
     {
       "id": "sign_one_field.offered",
@@ -236,7 +236,7 @@
       "label": "What the model gets back",
       "status": "works",
       "value": "text, the expected error",
-      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support \"form\" elicitation"
     },
     {
       "id": "sign_decline.offered",
@@ -261,7 +261,7 @@
       "label": "What the model gets back",
       "status": "works",
       "value": "text, the expected error",
-      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support \"form\" elicitation"
     },
     {
       "id": "sign_cancel.offered",
@@ -286,7 +286,7 @@
       "label": "What the model gets back",
       "status": "works",
       "value": "text, the expected error",
-      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support \"form\" elicitation"
     },
     {
       "id": "sign_confirm.offered",
@@ -311,7 +311,7 @@
       "label": "What the model gets back",
       "status": "works",
       "value": "text, the expected error",
-      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support \"form\" elicitation"
     },
     {
       "id": "sign_url.offered",
