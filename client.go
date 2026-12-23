@@ -179,7 +179,7 @@ func prepare(configPath string, have, environ []string, dir string) (record.Conf
 		}
 	}
 	if address == "" {
-		return config, nil, fmt.Errorf("%s names no relay: the server runs in a container of its own, such as server:7000", relayEnv)
+		return config, nil, fmt.Errorf("%s names no relay: the server runs in a container of its own, such as server.clienttests-vscode:7000", relayEnv)
 	}
 	runnable, skipped := serveable(config.Scenarios, have)
 	driven := config

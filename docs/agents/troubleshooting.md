@@ -26,7 +26,7 @@ These lines start with `client:` and stop the run before the client starts.
 
 ## Starting the server
 
-These come from the relay. The messages that start with `host:` appear in the server container's log (`docker compose logs server`). The server's container then stops, and the client's container fails with `client: nothing at the relay's address server:7000 said which transport it serves within 1m0s`, because it asks the relay which transport it serves before it fetches the client.
+These come from the relay. The messages that start with `host:` appear in the server container's log (`docker compose logs server`). The server's container then stops, and the client's container fails with `client: nothing at the relay's address server.<project>:7000 said which transport it serves within 1m0s`, because it asks the relay which transport it serves before it fetches the client.
 
 The relay answers that question once it has tried the server: it starts a stdio server's command once and sends it `initialize`, and it waits for an HTTP server to listen. A server that did not start stops the run there, before any client is fetched, with one line that starts with `client: the server` and ends with `no scenario ran`. The run's exit code is 1, and the same reason is in the server container's log after `host:`. The server's container keeps running, so after a change to `mcp.json` run `down` before the next `up`.
 
