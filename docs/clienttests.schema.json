@@ -308,6 +308,8 @@
       "additionalProperties": false,
       "properties": {
         "without_views": { "$ref": "#/$defs/error_text", "description": "The error for a client that declares no views." },
+        "without_form_questions": { "$ref": "#/$defs/error_text", "description": "The error for a client that does not declare questions to the person as a form." },
+        "without_url_questions": { "$ref": "#/$defs/error_text", "description": "The error for a client that does not declare questions to the person at an address." },
         "declined": { "$ref": "#/$defs/error_text", "description": "The error once the call's question is declined or closed." }
       }
     },

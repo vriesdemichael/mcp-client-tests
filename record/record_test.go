@@ -971,7 +971,7 @@ func TestAPressThatFailedIsAFailureWhereTheClientDrawsViews(t *testing.T) {
 		t.Errorf("in a client that draws views: %+v", got)
 	}
 	got = of(Account{Client: "claude-code", Version: "2.1", NoViews: true})
-	if got.Status != NotHere || got.Value != "failed" || got.Note != `the client never read a view's page; no button "Greet again"` {
+	if got.Status != NotHere || got.Value != "" || got.Note != `the client never read a view's page; no button "Greet again"` {
 		t.Errorf("in a client that draws no views: %+v", got)
 	}
 }

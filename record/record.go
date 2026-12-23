@@ -38,6 +38,9 @@ type Check struct {
 	Status   Status `json:"status"`
 	Value    string `json:"value,omitempty"`
 	Note     string `json:"note,omitempty"`
+	// offered are a completion row's variables for which the client offered
+	// the person the server's value. personRows reads it.
+	offered string
 }
 
 // Record is one client surface's run.
@@ -201,6 +204,10 @@ type message struct {
 	Result map[string]any  `json:"result"`
 	Error  map[string]any  `json:"error"`
 }
+
+// failed is whether the answer is an error: a result that says so, or a
+// JSON-RPC error, which has no result.
+func (m message) failed() bool { return m.Error != nil || m.Result["isError"] == true }
 
 type exchange struct {
 	at time.Time
@@ -467,7 +474,9 @@ func connectionChecks(inSurface []exchange, prompts []span) []Check {
 // personRows adds the connection's rows of what a person does with the
 // server's prompts and resources, each when a scenario did it: whether the
 // client has a way to, and what came of it. Each is the row of the last step
-// of its kind that worked, or else of the last one.
+// of its kind that worked, or else of the last one. A client completes
+// arguments once it offered one of the server's values, also in a step where
+// it did not offer them all.
 func personRows(checks []Check) []Check {
 	rows := []struct {
 		prefix string
@@ -483,7 +492,7 @@ func personRows(checks []Check) []Check {
 		var ran *Check
 		for i, check := range checks {
 			_, name, _ := strings.Cut(check.ID, ".")
-			if check.Scenario != "" && strings.HasPrefix(name, kind.prefix) && (ran == nil || check.Status == Works || ran.Status != Works) {
+			if check.Scenario != "" && strings.HasPrefix(name, kind.prefix) && (ran == nil || check.Status == Works || ran.Status != Works && (check.offered != "" || ran.offered == "")) {
 				ran = &checks[i]
 			}
 		}
@@ -491,6 +500,9 @@ func personRows(checks []Check) []Check {
 			continue
 		}
 		kind.row.Group, kind.row.Status, kind.row.Value, kind.row.Note = ConnectionGroup, ran.Status, ran.Value, ran.Note
+		if ran.Status != Works && ran.offered != "" {
+			kind.row.Status, kind.row.Value, kind.row.Note = Works, offersValues, "for "+ran.offered+"; "+ran.Note
+		}
 		add = append(add, kind.row)
 	}
 	at := 0
@@ -579,8 +591,10 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		}
 		templates++
 		add("template."+strconv.Itoa(templates), "Template's resource attached: "+step.Attach.address(), status, value, note)
-		status, value, note = completionRow(i+1, *step.Attach, seen, exchanged)
-		add("completion."+strconv.Itoa(templates), "Arguments completed: "+step.Attach.Template, status, value, note)
+		completed := completionRow(i+1, *step.Attach, seen, exchanged)
+		completed.ID, completed.Label = id("completion."+strconv.Itoa(templates)), "Arguments completed: "+step.Attach.Template
+		completed.Group, completed.Scenario = group, scenario.Name
+		checks = append(checks, completed)
 	}
 	if tool == "" && prompt+attached+templates > 0 {
 		// A scenario of prompts and resources alone has the model call nothing.
@@ -625,7 +639,7 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	switch {
 	case ran.Status == "answered":
 	case slices.ContainsFunc(run.Questions[scenario.Name+"-"+ran.Surface], QuestionSeen.unanswerable):
-		add("answered", "Conversation finishes", NotHere, ran.Status, ran.Note)
+		add("answered", "Conversation finishes", NotHere, "", ran.Note)
 	case (run.Account.NoViews && !readsViews || refused) && scenario.presses():
 		// Nothing to press in a client that draws no views, as its driver
 		// says, or that draws none of an error: the scenario asks for what
@@ -634,7 +648,7 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		if !strings.Contains(note, noView) {
 			note = joinNotes(noView, note)
 		}
-		add("answered", "Conversation finishes", NotHere, ran.Status, note)
+		add("answered", "Conversation finishes", NotHere, "", note)
 	case !readsViews && scenario.presses():
 		// A client that draws views and read none here: the conversation
 		// went wrong before a view could be pressed.
@@ -731,7 +745,7 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 				continue
 			}
 			viewCalls[name]++
-			if e.response == nil || e.response.Error != nil || e.response.Result["isError"] == true {
+			if e.response == nil || e.response.failed() {
 				failed++
 			}
 		}
@@ -910,6 +924,9 @@ func resultForm(requests []scripted.Request, response *message) (string, string)
 		if t, ok := block["text"].(string); ok {
 			textContent += t
 		}
+	}
+	if said, ok := response.Error["message"].(string); ok {
+		textContent = said
 	}
 	structured := response.Result["structuredContent"]
 	for i := len(requests) - 1; i >= 0; i-- {
@@ -1187,8 +1204,12 @@ func errorText(response *message) string {
 	return "no text"
 }
 
-// firstText is the first text of a result's content, or "".
+// firstText is the first text of a result's content, a JSON-RPC error's
+// message, or "".
 func firstText(response *message) string {
+	if said, ok := response.Error["message"].(string); ok {
+		return said
+	}
 	for _, block := range asList(response.Result["content"]) {
 		if t, ok := block["text"].(string); ok && t != "" {
 			return t

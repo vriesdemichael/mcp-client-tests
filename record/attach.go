@@ -189,34 +189,73 @@ func attachRow(step int, wanted Attach, seen []AttachSeen, exchanged []exchange,
 	return Works, "gives the model the resource's contents", ""
 }
 
+const offersValues = "offers the server's values"
+
+// anyVariable is a variable of a template with its operator, such as {id},
+// {+path} or {?at}.
+var anyVariable = regexp.MustCompile(`\{([+#./;?&]?)([^{}]*)\}`)
+
+// completes reports whether completing the variable name of the template
+// brings the value of the step's variable: the template has a variable of that
+// name, and what stands before it fits before, the step's address up to there.
+// A client may complete against any template that fits what is typed so far.
+func completes(template, name, before string) bool {
+	pattern, at := "^", 0
+	for _, found := range anyVariable.FindAllStringSubmatchIndex(template, -1) {
+		pattern += regexp.QuoteMeta(template[at:found[0]])
+		operator, names := template[found[2]:found[3]], template[found[4]:found[5]]
+		if strings.TrimSuffix(names, "*") == name {
+			fits, err := regexp.MatchString(pattern+"$", before)
+			return err == nil && fits
+		}
+		if operator == "" {
+			pattern += `[^/?#]+`
+		} else {
+			pattern += `.*`
+		}
+		at = found[1]
+	}
+	return false
+}
+
 // completionRow says whether the client offered the person the server's
 // values for a template's variables.
-func completionRow(step int, wanted Attach, seen []AttachSeen, exchanged []exchange) (Status, string, string) {
+func completionRow(step int, wanted Attach, seen []AttachSeen, exchanged []exchange) Check {
 	at := slices.IndexFunc(seen, func(a AttachSeen) bool { return a.Step == step })
 	if at < 0 {
-		return Untested, "", "the driver kept nothing of this attachment"
+		return Check{Status: Untested, Note: "the driver kept nothing of this attachment"}
 	}
 	saw := seen[at]
 	if !saw.Ran {
-		return NotHere, "", "the client has no way for a person to attach a server's resource"
+		return Check{Status: NotHere, Note: "the client has no way for a person to attach a server's resource"}
 	}
-	var unasked, ungiven, unoffered []string
+	var unasked, ungiven, unoffered, offered, others []string
 	variables := wanted.variables()
 	for _, name := range variables {
-		asked, given := false, false
+		before, _, _ := strings.Cut(wanted.Template, "{"+name+"}")
+		before = Attach{Template: before, Arguments: wanted.Arguments}.address()
+		asked, given, other := false, false, ""
 		for _, e := range exchanged {
 			ref, _ := e.request.Params["ref"].(map[string]any)
 			argument, _ := e.request.Params["argument"].(map[string]any)
-			if e.request.Method != "completion/complete" || e.at.Before(saw.Time) || ref["uri"] != wanted.Template || argument["name"] != name {
+			template, _ := ref["uri"].(string)
+			if e.request.Method != "completion/complete" || e.at.Before(saw.Time) || argument["name"] != name ||
+				template != wanted.Template && !completes(template, name, before) {
 				continue
 			}
 			asked = true
+			if template != wanted.Template {
+				other = template
+			}
 			if e.response == nil {
 				continue
 			}
 			completion, _ := e.response.Result["completion"].(map[string]any)
 			values, _ := completion["values"].([]any)
 			given = given || slices.Contains(values, any(wanted.Arguments[name]))
+		}
+		if other != "" {
+			others = append(others, name+" as a variable of "+other)
 		}
 		switch {
 		case !asked:
@@ -225,17 +264,25 @@ func completionRow(step int, wanted Attach, seen []AttachSeen, exchanged []excha
 			ungiven = append(ungiven, name)
 		case !slices.Contains(saw.Offered, name):
 			unoffered = append(unoffered, name)
+		default:
+			offered = append(offered, name)
 		}
 	}
+	row := Check{Status: Fails, offered: strings.Join(offered, ", ")}
 	switch {
 	case len(unasked) == len(variables):
-		return NotHere, "", "the client never asks the server to complete an argument"
+		row.Status, row.Note = NotHere, "the client never asks the server to complete an argument"
 	case len(unasked) > 0:
-		return Fails, "", "the client did not ask the server to complete " + strings.Join(unasked, ", ")
+		row.Note = "the client did not ask the server to complete " + strings.Join(unasked, ", ")
 	case len(ungiven) > 0:
-		return Fails, "", "the server's answers do not hold the value to pick for " + strings.Join(ungiven, ", ")
+		row.Note = "the server's answers do not hold the value to pick for " + strings.Join(ungiven, ", ")
 	case len(unoffered) > 0:
-		return Fails, "", "the server gave the value, and the client did not offer it for " + strings.Join(unoffered, ", ")
+		row.Note = "the server gave the value, and the client did not offer it for " + strings.Join(unoffered, ", ")
+	default:
+		row.Status, row.Value = Works, offersValues
 	}
-	return Works, "offers the server's values", ""
+	if len(others) > 0 {
+		row.Note = joinNotes(row.Note, "the client asks for "+strings.Join(others, ", "))
+	}
+	return row
 }

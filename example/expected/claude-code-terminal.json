@@ -136,7 +136,6 @@
       "id": "greet_press.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed",
       "note": "the client never read a view's page; cannot press Greet again by the same name: the terminal draws no view"
     },
     {
@@ -360,7 +359,6 @@
       "id": "widget_context.answered",
       "label": "Conversation finishes",
       "status": "not here",
-      "value": "failed",
       "note": "the client never read a view's page; cannot press Greet again by the same name: the terminal draws no view"
     },
     {
