@@ -54,6 +54,9 @@ type Scenario struct {
 	Needs []string `json:"needs,omitempty"`
 	// Expect holds what the last call's structuredContent must hold.
 	Expect []Expectation `json:"expect,omitempty"`
+	// ExpectError, when given, says when the last call is right to answer
+	// with an error.
+	ExpectError *ExpectedError `json:"expect_error,omitempty"`
 	// ExpectViewText holds text the views must show once the scenario is
 	// done, such as what a press opened. A driver that reads views waits for
 	// it before it reads them.
@@ -537,6 +540,14 @@ func (s Scenario) problems(where string) []string {
 		}
 		if expectation.Path == "" {
 			add("expect %d: path missing. Give where the value is in the result's structuredContent, such as note.id.", i+1)
+		}
+	}
+	if s.ExpectError != nil {
+		for _, problem := range s.ExpectError.problems() {
+			add("%s.", problem)
+		}
+		if s.ClientTool {
+			add("expect_error with client_tool: the server gets no call, so it answers with no error.")
 		}
 	}
 	for i, text := range s.ExpectViewText {
