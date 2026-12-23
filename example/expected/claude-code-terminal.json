@@ -39,13 +39,32 @@
     {
       "id": "connection.lists_resource_templates",
       "label": "Asks for the server's resource templates",
-      "status": "not here"
+      "status": "works"
     },
     {
       "id": "connection.lists_prompts",
       "label": "Asks for the server's prompts",
-      "status": "untested",
-      "note": "the server does not say that it serves prompts"
+      "status": "works"
+    },
+    {
+      "id": "connection.runs_prompts",
+      "label": "Runs a prompt of the server's for a person",
+      "status": "works",
+      "value": "gives the model the prompt's text"
+    },
+    {
+      "id": "connection.attaches_template_resources",
+      "label": "Attaches a resource of a template's for a person",
+      "status": "fails",
+      "value": "gives the model the address alone",
+      "note": "the client did not ask the server for example://books/harbour/guests/ada/letter"
+    },
+    {
+      "id": "connection.completes_arguments",
+      "label": "Offers a person the server's values for an argument",
+      "status": "works",
+      "value": "offers the server's values",
+      "note": "the client asks for book as a variable of example://books/{book}/guests/{guest}, guest as a variable of example://books/{book}/guests/{guest}"
     },
     {
       "id": "add.offered",
@@ -342,6 +361,26 @@
       "label": "What the model gets back",
       "status": "works",
       "value": "structuredContent"
+    },
+    {
+      "id": "letter.template.1",
+      "label": "Template's resource attached: example://books/harbour/guests/ada/letter",
+      "status": "fails",
+      "value": "gives the model the address alone",
+      "note": "the client did not ask the server for example://books/harbour/guests/ada/letter"
+    },
+    {
+      "id": "letter.completion.1",
+      "label": "Arguments completed: example://books/{book}/guests/{guest}/letter",
+      "status": "works",
+      "value": "offers the server's values",
+      "note": "the client asks for book as a variable of example://books/{book}/guests/{guest}, guest as a variable of example://books/{book}/guests/{guest}"
+    },
+    {
+      "id": "welcome.prompt.1",
+      "label": "Prompt runs: welcome",
+      "status": "works",
+      "value": "gives the model the prompt's text"
     },
     {
       "id": "widget_context.offered",

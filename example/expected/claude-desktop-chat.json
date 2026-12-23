@@ -44,8 +44,25 @@
     {
       "id": "connection.lists_prompts",
       "label": "Asks for the server's prompts",
-      "status": "untested",
-      "note": "the server does not say that it serves prompts"
+      "status": "not here"
+    },
+    {
+      "id": "connection.runs_prompts",
+      "label": "Runs a prompt of the server's for a person",
+      "status": "not here",
+      "note": "the client has no way to run a server's prompt, and never asks for the prompts"
+    },
+    {
+      "id": "connection.attaches_template_resources",
+      "label": "Attaches a resource of a template's for a person",
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
+    },
+    {
+      "id": "connection.completes_arguments",
+      "label": "Offers a person the server's values for an argument",
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
     },
     {
       "id": "add.offered",
@@ -344,6 +361,24 @@
       "label": "What the model gets back",
       "status": "works",
       "value": "structuredContent"
+    },
+    {
+      "id": "letter.template.1",
+      "label": "Template's resource attached: example://books/harbour/guests/ada/letter",
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
+    },
+    {
+      "id": "letter.completion.1",
+      "label": "Arguments completed: example://books/{book}/guests/{guest}/letter",
+      "status": "not here",
+      "note": "the client has no way for a person to attach a server's resource"
+    },
+    {
+      "id": "welcome.prompt.1",
+      "label": "Prompt runs: welcome",
+      "status": "not here",
+      "note": "the client has no way to run a server's prompt, and never asks for the prompts"
     },
     {
       "id": "widget_context.offered",
