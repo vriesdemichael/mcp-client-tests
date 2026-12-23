@@ -193,8 +193,8 @@
       "id": "sign.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other",
-      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
+      "value": "text, the expected error",
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
     },
     {
       "id": "sign_one_field.offered",
@@ -218,8 +218,8 @@
       "id": "sign_one_field.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other",
-      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
+      "value": "text, the expected error",
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
     },
     {
       "id": "sign_decline.offered",
@@ -243,8 +243,8 @@
       "id": "sign_decline.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other",
-      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
+      "value": "text, the expected error",
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
     },
     {
       "id": "sign_cancel.offered",
@@ -268,8 +268,8 @@
       "id": "sign_cancel.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other",
-      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
+      "value": "text, the expected error",
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
     },
     {
       "id": "sign_confirm.offered",
@@ -293,8 +293,8 @@
       "id": "sign_confirm.result_form",
       "label": "What the model gets back",
       "status": "works",
-      "value": "other",
-      "note": "Tool call failed: multi-round-trip: fulfilling input request \"guest_book\": clien"
+      "value": "text, the expected error",
+      "note": "multi-round-trip: fulfilling input request \"guest_book\": client does not support"
     },
     {
       "id": "sign_url.offered",

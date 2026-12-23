@@ -53,6 +53,11 @@ host rows, which need a view that reports on its host:
 | `sign_confirm`, `sign_url`, `sign_url_decline` | the same for a question without fields, and for one that asks the person to open an address, which they do and do not |
 | `widget_context` | a tool of the client's own: Claude's `read_widget_context` reads back what the card told the model |
 
+A client that does not declare questions to the person as a form, as Claude
+Desktop in its gateway mode, cannot show the forms of `sign`, and the SDK then
+answers the call with a JSON-RPC error. The scenarios with a form say so with
+`expect_error`, so the error counts as the right answer there and nowhere else.
+
 ## Running it
 
 From the repository's root, with an image of the harness built from this
