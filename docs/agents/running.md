@@ -131,6 +131,7 @@ When the container cannot give a file away, the run prints `clienttests: the run
 | `runtime.json` | Codex, Claude Desktop, Claude Code | what the client fetched or ran besides its pinned build, such as Claude Desktop's Claude Code engine |
 | `composer.jsonl` | Claude Desktop | text that a view left waiting in the message box |
 | `app.exit` | Claude Desktop | written only when the app ended before the run did: its exit status and the time. A status above 128 is 128 and the number of the signal that ended it, so 139 is a segmentation fault |
+| `openbox.log` | Claude Desktop | what the window manager said, which is nothing when all is well |
 | `app-crash-<id>.dmp` | Claude Desktop | the minidump that the app's own crash handler wrote when the app crashed |
 | `<scenario>-<n>.jsonl`, `<scenario>.transcript.jsonl` | Claude Code | each session's output and transcript, of `claude -p` |
 | `<scenario>-terminal.screen.txt`, `<scenario>-terminal.transcript.jsonl` | Claude Code | what the terminal held at the end of the scenario, and its session's transcript |
