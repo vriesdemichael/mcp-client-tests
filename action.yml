@@ -260,11 +260,17 @@ runs:
         {
           echo "failed=$failed"
           echo "report=$report"
-          # The files to upload: the report, each failed client's folder, and
+          # The files to upload: the report, each failed client's folder, the
+          # records of each client that passed, which verify -accept reads, and
           # the Compose logs.
           echo "paths<<EOF"
           if [ -n "$report" ]; then echo "$report"; fi
-          for client in $failed; do echo "$FOLDER/out/$client"; done
+          for client in $CLIENTS; do
+            case " $failed " in
+              *" $client "*) echo "$FOLDER/out/$client" ;;
+              *) echo "$FOLDER/out/$client/records.json" ;;
+            esac
+          done
           echo "$logs"
           echo "EOF"
         } >> "$GITHUB_OUTPUT"
@@ -297,7 +303,7 @@ runs:
         path: ${{ runner.temp }}/clienttests-cache.tar
         key: ${{ steps.setup.outputs.cache-key }}
 
-    - name: Upload the report and the folders of the clients that failed
+    - name: Upload the report, the records and the folders of the clients that failed
       id: upload
       if: always() && steps.verdict.outcome == 'success'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -339,5 +345,5 @@ runs:
       env:
         FAILED: ${{ steps.verdict.outputs.failed }}
       run: |
-        echo "::error::The verdict failed for: $FAILED. The job summary says what differed; the artifact holds the report and each failed client's folder."
+        echo "::error::The verdict failed for: $FAILED. The job summary says what differed; the artifact holds the report, each failed client's folder and the records of the others."
         exit 1
