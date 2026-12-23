@@ -41,9 +41,23 @@ fi
 export LAYOUT
 
 $CT model -addr 127.0.0.1:18080 -server "$SERVER" -config /opt/clienttests/clienttests.json -log /out/model.jsonl 2>/out/model.err &
-Xvfb :99 -screen 0 $((1400 * SCALE))x$((2400 * SCALE))x24 -nolisten tcp >/dev/null 2>&1 &
-i=0; while [ ! -e /tmp/.X11-unix/X99 ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done
-openbox >/dev/null 2>&1 &
+Xvfb :99 -screen 0 $((1400 * SCALE))x$((2400 * SCALE))x24 -nolisten tcp -noreset >/dev/null 2>&1 &
+# The window manager, which the app's question in a window of the system's
+# needs: it places the window, and closes it at a key. openbox ends at once
+# when it cannot reach the display, whose socket is there before the display
+# answers, so it starts once the display does, and the run goes on once it
+# manages the display. -noreset: the display does not start anew when the
+# program that asked leaves it.
+i=0; until xdotool getdisplaygeometry >/dev/null 2>&1 || [ $i -ge 100 ]; do sleep 0.2; i=$((i+1)); done
+managed() { xdotool get_desktop >/dev/null 2>&1; }
+for start in 1 2 3; do
+  openbox >>/out/openbox.log 2>&1 &
+  wm=$!
+  i=0; until managed || ! kill -0 $wm 2>/dev/null || [ $i -ge 50 ]; do sleep 0.2; i=$((i+1)); done
+  managed && break
+  echo "openbox did not manage the display, start $start (see openbox.log)" >&2
+  kill $wm 2>/dev/null
+done
 # One session bus for the app, the keyring, the accessibility bus and ui.py.
 eval "$(dbus-launch --sh-syntax)"
 echo pw | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1
@@ -215,6 +229,7 @@ run_surface() {
   [ -z "$scenario" ] || finish
 }
 
+managed || abandon chat "no window manager for Claude Desktop's windows: openbox did not start in three tries (see openbox.log)"
 # One accessibility client stays for the whole run, as a screen reader does.
 # Each ui.py is a client of its own, and when the last client leaves, the
 # app's accessibility bridge takes its key listener away. The app's main
