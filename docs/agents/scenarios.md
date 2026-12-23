@@ -67,6 +67,7 @@ The first scenario uses a `say` step, because its note's id is a variable that m
 | `steps` | one of the two | What the person does, in order ([Steps](#steps)). |
 | `messages` | one of the two | The short form of a scenario that only sends scripts: each message is a `say` step. |
 | `expect` | no | Values that the result must hold, of the last call of the scenario's tool, which is the tool of its first script ([Expectations](#expectations)). |
+| `expect_error` | no | When the scenario's last call is right to answer with an error ([An error that is right](#an-error-that-is-right)). |
 | `expect_view_text` | no | Texts that the views must show once the scenario is done, such as what a press opened. The drivers of VS Code and Codex wait for these texts before they read the views. Claude Desktop's driver waits only until each view shows some text ([clients.md](clients.md#claude-desktop)). The record checks every text in all three. |
 | `await_view_call` | no | With `messages`: a call the view makes once it has done its work. After each message but the last, the driver waits for this call before it sends the next message. With `steps`, use an `await_view_call` step instead. |
 | `needs` | no | What the scenario needs besides the server, such as seeded data ([Needs](#needs)). |
@@ -268,6 +269,23 @@ An expectation is a value in the `structuredContent` of the result of the scenar
 
 Each expectation is a check with the id `<scenario>.expect.<path>`.
 
+### An error that is right
+
+```json
+"expect_error": { "without_views": "Nothing was shown", "declined": "The reaction was not added" }
+```
+
+A result with `isError` makes "What the model gets back" fail. Some errors are the right answer: a `show` tool that has nothing to show a client without views, or a write that the person declined. `expect_error` belongs to the scenario, beside `expect`, and says when its last call is right to answer with an error. Give one field or both.
+
+| Field | The error is expected |
+|---|---|
+| `without_views` | In a client that declares no views, which is all that a server knows of it. That includes Claude Desktop's gateway mode, which draws views and does not declare them. |
+| `declined` | Once a question of the call was answered with `decline` or `cancel`, by the person or by a client that closes the question on its own, as `claude -p` does. |
+
+The value is the text that the error starts with, or `true` for any error. Give the text, because `true` also accepts an error that a broken server gives.
+
+The check `<scenario>.result_form` is then `works`, and its value ends with `the expected error`. It is `fails` when the error starts with another text, when an error comes where none is expected, and when the expected error does not come. The scenario's `expect` checks are `not here` with the expected error, because an error holds no `structuredContent` to look in, unless their `without_views` value applies.
+
 ## Variables
 
 `${NAME}` inside any JSON string of a scenario is filled with the value of `CLIENTTESTS_VAR_NAME` from `clienttests.env` or the client container's environment ([consumer-folder.md](consumer-folder.md#clienttestsenv)).
@@ -326,6 +344,7 @@ The harness checks `clienttests.json` when it reads it, so a mistake stops a run
 - a `prompt` without a `name` or a `text`, a `text` that starts with `SCRIPT` or `<`, and arguments that are not a JSON object of texts, or that are empty or hold more than one line;
 - a `say` or a message that is not a script, a script whose arguments are not a JSON object, and text after the arguments, because the model would call nothing, or call the tool with `{}`;
 - an empty `expect_view_text`, which any view shows;
+- an `expect_error` without a field, with a value that is neither `true` nor a text, or with `client_tool`;
 - a `page_report` tool that no scenario calls.
 
 `clienttests check` runs the same checks on a whole consumer folder, without starting anything. It also reads `mcp.json` and the expected files, and finds an expected file whose name does not match the client surface it holds, which a run would never read:

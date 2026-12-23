@@ -66,6 +66,10 @@
           "items": { "$ref": "#/$defs/expectation" },
           "description": "Values that the result of the scenario's tool must hold, in its structuredContent."
         },
+        "expect_error": {
+          "$ref": "#/$defs/expected_error",
+          "description": "When the scenario's last call is right to answer with an error."
+        },
         "expect_view_text": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
@@ -297,6 +301,19 @@
         "tool": { "type": "string", "minLength": 1, "description": "The tool that the view calls." },
         "argument": { "type": "string", "description": "An argument that the call must hold." }
       }
+    },
+    "expected_error": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "without_views": { "$ref": "#/$defs/error_text", "description": "The error for a client that declares no views." },
+        "declined": { "$ref": "#/$defs/error_text", "description": "The error once the call's question is declined or closed." }
+      }
+    },
+    "error_text": {
+      "oneOf": [{ "const": true }, { "type": "string", "minLength": 1 }],
+      "description": "The text that the error starts with, or true for any error."
     },
     "expectation": {
       "type": "object",

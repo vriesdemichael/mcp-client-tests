@@ -663,9 +663,15 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 	// What the model was given back; an answer that is an error is a failure
 	// whatever form it takes.
 	form, note := resultForm(answeredRequests(config.Server, tool, requests), last.response)
+	expectedCame, wrong := false, ""
+	if last.response != nil {
+		expectedCame, wrong = judgeError(scenario.expectedErrors(all, last, run.Tap, ran.End), last.response)
+	}
 	switch {
-	case last.response != nil && last.response.Result["isError"] == true:
-		add("result_form", "What the model gets back", Fails, form, joinNotes("the server answered with an error: "+errorText(last.response), note))
+	case wrong != "":
+		add("result_form", "What the model gets back", Fails, form, joinNotes(wrong, note))
+	case expectedCame && form != "":
+		add("result_form", "What the model gets back", Works, form+", the expected error", joinNotes(errorText(last.response), note))
 	default:
 		add("result_form", "What the model gets back", statusOf(form != ""), form, note)
 	}
@@ -769,6 +775,9 @@ func scenarioChecks(config Config, scenario Scenario, ran RanScenario, run Run, 
 		// says it showed nothing.
 		if noView != "" && expectation.WithoutViews != nil {
 			want, note = *expectation.WithoutViews, "a client without views"
+		} else if expectedCame {
+			add("expect."+expectation.Path, expectation.Label, NotHere, "", "the server answered with the error that the scenario expects")
+			continue
 		}
 		if reflect.DeepEqual(normal(got), normal(want)) {
 			add("expect."+expectation.Path, expectation.Label, Works, compact(got), note)
@@ -1172,12 +1181,20 @@ func clientToolChecks(server, tool string, requests []scripted.Request, add func
 
 // errorText is the first line of an error answer's text.
 func errorText(response *message) string {
-	for _, block := range asList(response.Result["content"]) {
-		if t, ok := block["text"].(string); ok && t != "" {
-			return firstLine(t)
-		}
+	if said := firstText(response); said != "" {
+		return firstLine(said)
 	}
 	return "no text"
+}
+
+// firstText is the first text of a result's content, or "".
+func firstText(response *message) string {
+	for _, block := range asList(response.Result["content"]) {
+		if t, ok := block["text"].(string); ok && t != "" {
+			return t
+		}
+	}
+	return ""
 }
 
 // ComposerEntry is text a driver found waiting in a client's composer before

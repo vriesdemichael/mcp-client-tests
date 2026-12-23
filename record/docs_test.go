@@ -31,7 +31,7 @@ func readDoc(t *testing.T, name string) string {
 // clienttests.json.
 func configFields() []string {
 	var names []string
-	for _, value := range []any{Config{}, Scenario{}, Step{}, Call{}, Question{}, Prompt{}, Attach{}, Press{}, ViewCall{}, Expectation{}} {
+	for _, value := range []any{Config{}, Scenario{}, Step{}, Call{}, Question{}, Prompt{}, Attach{}, Press{}, ViewCall{}, Expectation{}, ExpectedError{}} {
 		kind := reflect.TypeOf(value)
 		for i := range kind.NumField() {
 			name, _, _ := strings.Cut(kind.Field(i).Tag.Get("json"), ",")
