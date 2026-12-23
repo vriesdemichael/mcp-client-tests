@@ -43,9 +43,13 @@ func runVerify(args []string) error {
 	if err != nil {
 		return err
 	}
+	stale, err := staleNotes(*dir, found)
+	if err != nil {
+		return err
+	}
 	summary := record.Summary(differences, len(found))
 	if *asJSON {
-		encoded, err := json.MarshalIndent(map[string]any{"pass": len(differences) == 0, "summary": summary, "differences": differences}, "", "  ")
+		encoded, err := json.MarshalIndent(map[string]any{"pass": len(differences) == 0, "summary": summary, "differences": differences, "stale_notes": stale}, "", "  ")
 		if err != nil {
 			return err
 		}
@@ -61,11 +65,41 @@ func runVerify(args []string) error {
 		if len(differences) > 0 {
 			fmt.Printf("A difference is a change of behaviour: fix it, or, when it is meant, accept it with\n  clienttests verify -accept -expected %s %s\nand say why in the change.\n", *dir, strings.Join(roots, " "))
 		}
+		printStaleNotes(stale)
 	}
 	if len(differences) > 0 {
 		return errDiffers
 	}
 	return nil
+}
+
+// staleNotes names, for the records whose surface has an expected file in dir,
+// each check that measures what is expected and that the run explains
+// otherwise than the file does.
+func staleNotes(dir string, found []record.FoundRecord) ([]record.Difference, error) {
+	stale := []record.Difference{}
+	for _, f := range found {
+		expected, ok, err := record.LoadExpected(dir, f.Record.Client, f.Record.Surface)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			stale = append(stale, record.StaleNotes(expected, f.Record)...)
+		}
+	}
+	return stale, nil
+}
+
+// printStaleNotes says which notes of the expected files a run no longer
+// gives. It is information: the verdict stands without it.
+func printStaleNotes(stale []record.Difference) {
+	if len(stale) == 0 {
+		return
+	}
+	fmt.Printf("%d note(s) in the expected files say something else than this run, which is no difference. verify -accept writes the run's notes:\n", len(stale))
+	for _, s := range stale {
+		fmt.Printf("  %s (%s) %s [%s]: the file says %q, the run says %q\n", s.Client, s.Surface, s.Check, s.Label, s.Expected, s.Got)
+	}
 }
 
 // judge compares each record with the expected file of its client surface

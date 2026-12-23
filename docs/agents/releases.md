@@ -204,7 +204,7 @@ A release note is a Markdown file, `docs/releases/<tag>.md`, written by hand bef
 A note has this form, which `go run . release check` and `go run . release notes` check:
 
 - Its file name is the tag with `.md`, such as `v1.2.0.md`. The folder holds notes only.
-- It has exactly one `## Checks` section, with text in it. The section says which checks the release adds, drops or changes, because a consumer accepts its expected files again for those checks (ADR-008). When no check changes, the section says so in a sentence.
+- It has exactly one `## Checks` section, with text in it. The section says which checks the release adds, drops or changes, because a consumer accepts its expected files again for those checks (ADR-008). Take the list from `git diff <last tag> -- example/expected probe/expected` and from each fix under the note's other headings: for a fix, name every row that can change through it, also a `connection.` row that follows a scenario's row, a value that changes while the status stays, and a note that is worded otherwise. When no check changes, the section says so in a sentence.
 - It has no `## Client versions` section and no `## The image` section, because the release writes those itself from the pins and the registry.
 
 A heading inside a fenced code block does not count. Any other section is free, such as what a release fixes or what a consumer changes in its own files.

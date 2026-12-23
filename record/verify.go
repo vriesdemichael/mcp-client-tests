@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -156,10 +157,39 @@ func notePart(note string) string {
 	return " (" + note + ")"
 }
 
+// StaleNotes names the checks of a record that measure what is expected and
+// whose note now says something else than the expected file's (sameNote). It is
+// no difference: accepting the run writes the new note.
+func StaleNotes(expected Expected, got Record) []Difference {
+	have := map[string]Check{}
+	for _, check := range got.Checks {
+		have[check.ID] = check
+	}
+	var stale []Difference
+	for _, want := range expected.Checks {
+		check, ok := have[want.ID]
+		if !ok || check.Status != want.Status || (want.Match != "status" && check.Value != want.Value) || want.Note == "" || sameNote(want.Note, check.Note) {
+			continue
+		}
+		stale = append(stale, Difference{Client: got.Client, Surface: got.Surface, Check: want.ID, Label: want.Label, Expected: want.Note, Got: check.Note})
+	}
+	return stale
+}
+
+// numbers are what varies in a note from run to run: a time, a count, a size.
+var numbers = regexp.MustCompile("[0-9]+")
+
+// sameNote is whether a run's note says what an expected file's note says,
+// whatever its numbers. A run that gives no note says nothing against it.
+func sameNote(was, now string) bool {
+	return now == "" || numbers.ReplaceAllString(was, "0") == numbers.ReplaceAllString(now, "0")
+}
+
 // Accept makes the expectations of a record, keeping which checks an earlier
 // expectation compared by status alone. A check that measures what the earlier
-// expectation holds keeps its note too, so that accepting a run changes only
-// the rows that measured something else.
+// expectation holds keeps its note too while the run's note says the same
+// (sameNote), so that accepting a run changes only the rows that measured
+// something else, or that the record now explains otherwise.
 func Accept(got Record, earlier *Expected) Expected {
 	before := map[string]ExpectedCheck{}
 	if earlier != nil {
@@ -174,7 +204,7 @@ func Accept(got Record, earlier *Expected) Expected {
 		if was.Match == "status" {
 			want.Value, want.Match = "", "status"
 		}
-		if was.Note != "" && was.Status == want.Status && was.Value == want.Value {
+		if was.Note != "" && was.Status == want.Status && was.Value == want.Value && sameNote(was.Note, check.Note) {
 			want.Note = was.Note
 		}
 		expected.Checks = append(expected.Checks, want)
