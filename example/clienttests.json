@@ -41,35 +41,40 @@
       "title": "sign: the person fills in the form",
       "steps": [
         { "call": { "tool": "sign", "question": { "answer": "accept", "values": { "name": "Ada", "agree": true } } } }
-      ]
+      ],
+      "expect_error": { "without_form_questions": "multi-round-trip: fulfilling input request" }
     },
     {
       "name": "sign_one_field",
       "title": "sign: a form with one field",
       "steps": [
         { "call": { "tool": "sign", "arguments": { "ask": "one" }, "question": { "answer": "accept", "values": { "agree": true } } } }
-      ]
+      ],
+      "expect_error": { "without_form_questions": "multi-round-trip: fulfilling input request" }
     },
     {
       "name": "sign_decline",
       "title": "sign: the person declines",
       "steps": [
         { "call": { "tool": "sign", "question": { "answer": "decline" } } }
-      ]
+      ],
+      "expect_error": { "without_form_questions": "multi-round-trip: fulfilling input request" }
     },
     {
       "name": "sign_cancel",
       "title": "sign: the person cancels",
       "steps": [
         { "call": { "tool": "sign", "question": { "answer": "cancel" } } }
-      ]
+      ],
+      "expect_error": { "without_form_questions": "multi-round-trip: fulfilling input request" }
     },
     {
       "name": "sign_confirm",
       "title": "sign: a question without fields",
       "steps": [
         { "call": { "tool": "sign", "arguments": { "ask": "confirm" }, "question": { "answer": "accept" } } }
-      ]
+      ],
+      "expect_error": { "without_form_questions": "multi-round-trip: fulfilling input request" }
     },
     {
       "name": "sign_url",
