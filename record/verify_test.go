@@ -183,6 +183,7 @@ func TestAcceptKeepsTheNoteOfARowThatMeasuresTheSame(t *testing.T) {
 		"the same":               {later, first, "no answer in 90.1 s"},
 		"the same, without note": {run(Fails, "timeout", ""), first, "no answer in 90.1 s"},
 		"no note before":         {later, bare, "no answer in 90.4 s"},
+		"other words":            {run(Fails, "timeout", "the client refused it"), first, "the client refused it"},
 		"another value":          {run(Fails, "failed", "cannot press Edit"), first, "cannot press Edit"},
 		"another status":         {run(Works, "", ""), first, ""},
 	} {
@@ -191,8 +192,34 @@ func TestAcceptKeepsTheNoteOfARowThatMeasuresTheSame(t *testing.T) {
 		}
 	}
 	varies := first
-	varies.Checks = []ExpectedCheck{{ID: "a.answered", Label: "l", Status: Fails, Match: "status", Note: "before"}}
-	if got := Accept(later, &varies).Checks[0]; got.Note != "before" || got.Match != "status" || got.Value != "" {
+	varies.Checks = []ExpectedCheck{{ID: "a.answered", Label: "l", Status: Fails, Match: "status", Note: "no answer in 88.0 s"}}
+	if got := Accept(later, &varies).Checks[0]; got.Note != "no answer in 88.0 s" || got.Match != "status" || got.Value != "" {
 		t.Errorf("a row compared by its status became %+v", got)
+	}
+}
+
+func TestStaleNotesNamesARowThatIsExplainedOtherwise(t *testing.T) {
+	t.Parallel()
+	row := func(status Status, note string) Record {
+		return Record{Client: "c", Version: "1", Surface: "chat", Checks: []Check{{ID: "a.prompt.1", Label: "l", Status: status, Note: note}}}
+	}
+	expected := Accept(row(Fails, "no message holds its text, after 3 requests"), nil)
+	for _, c := range []struct {
+		name string
+		got  Record
+		want int
+	}{
+		{"other words", row(Fails, "the client refused it"), 1},
+		{"other numbers", row(Fails, "no message holds its text, after 4 requests"), 0},
+		{"no note", row(Fails, ""), 0},
+		{"another status, which is a difference", row(Works, "the client refused it"), 0},
+	} {
+		stale := StaleNotes(expected, c.got)
+		if len(stale) != c.want {
+			t.Errorf("%s: got %v, want %d", c.name, stale, c.want)
+		}
+		if c.want == 1 && len(Verify(expected, c.got, "")) > 0 {
+			t.Errorf("%s: a note makes a difference", c.name)
+		}
 	}
 }

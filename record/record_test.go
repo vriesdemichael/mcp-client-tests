@@ -739,6 +739,21 @@ func TestMatrixKeepsEachGroupTogether(t *testing.T) {
 	}
 }
 
+func TestANoteQuotesAnErrorWholeOrCutAfterAWord(t *testing.T) {
+	t.Parallel()
+	whole := "disable_auto_merge asks the person to confirm it, and this client cannot show a confirmation"
+	if got := quoted(whole + "\nmore"); got != whole {
+		t.Errorf("got %q", got)
+	}
+	got := quoted(strings.Repeat("word ", 60))
+	if !strings.HasSuffix(got, " word…") || len(got) > 243 {
+		t.Errorf("got %q", got)
+	}
+	if got := quoted(strings.Repeat("→", 100)); !utf8.ValidString(got) || !strings.HasSuffix(got, "→…") {
+		t.Errorf("got %q", got)
+	}
+}
+
 // A view draws text such as "feature/rounding → main" and "#1 · Diff": a
 // value cut for the matrix keeps whole characters.
 func TestCutsKeepWholeCharacters(t *testing.T) {

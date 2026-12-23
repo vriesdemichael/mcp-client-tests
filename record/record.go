@@ -959,7 +959,7 @@ func resultForm(requests []scripted.Request, response *message) (string, string)
 		case hasStructured:
 			return "structuredContent", "inside other text"
 		}
-		return "other", firstLine(got)
+		return "other", quoted(got)
 	}
 	return "", "no tool result reached the model"
 }
@@ -979,12 +979,28 @@ func cutReminder(s string) string {
 func givenBack(requests []scripted.Request) string {
 	for i := len(requests) - 1; i >= 0; i-- {
 		if result := strings.Join(strings.Fields(cutReminder(requests[i].Result)), " "); result != "" {
-			return "the model was given back: " + cutRunes(result, 240)
+			return "the model was given back: " + quoted(result)
 		}
 	}
 	return ""
 }
 
+// quoted is the first line of what a server or a client said, for a note. A
+// line longer than 240 bytes is cut after a word, and ends with "…".
+func quoted(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	cut := cutRunes(line, 240)
+	if cut == line {
+		return line
+	}
+	if at := strings.LastIndex(cut, " "); at > 0 {
+		cut = cut[:at]
+	}
+	return cut + "…"
+}
+
+// firstLine is the start of a text's first line, for a value, which is
+// compared: a change to where it is cut is a difference for every consumer.
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
 	return cutRunes(line, 80)
@@ -1196,10 +1212,10 @@ func clientToolChecks(server, tool string, requests []scripted.Request, add func
 	add("client_tool.answers", "The client's tool answers", Works, firstLine(cutReminder(answered[len(answered)-1].Result)), "")
 }
 
-// errorText is the first line of an error answer's text.
+// errorText is the first line of an error answer's text, as quoted gives it.
 func errorText(response *message) string {
 	if said := firstText(response); said != "" {
-		return firstLine(said)
+		return quoted(said)
 	}
 	return "no text"
 }

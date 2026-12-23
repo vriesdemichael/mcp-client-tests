@@ -130,6 +130,11 @@ func runClientService(args []string) (verdict int) {
 		fmt.Println("A difference is a change of behaviour: fix it, or, when it is meant, accept the run's records.json with clienttests verify -accept and say why in the change.")
 		verdict = 1
 	}
+	stale, err := staleNotes(*expectedDir, found)
+	if err != nil {
+		return fail(err)
+	}
+	printStaleNotes(stale)
 	return verdict
 }
 
