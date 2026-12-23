@@ -123,6 +123,23 @@ services:
 
 A backend must give the same answers in every run, because a record compares values. Seed it with fixed data before the run.
 
+#### A backend that a view reaches
+
+A view runs in the client, so what it fetches, the images it shows and the links it opens come from the client's container and not from the server's. A backend in the same file is on the project's network, which the client is on too, so the view reaches it by its service name.
+
+A backend that another Compose project runs is on that project's network. Give that network the name `clienttests` in your `compose.yaml`. The harness puts the server and every client on the network of that name, which is the project's own when your file does not name another:
+
+```yaml
+networks:
+  clienttests:
+    name: notes_default
+    external: true
+```
+
+`docker network ls` lists the names. The network must exist before the run. Services of your own join it only when their `networks` say so. Several projects can share it, one for each client: each client reaches its own project's server at `server.<project>`. On a shared network the plain name `server` can be another project's, so do not use it there.
+
+When a view cannot reach the backend, no check names the network as the cause: the view's own report says that nothing came back. In the probe's report shape that is `host.csp_listed` as `untested`.
+
 ## expected/
 
 `expected/` holds one file for each client surface, named `<client>-<surface>.json`: `vscode-chat.json`, `vscode-agents.json`, `claude-desktop-chat.json`, `claude-desktop-code.json`, `codex-chat.json`, `claude-code-cli.json` and `goose-chat.json`. A run writes none of them. `verify -accept` writes them from a run ([running.md](running.md#accepting-a-change)), and [records.md](records.md#the-expected-file) describes their contents.
