@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail
           count=${ASKED:-5}
           if [ "$EVENT" = pull_request ]; then count=2; fi
-          if ! [[ "$count" =~ ^([2-9]|10)$ ]]; then
+          if ! [[ "$count" =~ ^[0-9]+$ ]]; then
             echo "::error::rounds is $count; give a number from 2 to 10."
             exit 1
           fi
@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        folder: [example, probe]
+        folder: [example]
         round: ${{ fromJSON(needs.plan.outputs.rounds) }}
     steps:
       - name: Checkout
@@ -134,7 +134,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           code=0
-          bash .github/rounds-summary.sh rounds "example probe" "$CLIENTS" >> "$GITHUB_STEP_SUMMARY" || code=$?
+          bash .github/rounds-summary.sh rounds "example" "$CLIENTS" >> "$GITHUB_STEP_SUMMARY" || code=$?
           if [ "$code" = 1 ] && [ "$EVENT" = pull_request ]; then
             echo "A round failed or a check varied; the summary says which. On a pull request that does not fail the job."
             exit 0

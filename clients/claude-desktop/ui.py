@@ -937,10 +937,13 @@ def follow_question(path, step, sent_at, question, before, windows_before):
         return [w for w in windows() if w not in windows_before]
 
     seen = {"step": step, "time": sent_at, "shown": False}
+    spy = subprocess.Popen(["sh", "/harness/claude-desktop/spy.sh", path.removesuffix(".json")]) if "sign_url" in path else None
     wait(asks_or_ends, 90)
     if asked_question(sent_at):
         wait(lambda: opened() or asked_question(sent_at)["answer"] or ended(), 30)
         asking = opened()
+        if not asking and "sign_url" in path:
+            subprocess.run(["import", "-window", "root", "-resize", "40%", path.removesuffix(".json") + ".root.png"], check=False)
         if asking:
             seen["shown"] = True
             screenshot(path.removesuffix(".json") + ".png")
@@ -961,6 +964,8 @@ def follow_question(path, step, sent_at, question, before, windows_before):
             else:
                 seen["why"] = "the app asks in a window of the system's, whose buttons are not in the accessibility tree, so the driver closed it"
             wait(lambda: asked_question(sent_at)["answer"] or ended(), 15)
+    if spy:
+        spy.terminate()
     with open(path, "w", encoding="utf-8") as out:
         out.write(json.dumps(seen) + "\n")
     return seen
