@@ -96,7 +96,7 @@ The action reads it from `github.action_ref`.
 6. **Pack the clients for the cache** and **save the clients to the cache**
    (`actions/cache/save`), when the restore found no entry for the key and
    every client was fetched.
-7. **Upload the report and the folders of the clients that failed**
+7. **Upload the report, the records and the folders of the clients that failed**
    (`actions/upload-artifact`), after every run. See
    [The artifact](#the-artifact).
 8. **Write the job summary.** See [The job summary](#the-job-summary). The
@@ -175,7 +175,8 @@ names it. It holds:
   The images are inside the file, so it opens in a browser once the artifact's zip file is unpacked.
   [running.md](running.md#the-report) describes it.
 - `logs/`, the output of each client's Compose project, and its exit file.
-- `<client>/`, the run's folder of each client that failed.
+- `<client>/`, the run's folder of each client that failed. Of a client that
+  passed it holds `records.json` alone, which is what `verify -accept` reads.
 
 A failed client's folder holds what
 its run left behind: the model's log (`model.jsonl`), the server's traffic
@@ -187,7 +188,9 @@ that failed.
 
 To accept a run's results as the new expected files, download the artifact,
 put a client's folder at `<folder>/out/<client>`, and run `verify -accept`
-with the same image, as the README describes. Accept only a change of
+with the same image, as the README describes. A client that passed can be
+accepted too, which writes what the verdict does not compare, such as the
+notes, into an expected file that lacks them. Accept only a change of
 behaviour that is meant, and say why in the pull request (ADR-005).
 
 ## What the runner needs
