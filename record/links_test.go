@@ -3,6 +3,7 @@ package record
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -19,23 +20,28 @@ func TestALinkRowSaysWhetherTheClientAskedAndWhatItOpened(t *testing.T) {
 		opened []Opened
 		status Status
 		value  string
+		note   string
 	}{
-		{"opened without a question", LinkOpen, LinkPress{}, opened, Works, "does not ask, opens " + link},
-		{"opened after a question", LinkOpen, LinkPress{Asked: true, Chose: LinkOpen}, opened, Works, "asks first, opens " + link},
-		{"opened in the client itself", LinkOpen, LinkPress{Shown: link}, nil, Works, "does not ask, opens " + link + " in the client itself"},
-		{"nothing opened", LinkOpen, LinkPress{}, nil, Fails, "does not ask, opens nothing"},
-		{"nothing opened after a question", LinkOpen, LinkPress{Asked: true, Chose: LinkOpen}, nil, Fails, "asks first, opens nothing"},
-		{"cancelled", LinkCancel, LinkPress{Asked: true, Chose: LinkCancel}, nil, Works, "asks first, opens nothing once cancelled"},
-		{"opened though cancelled", LinkCancel, LinkPress{Asked: true, Chose: LinkCancel}, opened, Fails, "asks first, opens " + link},
-		{"nothing to cancel", LinkCancel, LinkPress{}, opened, NotHere, "does not ask, opens " + link},
-		{"nothing to cancel, and nothing opened", LinkCancel, LinkPress{}, nil, NotHere, "does not ask, opens nothing"},
-		{"not chosen", LinkOpen, LinkPress{Asked: true, Why: "no button"}, nil, Untested, ""},
+		{"opened without a question", LinkOpen, LinkPress{}, opened, Works, "does not ask, opens " + link, ""},
+		{"opened after a question", LinkOpen, LinkPress{Asked: true, Chose: LinkOpen}, opened, Works, "asks first, opens " + link, ""},
+		{"opened in the client itself", LinkOpen, LinkPress{Shown: link}, nil, Works, "does not ask, opens " + link + " in the client itself", ""},
+		{"nothing opened", LinkOpen, LinkPress{}, nil, Fails, "does not ask, opens nothing", "no address reached"},
+		{"nothing opened after a question", LinkOpen, LinkPress{Asked: true, Chose: LinkOpen}, nil, Fails, "asks first, opens nothing", "no address reached"},
+		{"handed on unseen", LinkOpen, LinkPress{Handed: true}, nil, Untested, "does not ask, opens it where the run cannot see", "log says that it handed the link on"},
+		{"handed on, and seen", LinkOpen, LinkPress{Handed: true}, opened, Works, "does not ask, opens " + link, ""},
+		{"nothing to cancel, and handed on unseen", LinkCancel, LinkPress{Handed: true}, nil, NotHere, "does not ask, opens it where the run cannot see", "no question to cancel"},
+		{"handed on though cancelled", LinkCancel, LinkPress{Asked: true, Chose: LinkCancel, Handed: true}, nil, Fails, "asks first, opens it where the run cannot see", "cancelled"},
+		{"cancelled", LinkCancel, LinkPress{Asked: true, Chose: LinkCancel}, nil, Works, "asks first, opens nothing once cancelled", ""},
+		{"opened though cancelled", LinkCancel, LinkPress{Asked: true, Chose: LinkCancel}, opened, Fails, "asks first, opens " + link, ""},
+		{"nothing to cancel", LinkCancel, LinkPress{}, opened, NotHere, "does not ask, opens " + link, ""},
+		{"nothing to cancel, and nothing opened", LinkCancel, LinkPress{}, nil, NotHere, "does not ask, opens nothing", ""},
+		{"not chosen", LinkOpen, LinkPress{Asked: true, Why: "no button"}, nil, Untested, "", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			test.press.Step, test.press.Time = 3, at(1)
 			status, value, note := linkRow("links-chat", 3, test.wanted, map[string][]LinkPress{"links-chat": {test.press}}, test.opened)
-			if status != test.status || value != test.value {
-				t.Errorf("got %s %q (%s), want %s %q", status, value, note, test.status, test.value)
+			if status != test.status || value != test.value || !strings.Contains(note, test.note) {
+				t.Errorf("got %s %q (%s), want %s %q (%s)", status, value, note, test.status, test.value, test.note)
 			}
 		})
 	}

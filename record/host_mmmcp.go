@@ -1,6 +1,7 @@
 package record
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 )
@@ -61,9 +62,9 @@ func mmMCPHostChecks(report map[string]any) []Check {
 	if status, detail, ok := row("tool_call"); ok {
 		rows.add("tools_call", answered(status == "works"), "", unlessWorks(status, detail))
 	}
-	total, good, skipped := 0, 0, []string{}
+	total, good, skipped, failed := 0, 0, []string{}, []string{}
 	for _, id := range []string{"read_page", "read_image", "read_text", "read_pdf", "read_template"} {
-		status, _, ok := row(id)
+		status, detail, ok := row(id)
 		switch {
 		case !ok:
 		case status == "skipped":
@@ -72,15 +73,16 @@ func mmMCPHostChecks(report map[string]any) []Check {
 			total++
 			if status == "works" {
 				good++
+			} else {
+				failed = append(failed, id+": "+cmp.Or(detail, status))
 			}
 		}
 	}
 	if total > 0 {
-		note := ""
 		if len(skipped) > 0 {
-			note = "not tried: " + strings.Join(skipped, ", ")
+			failed = append(failed, "not tried: "+strings.Join(skipped, ", "))
 		}
-		rows.add("resources_read", portion(good, total), fmt.Sprintf("%d of %d", good, total), note)
+		rows.add("resources_read", portion(good, total), fmt.Sprintf("%d of %d", good, total), strings.Join(failed, "; "))
 	}
 	if status, detail, ok := row("model_context"); ok {
 		rows.add("model_context", answered(status == "works"), "", unlessWorks(status, detail))

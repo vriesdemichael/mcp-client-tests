@@ -706,7 +706,7 @@ def opened_count():
         return 0
 
 
-def follow_link(path, step, pressed_at, before, targets_before, picture):
+def follow_link(path, step, pressed_at, before, targets_before, externals_before, picture):
     """After the press of a link: waits until the app has handed the system
     the address or opened it in its own browser, a panel beside the
     conversation, takes the press's picture, and keeps what it saw in path,
@@ -724,6 +724,9 @@ def follow_link(path, step, pressed_at, before, targets_before, picture):
             seen["shown"] = shown
             break
         time.sleep(0.1)
+    if "shown" not in seen and opened_count() <= before and external_opens() > externals_before:
+        # Where the app then takes an http link, the container does not see.
+        seen["handed"] = True
     if picture:
         picture()
     with open(path, "w", encoding="utf-8") as out:
@@ -1069,7 +1072,7 @@ default_tools_approval_mode = "approve"
                                               f"/out/{scenario['name']}-chat.picture-{pressed['picture']}", place)
                             pictured = picture if scripted["press"].get("picture") else None
                             if scripted["press"].get("link"):
-                                follow_link(f"/out/{scenario['name']}-chat.link-{place + 1}.json", place + 1, since, opened_before, pages_before, pictured)
+                                follow_link(f"/out/{scenario['name']}-chat.link-{place + 1}.json", place + 1, since, opened_before, pages_before, externals_before, pictured)
                             elif pictured:
                                 pictured()
                         elif scripted.get("await_view_call"):

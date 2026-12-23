@@ -1,8 +1,10 @@
 package record
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -176,14 +178,18 @@ func bbHostChecks(report map[string]any) []Check {
 		rows.add("tools_call", answered(call["answered"] == true && call["reached_server"] == true), "", "")
 	}
 	if reads, ok := report["resources_read"].(map[string]any); ok {
-		total, good := 0, 0
-		for _, read := range reads {
+		total, good, failed := 0, 0, []string{}
+		for _, name := range slices.Sorted(maps.Keys(reads)) {
 			total++
-			if r, ok := read.(map[string]any); ok && r["answered"] == true {
+			read, _ := reads[name].(map[string]any)
+			if read["answered"] == true {
 				good++
+				continue
 			}
+			why, _ := read["error"].(string)
+			failed = append(failed, name+": "+cmp.Or(why, "no answer"))
 		}
-		rows.add("resources_read", portion(good, total), fmt.Sprintf("%d of %d", good, total), "")
+		rows.add("resources_read", portion(good, total), fmt.Sprintf("%d of %d", good, total), strings.Join(failed, "; "))
 	}
 	if sizes, ok := report["meta_size"].(map[string]any); ok {
 		largest, failedAt := sizes["view_call_largest_kib"], sizes["view_call_failed_at_kib"]
