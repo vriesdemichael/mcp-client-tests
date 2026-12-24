@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vriesdemichael/mcp-client-tests/internal/porttest"
 	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
@@ -114,7 +115,7 @@ func TestTheRelayTriesAServerThatStartsOnce(t *testing.T) {
 // An HTTP server started when something listens at its address.
 func TestTheRelaySaysThatAnHTTPServerIsNotThere(t *testing.T) {
 	t.Parallel()
-	absent := freeAddress(t)
+	absent := porttest.Address(t)
 	relay, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

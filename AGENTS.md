@@ -113,6 +113,7 @@ A client needs these pieces. Each one names where it goes.
 | `proxy/` | the HTTP proxy, which passes requests on and logs every message in the tap's format |
 | `run.go` | a run from this source on the host, for working on the harness |
 | `scripted/` | the scripted model, on OpenAI Chat Completions, OpenAI Responses and Anthropic Messages |
+| `internal/porttest/` | an address at which nothing listens, for a test that needs one |
 | `tap/` | the logger between a client and the server |
 | `record/` | records, the matrix, `verify`, `stability`, the HTML report with each scenario's screenshot, the readers of view reports, and `config.go`, which reads and checks `clienttests.json` |
 | `docs/clienttests.schema.json` | the JSON Schema of `clienttests.json`, which the site serves for editors; a test fails when it and `record/config.go` describe different fields |

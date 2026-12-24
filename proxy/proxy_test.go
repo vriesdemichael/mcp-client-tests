@@ -21,6 +21,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/vriesdemichael/mcp-client-tests/internal/porttest"
 	"github.com/vriesdemichael/mcp-client-tests/proxy"
 	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
@@ -350,12 +351,7 @@ func TestTheProxyPassesRequestsToTheServersPathWithItsHeaders(t *testing.T) {
 // The client may start before the server listens: a request waits for it.
 func TestTheProxyWaitsForTheServerToListen(t *testing.T) {
 	t.Parallel()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
+	address := porttest.Address(t)
 	target, _ := url.Parse("http://" + address + "/api/mcp")
 	endpoint, _ := front(t, target)
 	answered := make(chan error, 1)
