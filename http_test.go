@@ -15,6 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/vriesdemichael/mcp-client-tests/internal/porttest"
 	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
@@ -70,18 +71,6 @@ func TestTargetOfFillsTheURLAndTheHeaders(t *testing.T) {
 	}
 }
 
-// freeAddress is a loopback address that nothing listens at.
-func freeAddress(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := listener.Addr().String()
-	_ = listener.Close()
-	return address
-}
-
 // The client's container asks the relay which transport it serves before
 // it configures the client. The stdio relay answers without starting the
 // server, so asking leaves no server process behind.
@@ -113,13 +102,13 @@ func TestTheRelaySaysWhichTransportItServes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = overHTTP.Close() })
-	target, _ := targetOf(mcpServer{URL: "http://" + freeAddress(t) + "/mcp"}, os.LookupEnv)
+	target, _ := targetOf(mcpServer{URL: "http://" + porttest.Address(t) + "/mcp"}, os.LookupEnv)
 	go func() { _ = serveHostProxy(overHTTP, target, nil, nil) }()
 	if got, err := askTransport(overHTTP.Addr().String(), 5*time.Second); err != nil || got != "http" {
 		t.Errorf("the HTTP relay said %q: %v", got, err)
 	}
 
-	if _, err := askTransport(freeAddress(t), 300*time.Millisecond); err == nil {
+	if _, err := askTransport(porttest.Address(t), 300*time.Millisecond); err == nil {
 		t.Error("an answer with nothing listening")
 	}
 }

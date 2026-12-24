@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vriesdemichael/mcp-client-tests/internal/porttest"
 	"github.com/vriesdemichael/mcp-client-tests/tap"
 )
 
@@ -172,12 +173,7 @@ func TestASessionEndsWhenTheClientGoesMidAnswer(t *testing.T) {
 // The client may start its server before the server's container listens.
 func TestServeWaitsForTheRelayToListen(t *testing.T) {
 	t.Parallel()
-	probe, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := probe.Addr().String()
-	_ = probe.Close()
+	address := porttest.Address(t)
 	got := make(chan string, 1)
 	go func() {
 		var out bytes.Buffer
