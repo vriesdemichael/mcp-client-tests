@@ -183,11 +183,18 @@ func TestCompatTable(t *testing.T) {
 		// Each group is a heading of its own, with a table that Vue leaves as
 		// it is.
 		"\n## Connection {#connection}\n\n<table class=\"compat-table\" v-pre>",
+		// The filter and the links to the groups stand above them.
+		`<input type="checkbox" id="compat-differing">`,
+		"[Connection](#connection) ·",
 		"\n## probe: the view measures its host {#scenario}\n",
 		"\n## What the host lets a view do {#host}\n",
-		// Each column names its client, which links to its file, its surface,
+		// The head names each client once, with its version, over its surfaces,
+		// and each surface links to its line in the table of the surfaces.
+		`<span class="compat-version">1.149.0</span></th>`,
+		`<th scope="col"><a href="#surface-vscode-chat">chat</a></th>`,
+		// That line names the client, which links to its file, its surface,
 		// version and mode.
-		`<a class="compat-client" href="https://github.com/o/r/blob/abc123/probe/expected/vscode-chat.json" target="_blank" rel="noreferrer">VS Code</a> <code>chat</code><span class="compat-version">1.149.0</span><span class="compat-mode">a language-model provider extension</span>`,
+		`<tr id="surface-vscode-chat"><th scope="row"><a class="compat-client" href="https://github.com/o/r/blob/abc123/probe/expected/vscode-chat.json" target="_blank" rel="noreferrer">VS Code</a> <code>chat</code></th><td>1.149.0</td><td>a language-model provider extension</td></tr>`,
 		// Each row links to its page.
 		`<th scope="row"><a href="./host-container/">Room for an inline view</a></th>`,
 		// A status is a mark and a word, and the whole cell links to its
@@ -199,7 +206,7 @@ func TestCompatTable(t *testing.T) {
 		`<span class="compat-mark" data-status="untested">? untested</span>`,
 		// A check the surface did not make is a dash, which links nowhere.
 		`<td><span class="compat-none" title="no such check">–</span></td>`,
-		"Each cell with a status links to its proof",
+		"Select a status to see its proof",
 	} {
 		if !strings.Contains(table, want) {
 			t.Errorf("the table lacks %s:\n%s", want, table)
@@ -389,7 +396,7 @@ func TestCompatWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "---\naside: false\n---\n\n# View compatibility\n\nWhat it measures.\n\nEach column is a client surface"; !strings.HasPrefix(string(filled), want) {
+	if want := "---\naside: false\n---\n\n# View compatibility\n\nWhat it measures.\n\n<ul class=\"compat-legend\" v-pre>"; !strings.HasPrefix(string(filled), want) {
 		t.Errorf("index.md starts\n%s\nwant\n%s", string(filled)[:min(len(filled), 200)], want)
 	}
 	if strings.Contains(string(filled), compatMarker) || !strings.HasSuffix(string(filled), "</table>\n\n## How the results are kept\n") {
@@ -738,5 +745,46 @@ func TestDocsLinkToCompatibilityRowsThatExist(t *testing.T) {
 	// is for: without its links the test would pass and check nothing.
 	if links["docs/building-views.md"] == 0 {
 		t.Errorf("docs/building-views.md links to no row of the compatibility pages, in %d pages read: each of its sections names the rows it comes from", len(pages))
+	}
+}
+
+// A value that a cell has no room for is never cut, because two values can
+// differ in their last characters alone: the cell says that the proof has it.
+func TestALongValueIsNotCutInTheTable(t *testing.T) {
+	t.Parallel()
+	row := compatRow{ID: "host.tools_list"}
+	version := func(value string) compatVersion {
+		return compatVersion{checks: map[string]record.ExpectedCheck{row.ID: {ID: row.ID, Status: record.Works, Value: value}}}
+	}
+	fits, long := strings.Repeat("é", tableValueLimit), strings.Repeat("é", tableValueLimit+1)
+	if got := tableCell(version(fits), row, true, false, "./p"); !strings.Contains(got, ">"+fits+"</code>") {
+		t.Errorf("a value that fits is not shown whole: %s", got)
+	}
+	got := tableCell(version(long), row, true, false, "./p")
+	if want := `<td class="compat-cell"><a href="./p"><span class="compat-mark" data-status="works">✓ works</span> <span class="compat-more" title="` + long + `">see the value</span></a></td>`; got != want {
+		t.Errorf("got %s\nwant %s", got, want)
+	}
+	if got := tableCell(version(long), row, false, false, "./p"); strings.Contains(got, "see the value") {
+		t.Errorf("a row that shows no values points at one: %s", got)
+	}
+}
+
+// The filter hides the rows in which the client surfaces that made the
+// check agree, and keeps one whose statuses or whose shown values differ.
+func TestCompatRowsThatAreAlike(t *testing.T) {
+	t.Parallel()
+	site := loadTestCompat(t, compatFolder(t))
+	for id, want := range map[string]bool{
+		"host.press.link_own_scheme": true,  // one surface made it
+		"host.tools_list":            true,  // not here wherever it was made
+		"host.container":             false, // the values differ
+		"probe.view_drew":            false, // the statuses differ
+	} {
+		if got := site.alike(rowOf(t, site, id)); got != want {
+			t.Errorf("%s alike: %v, want %v", id, got, want)
+		}
+	}
+	if table := site.table(); strings.Count(table, `<tr class="compat-alike">`) != 2 {
+		t.Errorf("the table marks other rows than the two that are alike:\n%s", table)
 	}
 }
