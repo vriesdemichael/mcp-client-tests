@@ -158,8 +158,9 @@ func notePart(note string) string {
 }
 
 // StaleNotes names the checks of a record that measure what is expected and
-// whose note now says something else than the expected file's (sameNote). It is
-// no difference: accepting the run writes the new note.
+// whose note says something else than the expected file's (sameNote), or says
+// something where the file has no note. It is no difference: accepting the run
+// writes the run's note, and these are the notes that it writes.
 func StaleNotes(expected Expected, got Record) []Difference {
 	have := map[string]Check{}
 	for _, check := range got.Checks {
@@ -168,7 +169,7 @@ func StaleNotes(expected Expected, got Record) []Difference {
 	var stale []Difference
 	for _, want := range expected.Checks {
 		check, ok := have[want.ID]
-		if !ok || check.Status != want.Status || (want.Match != "status" && check.Value != want.Value) || want.Note == "" || sameNote(want.Note, check.Note) {
+		if !ok || check.Status != want.Status || (want.Match != "status" && check.Value != want.Value) || sameNote(want.Note, check.Note) {
 			continue
 		}
 		stale = append(stale, Difference{Client: got.Client, Surface: got.Surface, Check: want.ID, Label: want.Label, Expected: want.Note, Got: check.Note})
