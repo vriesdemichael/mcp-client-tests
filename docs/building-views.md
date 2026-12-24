@@ -84,7 +84,7 @@ A view cannot write the clipboard in Claude Desktop or in Goose. It can in Codex
 
 Have a view open a link through the host, give its address in `https`, and show the address too, where a person can select it. Do not take the host's answer as proof that a page opened.
 
-Every host opens an `https` link. VS Code and Claude Desktop first ask the person, in a dialog that shows the address, and answer the view once the person has chosen. Codex opens it in a browser of its own beside the conversation. An `http` link is another matter: Claude Desktop's Code tab refuses it, and Codex answers that it opened, shows no page of its own, and hands it on where a run cannot see it.
+Every host opens an `https` link. VS Code and Claude Desktop first ask the person, in a dialog that shows the address, and answer the view once the person has chosen. Codex opens it in a browser of its own beside the conversation. An `http` link is another matter: Claude Desktop's Code tab refuses it, and Codex answers that it opened, though nothing opens. So show an `http` address as text as well, which a person can copy.
 
 - Rows: [A view's link opens, the other scheme](https://vriesdemichael.github.io/mcp-client-tests/compatibility/host-press-link-other-scheme/), which is `https` for the probe, and [A view's link opens, the server's scheme](https://vriesdemichael.github.io/mcp-client-tests/compatibility/host-press-link-own-scheme/), which is `http`. Those rows say what the host answered. What Codex then did with the `http` link is in the probe's expected file for Codex, under `probe_links.link.1`.
 - Holds for: Codex and Claude Desktop's Code tab, for `http` links.

@@ -993,7 +993,8 @@ func quoted(s string) string {
 	if cut == line {
 		return line
 	}
-	if at := strings.LastIndex(cut, " "); at > 0 {
+	// A cut before a space already ends with a whole word.
+	if at := strings.LastIndex(cut, " "); at > 0 && line[len(cut)] != ' ' {
 		cut = cut[:at]
 	}
 	return cut + "…"

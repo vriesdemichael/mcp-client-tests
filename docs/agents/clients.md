@@ -133,7 +133,7 @@ A press step with a `link` ([scenarios.md](scenarios.md#press)) opens a link thr
 | Client | Asks first | Opens the link in |
 |---|---|---|
 | VS Code | yes, in a dialog: `Do you want Code to open the external website?`, with `Open`, `Copy`, `Configure Trusted Domains` and `Cancel` | the system's browser |
-| Codex | no | a browser of its own beside the conversation for `https`; for `http`, nothing the container sees: it answers the view that the link opened, and its log says `openExternal`, but no address reaches the system |
+| Codex | no | a browser of its own beside the conversation for `https`; for `http`, nothing: it answers the view that the link opened, but starts no program and asks nothing of the desktop |
 | Claude Desktop | yes, in a dialog: `Open external link`, with `Open link` and `Cancel` | the system's browser. The Code tab asks only about an `https` link; it refuses an `http` one, and tells the view so |
 | Goose | no | the system's browser |
 
