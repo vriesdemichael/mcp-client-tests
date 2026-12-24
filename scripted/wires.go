@@ -212,10 +212,10 @@ func (m *Model) responses(w http.ResponseWriter, r *http.Request) {
 			turn.CodeMode = true
 		}
 	}
-	// Codex tells the model of tools that became ready during a turn in an
-	// additional_tools item after the tool's result: the request still ends
-	// with the result.
-	for len(items) > 0 && str(items[len(items)-1], "type") == "additional_tools" {
+	// Codex tells the model of tools that became ready during a turn after the
+	// tool's result: in a developer message, and an additional_tools item, whose
+	// role is developer too. What the turn ends with is before them.
+	for len(items) > 0 && (str(items[len(items)-1], "role") == "developer" || str(items[len(items)-1], "type") == "additional_tools") {
 		items = items[:len(items)-1]
 	}
 	if len(items) > 0 {

@@ -211,8 +211,11 @@ func TestResponsesCallsExecInCodeMode(t *testing.T) {
 		t.Errorf("an output was not answered with Done: %s", answered)
 	}
 	// Codex names the tools of a server of its own that became ready during
-	// the turn after the output: the request still ends with the output.
-	body["input"] = append(body["input"].([]any), map[string]any{"type": "additional_tools", "role": "developer", "tools": []any{
+	// the turn after the output, in a message and an item: the request still
+	// ends with the output.
+	body["input"] = append(body["input"].([]any), map[string]any{"type": "message", "role": "developer", "content": []any{
+		map[string]any{"type": "input_text", "text": "This is an incremental tools update."},
+	}}, map[string]any{"type": "additional_tools", "role": "developer", "tools": []any{
 		map[string]any{"type": "namespace", "name": "functions", "tools": []any{map[string]any{"name": "exec"}}},
 	}})
 	if answered := post(t, model, "/v1/responses", body).Body.String(); !strings.Contains(answered, `"text":"Done."`) {
