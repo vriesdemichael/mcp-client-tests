@@ -686,16 +686,6 @@ def settled_picture(shoot, path):
     return "written; the window was still changing after 15 s"
 
 
-def external_opens():
-    """How many times the app's log says it handed something to the system
-    to open (openExternal), such as a link it does not show itself."""
-    try:
-        with open("/out/app.log", errors="replace") as log_file:
-            return log_file.read().count("method=openExternal")
-    except OSError:
-        return 0
-
-
 def opened_count():
     """How many addresses the app has handed the system to open: the
     container's stand-in for a browser keeps them (clients/open)."""
@@ -706,7 +696,7 @@ def opened_count():
         return 0
 
 
-def follow_link(path, step, pressed_at, before, targets_before, externals_before, picture):
+def follow_link(path, step, pressed_at, before, targets_before, picture):
     """After the press of a link: waits until the app has handed the system
     the address or opened it in its own browser, a panel beside the
     conversation, takes the press's picture, and keeps what it saw in path,
@@ -724,9 +714,6 @@ def follow_link(path, step, pressed_at, before, targets_before, externals_before
             seen["shown"] = shown
             break
         time.sleep(0.1)
-    if "shown" not in seen and opened_count() <= before and external_opens() > externals_before:
-        # Where the app then takes an http link, the container does not see.
-        seen["handed"] = True
     if picture:
         picture()
     with open(path, "w", encoding="utf-8") as out:
@@ -801,7 +788,7 @@ def follow_question(page, path, step, sent_at, question, before):
         raise RuntimeError(f"the client's question has no way to {question['answer']}")
 
 
-def press_picture(page, windows_before, targets_before, externals_before, windows, pressed, stem, step):
+def press_picture(page, windows_before, targets_before, windows, pressed, stem, step):
     """Keeps a picture of the app's window once a press has had its effect:
     stem.png, the whole window at device pixels, and stem.json, the press's
     button and what happened. The app opens a link, or a view in full screen,
@@ -812,14 +799,12 @@ def press_picture(page, windows_before, targets_before, externals_before, window
     the picture is of that window. A picture that cannot be taken costs the
     picture, never the run."""
     try:
-        new_target = True
         try:
             until("a page that the press opened",
                   lambda: any(t["id"] not in targets_before for t in json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))),
                   5, 0.2)
         except TimeoutError:
-            new_target = False  # a press that opens nothing, such as a view's message
-        handed = not new_target and external_opens() > externals_before
+            pass  # a press that opens nothing, such as a view's message
         opened = [w for w in windows() if w not in windows_before]
         shown = opened[-1] if opened else page
         said = settled_picture(lambda: shown.screenshot(), stem + ".png")
@@ -838,10 +823,6 @@ def press_picture(page, windows_before, targets_before, externals_before, window
                 said = settled_picture(lambda: shown.screenshot(), stem + ".png")
                 if said.startswith("written"):
                     said += "; the conversation scrolled to its end"
-        if handed and said.startswith("written"):
-            # The app's log says it opened a link outside its window, where
-            # this picture does not reach.
-            said += "; the app's log says it opened the link outside its window"
     except Exception as error:  # noqa: BLE001 - the picture is for people
         said = "no picture: " + (str(error).splitlines()[0] if str(error) else type(error).__name__)
     with open(stem + ".json", "w") as out:
@@ -1058,7 +1039,6 @@ default_tools_approval_mode = "approve"
                             since = now()
                             windows_before = set(windows())
                             pages_before = {t["id"] for t in json.load(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json"))}
-                            externals_before = external_opens()
                             opened_before = opened_count()
                             try:
                                 press(scripted["press"], targets_before)
@@ -1067,12 +1047,12 @@ default_tools_approval_mode = "approve"
                                 raise
                             place = scenario["steps"].index(scripted)
 
-                            def picture(pressed=scripted["press"], place=place, before=(windows_before, pages_before, externals_before)):
+                            def picture(pressed=scripted["press"], place=place, before=(windows_before, pages_before)):
                                 press_picture(page, *before, windows, pressed,
                                               f"/out/{scenario['name']}-chat.picture-{pressed['picture']}", place)
                             pictured = picture if scripted["press"].get("picture") else None
                             if scripted["press"].get("link"):
-                                follow_link(f"/out/{scenario['name']}-chat.link-{place + 1}.json", place + 1, since, opened_before, pages_before, externals_before, pictured)
+                                follow_link(f"/out/{scenario['name']}-chat.link-{place + 1}.json", place + 1, since, opened_before, pages_before, pictured)
                             elif pictured:
                                 pictured()
                         elif scripted.get("await_view_call"):

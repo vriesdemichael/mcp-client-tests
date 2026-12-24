@@ -749,6 +749,13 @@ func TestANoteQuotesAnErrorWholeOrCutAfterAWord(t *testing.T) {
 	if !strings.HasSuffix(got, " word…") || len(got) > 243 {
 		t.Errorf("got %q", got)
 	}
+	fits := strings.Repeat("abcd ", 47) + "wxyz1" // 240 bytes
+	if got := quoted(fits + " more"); got != fits+"…" {
+		t.Errorf("the last word that fits is gone: %q", got)
+	}
+	if got := quoted(fits + "2 more"); got != strings.TrimSuffix(fits, " wxyz1")+"…" {
+		t.Errorf("the quote ends inside a word: %q", got)
+	}
 	if got := quoted(strings.Repeat("→", 100)); !utf8.ValidString(got) || !strings.HasSuffix(got, "→…") {
 		t.Errorf("got %q", got)
 	}
