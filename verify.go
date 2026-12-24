@@ -90,16 +90,28 @@ func staleNotes(dir string, found []record.FoundRecord) ([]record.Difference, er
 	return stale, nil
 }
 
-// printStaleNotes says which notes of the expected files a run no longer
-// gives. It is information: the verdict stands without it.
+// printStaleNotes says which notes of a run the expected files lack or word
+// otherwise. It is information: the verdict stands without it.
 func printStaleNotes(stale []record.Difference) {
 	if len(stale) == 0 {
 		return
 	}
-	fmt.Printf("%d note(s) in the expected files say something else than this run, which is no difference. verify -accept writes the run's notes:\n", len(stale))
+	fmt.Printf("The run gives %d note(s) that the expected files lack or word otherwise, which is no difference. verify -accept writes the run's notes:\n", len(stale))
 	for _, s := range stale {
-		fmt.Printf("  %s (%s) %s [%s]: the file says %q, the run says %q\n", s.Client, s.Surface, s.Check, s.Label, s.Expected, s.Got)
+		fmt.Println(staleNoteLine(s))
 	}
+}
+
+// staleNoteMark starts each line that names a stale note. The action finds
+// the lines in a client's log by it, for the job summary (action.yml).
+const staleNoteMark = "  note: "
+
+func staleNoteLine(s record.Difference) string {
+	file := "the file has none"
+	if s.Expected != "" {
+		file = fmt.Sprintf("the file says %q", s.Expected)
+	}
+	return fmt.Sprintf("%s%s (%s) %s [%s]: %s, the run says %q", staleNoteMark, s.Client, s.Surface, s.Check, s.Label, file, s.Got)
 }
 
 // judge compares each record with the expected file of its client surface

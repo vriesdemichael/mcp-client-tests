@@ -222,4 +222,12 @@ func TestStaleNotesNamesARowThatIsExplainedOtherwise(t *testing.T) {
 			t.Errorf("%s: a note makes a difference", c.name)
 		}
 	}
+	// A file that holds no note lacks what the run says of the row.
+	without := Accept(row(Fails, ""), nil)
+	if stale := StaleNotes(without, row(Fails, "the client refused it")); len(stale) != 1 || stale[0].Got != "the client refused it" {
+		t.Errorf("a note that the file lacks: got %v, want it named", stale)
+	}
+	if stale := StaleNotes(without, row(Fails, "")); len(stale) != 0 {
+		t.Errorf("no note on either side: got %v", stale)
+	}
 }

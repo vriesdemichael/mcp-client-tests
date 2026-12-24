@@ -149,7 +149,7 @@ check it again.
 
 ## The job summary
 
-The summary has four parts:
+The summary has five parts:
 
 - a table with one row for each client: its verdict (`passed`, or `failed`
   with the exit code) and how long its project ran;
@@ -160,6 +160,10 @@ The summary has four parts:
 - for each client that failed, a collapsed section with the verdict's lines
   from its log: the differences from the expected files, a driver that ended
   with an error, or an error from `clienttests client`;
+- for each client whose run gives notes that its expected files lack or word
+  otherwise, passed or failed, a collapsed section that names them, at most
+  100. They are no difference
+  ([records.md](records.md#the-expected-file) says when `verify` names a note);
 - the matrix of every client that recorded anything, side by side, made by
   `clienttests matrix` in the image from `<folder>/out`.
 

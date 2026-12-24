@@ -240,6 +240,23 @@ runs:
             echo '```'
             echo "</details>"
           done
+          # The notes that a client's expected files lack or word otherwise,
+          # for a client that passed too: no verdict says that there are any.
+          for client in $CLIENTS; do
+            notes=$(sed 's/^[^|]*| //' "$logs/$client.log" 2>/dev/null | sed -n 's/^  note: //p') || true
+            if [ -z "$notes" ]; then continue; fi
+            count=$(wc -l <<< "$notes" | tr -d ' ')
+            echo
+            echo "<details><summary>$client: $count note(s) that the expected files lack or word otherwise</summary>"
+            echo
+            echo "This is no difference. To write the run's notes into the files, accept the client's \`records.json\` from the artifact with \`clienttests verify -accept\`."
+            if [ "$count" -gt 100 ]; then echo "These are the first 100; the log of the step that runs the clients has them all."; fi
+            echo
+            echo '```'
+            head -100 <<< "$notes"
+            echo '```'
+            echo "</details>"
+          done
           echo
           if docker run --rm --user "$owner" -v "$FOLDER/out:/out" --entrypoint clienttests "$CLIENTTESTS_IMAGE" matrix -out /out/matrix.md /out; then
             sed '1s/^# /### /' "$FOLDER/out/matrix.md"
