@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: vriesdemichael/mcp-client-tests@v0.6.0
+      - uses: vriesdemichael/mcp-client-tests@v0.7.0
         with:
           folder: tests/clients
 ```
