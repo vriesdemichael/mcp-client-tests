@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/vriesdemichael/mcp-client-tests/record"
 )
@@ -90,36 +91,123 @@ func (s compatSite) column(v compatVersion) string {
 		`<span class="compat-mode">` + html.EscapeString(v.Mode) + `</span>`
 }
 
+// tableValueLimit is how many characters of a value a cell of the table has
+// room for. A cut value could read the same as another, so a longer one is
+// not cut: its cell says that the proof has it.
+const tableValueLimit = 35
+
+// tableCell is a cell of the table: the status, with a short value whole
+// below it, and for a longer value the words that its proof shows it.
+func tableCell(v compatVersion, row compatRow, show, plain bool, href string) string {
+	check, ok := v.checks[row.ID]
+	if !ok {
+		return cell(v, row, show, plain, href)
+	}
+	value := check.Value
+	if plain {
+		value = plainValue(value)
+	}
+	if !show || check.Match == "status" || utf8.RuneCountInString(value) <= tableValueLimit {
+		return cell(v, row, show, plain, href)
+	}
+	return `<td class="compat-cell"><a href="` + html.EscapeString(href) + `">` + verdict(check, false, plain) +
+		` <span class="compat-more" title="` + html.EscapeString(value) + `">see the value</span></a></td>`
+}
+
+// alike reports whether every client surface that made a row's check has
+// the same status in it, and the table shows no values of it.
+func (s compatSite) alike(row compatRow) bool {
+	var statuses []record.Status
+	for _, column := range s.columns {
+		if check, ok := column.checks[row.ID]; ok {
+			statuses = append(statuses, check.Status)
+		}
+	}
+	return !s.differs(row) && !slices.ContainsFunc(statuses, func(status record.Status) bool { return status != statuses[0] })
+}
+
+// head is the head of each table: a client with its version over its
+// surfaces, each of which links to its line in the table of the surfaces.
+// Each client is a column group, which the site draws a line before.
+func (s compatSite) head() string {
+	var groups, clients, surfaces strings.Builder
+	groups.WriteString("<colgroup></colgroup>")
+	for i := 0; i < len(s.columns); {
+		first, span := s.columns[i], 0
+		for ; i < len(s.columns) && s.columns[i].Client == first.Client && s.columns[i].Version == first.Version; i++ {
+			surfaces.WriteString(`<th scope="col"><a href="#surface-` + s.columns[i].key() + `">` + html.EscapeString(s.columns[i].Surface) + `</a></th>`)
+			span++
+		}
+		fmt.Fprintf(&groups, `<colgroup span="%d"></colgroup>`, span)
+		fmt.Fprintf(&clients, `<th scope="colgroup" colspan="%d">%s<span class="compat-version">%s</span></th>`, span, html.EscapeString(first.Name), html.EscapeString(first.Version))
+	}
+	return groups.String() + "\n" + `<thead><tr><th scope="col" rowspan="2">Row</th>` + clients.String() + "</tr>\n<tr>" + surfaces.String() + "</tr></thead>\n"
+}
+
+// surfacesTable is a line for each column of the tables: the client, which
+// links to the expected file, the surface, the version, and the mode its
+// driver ran it in.
+func (s compatSite) surfacesTable() string {
+	var b strings.Builder
+	b.WriteString(`<table class="compat-surfaces" v-pre>` + "\n" + `<thead><tr><th scope="col">Client surface</th><th scope="col">Version</th><th scope="col">Mode</th></tr></thead>` + "\n<tbody>\n")
+	for _, v := range s.columns {
+		b.WriteString(`<tr id="surface-` + v.key() + `"><th scope="row">` + external(s.fileURL(v.Path), "compat-client", html.EscapeString(v.Name)) +
+			` <code>` + html.EscapeString(v.Surface) + `</code></th><td>` + html.EscapeString(v.Version) + `</td><td>` + html.EscapeString(v.Mode) + "</td></tr>\n")
+	}
+	b.WriteString("</tbody>\n</table>\n")
+	return b.String()
+}
+
 // table is the Markdown that takes the marker's place: how to read the
-// table, then a table for each group.
+// tables, a table for each group, and the client surfaces they compare.
 func (s compatSite) table() string {
 	var b strings.Builder
-	b.WriteString("Each column is a client surface at the version that the harness pins, in the mode that its driver runs it in. The client's name links to the expected file that holds the column's results. ")
-	b.WriteString("Each status is a mark and a word, as the probe's view shows it: ✓ works, ~ partly, ✗ not here, ✗ fails or ? untested ([Statuses](../agents/records#statuses)). ")
-	b.WriteString("Each cell with a status links to its proof: the check as the expected file holds it and, for a row that the probe's card shows, the card as the client drew it. ")
-	b.WriteString("A dash (–) is a check that the client surface did not make. ")
-	b.WriteString("A row shows its values where the client surfaces that have one differ in it. Each row's page shows every value, and the row at the earlier versions. ")
-	b.WriteString("A value that the expected file holds as JSON is written out as its names and items: `{\"image\":{},\"text\":{}}` reads `image, text`, and an object with nothing in it reads `" + plainEmptyObject + "`. The proof shows the check as the file holds it.\n")
+	mark := func(status record.Status) string { return verdict(record.ExpectedCheck{Status: status}, false, false) }
+	b.WriteString(`<ul class="compat-legend" v-pre>` + "\n")
+	for _, line := range []string{
+		mark("works") + " it did what the check measures",
+		mark("partly") + " it did a part of it",
+		mark("not here") + " it does not offer it",
+		mark("fails") + " it did not do what the check measures",
+		mark("untested") + " the run could not tell",
+		`<span class="compat-none">–</span> the check was not made there`,
+	} {
+		b.WriteString("<li>" + line + "</li>\n")
+	}
+	b.WriteString("</ul>\n\n")
+	b.WriteString("Select a status to see its proof, and a row's name to see all its values and earlier versions. [Statuses](../agents/records#statuses) says exactly what each status means. A value stands under a status where the client surfaces differ in it, and a value too long for the table is on the proof.\n\n")
+	b.WriteString("Go to:")
+	for i, group := range s.groups {
+		if i > 0 {
+			b.WriteString(" ·")
+		}
+		fmt.Fprintf(&b, " [%s](#%s)", markdownText(group.Title), group.ID)
+	}
+	b.WriteString(" · [The client surfaces](#surfaces)\n\n")
+	b.WriteString(`<label class="compat-filter" v-pre><input type="checkbox" id="compat-differing"> Show only the rows in which the client surfaces differ</label>` + "\n")
+	head := s.head()
 	for _, group := range s.groups {
 		fmt.Fprintf(&b, "\n## %s {#%s}\n\n", group.Title, group.ID)
-		b.WriteString(`<table class="compat-table" v-pre>` + "\n<thead><tr><th scope=\"col\">Row</th>")
-		for _, column := range s.columns {
-			b.WriteString(`<th scope="col">` + s.column(column) + `</th>`)
-		}
-		b.WriteString("</tr></thead>\n<tbody>\n")
+		b.WriteString(`<table class="compat-table" v-pre>` + "\n" + head + "<tbody>\n")
 		for _, row := range s.rows {
 			if row.Group != group {
 				continue
 			}
-			show, plain := s.differs(row), s.plainly(row)
-			b.WriteString(`<tr><th scope="row"><a href="./` + row.Slug + `/">` + html.EscapeString(row.Label) + `</a></th>`)
+			show, plain, alike := s.differs(row), s.plainly(row), ""
+			if s.alike(row) {
+				alike = ` class="compat-alike"`
+			}
+			b.WriteString(`<tr` + alike + `><th scope="row"><a href="./` + row.Slug + `/">` + html.EscapeString(row.Label) + `</a></th>`)
 			for _, column := range s.columns {
-				b.WriteString(cell(column, row, show, plain, "./"+row.Slug+"/"+column.key()))
+				b.WriteString(tableCell(column, row, show, plain, "./"+row.Slug+"/"+column.key()))
 			}
 			b.WriteString("</tr>\n")
 		}
 		b.WriteString("</tbody>\n</table>\n")
 	}
+	b.WriteString("\n## The client surfaces {#surfaces}\n\n")
+	b.WriteString("Each column of the tables is a client surface at the version that the harness pins, in the mode that its driver runs it in. The client's name links to the expected file that holds the column's results.\n\n")
+	b.WriteString(s.surfacesTable())
 	return b.String()
 }
 
