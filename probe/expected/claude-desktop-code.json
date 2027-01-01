@@ -1,6 +1,6 @@
 {
   "client": "claude-desktop",
-  "version": "18.35363.2",
+  "version": "20.12914.0",
   "surface": "code",
   "mode": "3P gateway mode, scripted Anthropic Messages",
   "checks": [
@@ -8,7 +8,7 @@
       "id": "connection.initialize",
       "label": "Client starts the server",
       "status": "works",
-      "value": "claude-desktop-3p 18.35363.2"
+      "value": "claude-desktop-3p 20.12914.0"
     },
     {
       "id": "connection.protocol",
