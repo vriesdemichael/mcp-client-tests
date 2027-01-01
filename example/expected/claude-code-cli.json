@@ -1,6 +1,6 @@
 {
   "client": "claude-code",
-  "version": "2.1.337",
+  "version": "2.1.358",
   "surface": "cli",
   "mode": "ANTHROPIC_BASE_URL gateway, placeholder key, scripted Anthropic Messages",
   "checks": [
@@ -8,7 +8,7 @@
       "id": "connection.initialize",
       "label": "Client starts the server",
       "status": "works",
-      "value": "claude-code 2.1.337"
+      "value": "claude-code 2.1.358"
     },
     {
       "id": "connection.protocol",
